@@ -1,0 +1,2473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';" />
+  <title>ClearView</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    /* ================================================================
+       Retro Windows chrome, dark palette.
+
+       The classic look is built entirely from 2px bevels: a light source
+       at the top-left, shadow at the bottom-right, and no rounded corners
+       anywhere. Rather than the original #c0c0c0 face with white
+       highlights, the same four-tone bevel is remapped onto dark greys so
+       it stays readable on a dark UI.
+       ================================================================ */
+    :root {
+      --face:      #3a3a3a;   /* button / panel face            */
+      --face-hi:   #474747;   /* raised or selected face        */
+      --face-lo:   #303030;   /* recessed backing               */
+      --hi-outer:  #737373;   /* outer top-left highlight       */
+      --hi-inner:  #4f4f4f;   /* inner top-left highlight       */
+      --sh-inner:  #1f1f1f;   /* inner bottom-right shadow      */
+      --sh-outer:  #000000;   /* outer bottom-right shadow      */
+      --field:     #141414;   /* sunken input well              */
+      --text:      #e6e6e6;
+      --text-dim:  #9d9d9d;
+      --accent:    #ff4444;
+
+      /* Raised: light top-left, dark bottom-right */
+      --bevel-out:
+        inset -1px -1px 0 var(--sh-outer),
+        inset  1px  1px 0 var(--hi-outer),
+        inset -2px -2px 0 var(--sh-inner),
+        inset  2px  2px 0 var(--hi-inner);
+
+      /* Pressed: the same bevel with the light source flipped */
+      --bevel-in:
+        inset  1px  1px 0 var(--sh-outer),
+        inset -1px -1px 0 var(--hi-outer),
+        inset  2px  2px 0 var(--sh-inner),
+        inset -2px -2px 0 var(--hi-inner);
+
+      /* Sunken well for text fields and list boxes */
+      --bevel-field:
+        inset  1px  1px 0 var(--sh-outer),
+        inset -1px -1px 0 var(--hi-outer),
+        inset  2px  2px 0 var(--sh-inner);
+    }
+
+    body {
+      font-family: Tahoma, 'MS Sans Serif', Verdana, Geneva, sans-serif;
+      font-size: 12px;
+      background: #0f0f0f;
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Classic dotted keyboard-focus rectangle */
+    button:focus-visible,
+    input:focus-visible {
+      outline: 1px dotted var(--text-dim);
+      outline-offset: -5px;
+    }
+
+    /* Chunky beveled scrollbars */
+    ::-webkit-scrollbar { width: 16px; height: 16px; }
+    ::-webkit-scrollbar-track {
+      background: var(--face-lo);
+      box-shadow: var(--bevel-field);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--face);
+      box-shadow: var(--bevel-out);
+      border: 0;
+    }
+    ::-webkit-scrollbar-thumb:hover { background: var(--face-hi); }
+    ::-webkit-scrollbar-corner { background: var(--face); }
+
+    /* ================================================================
+       Tab bar -- a classic tab control strip
+       ================================================================ */
+    .tab-bar {
+      display: flex;
+      align-items: flex-end;
+      background: var(--face);
+      /* The strip rule is an inset shadow rather than a border so the selected
+         tab (a child, painted above it) can break through without needing a
+         negative margin -- overflow-x:auto would clip that. */
+      box-shadow: inset 0 1px 0 var(--hi-outer), inset 0 -2px 0 var(--hi-inner);
+      padding: 5px 6px 0;
+      gap: 2px;
+      -webkit-app-region: drag;
+      flex-shrink: 0;
+      overflow-x: auto;
+      overflow-y: hidden;
+      min-height: 38px;
+    }
+    .tab-bar::-webkit-scrollbar { height: 0; }
+
+    .tab {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      background: var(--face);
+      box-shadow: var(--bevel-out);
+      border-radius: 0;
+      cursor: pointer;
+      min-width: 104px;
+      max-width: 220px;
+      flex-shrink: 0;
+      -webkit-app-region: no-drag;
+      border: none;
+      margin-bottom: 2px;
+      position: relative;
+    }
+    .tab:hover { background: var(--face-hi); }
+
+    /* The selected tab grows and covers the strip's bottom rule, the way a
+       Win95 tab control marks the front page. */
+    .tab.active {
+      background: var(--face-hi);
+      padding: 7px 12px;
+      margin-bottom: 0;
+      z-index: 2;
+    }
+    .tab.active::before {
+      content: "";
+      position: absolute;
+      left: 3px; right: 3px; top: 3px;
+      height: 2px;
+      background: var(--accent);
+    }
+
+    .tab-title {
+      flex: 1;
+      font-size: 11px;
+      color: var(--text-dim);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      pointer-events: none;
+    }
+    .tab.active .tab-title { color: var(--text); font-weight: 700; }
+
+    .tab-close {
+      width: 16px; height: 16px;
+      border: none; border-radius: 0;
+      background: var(--face);
+      box-shadow: var(--bevel-out);
+      color: var(--text); cursor: pointer;
+      font-size: 11px; line-height: 1;
+      font-family: inherit;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      padding: 0 0 1px 0;
+    }
+    .tab-close:hover { background: var(--accent); color: #fff; }
+    .tab-close:active { box-shadow: var(--bevel-in); padding: 1px 0 0 1px; }
+
+    .tab-loading {
+      width: 12px; height: 12px;
+      border: 2px solid var(--sh-inner); border-top: 2px solid var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      flex-shrink: 0;
+      display: none;
+    }
+    .tab.loading .tab-loading { display: block; }
+
+    .new-tab-btn {
+      width: 26px; height: 24px;
+      background: var(--face); border: none; border-radius: 0;
+      box-shadow: var(--bevel-out);
+      color: var(--text); cursor: pointer;
+      font-size: 15px; line-height: 1;
+      font-family: inherit;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      -webkit-app-region: no-drag;
+      margin: 0 0 3px 3px;
+      padding-bottom: 2px;
+    }
+    .new-tab-btn:hover { background: var(--face-hi); }
+    .new-tab-btn:active { box-shadow: var(--bevel-in); padding: 2px 0 0 2px; }
+
+    /* ================================================================
+       Toolbar -- navigation + url bar
+       ================================================================ */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 6px;
+      background: var(--face);
+      box-shadow: inset 0 -1px 0 var(--sh-outer), inset 0 -2px 0 var(--sh-inner);
+      flex-shrink: 0;
+    }
+
+    .nav-btns { display: flex; gap: 2px; }
+
+    /* One shared chunky push-button for every toolbar control */
+    .nav-btn, .go-btn, .panel-toggle {
+      background: var(--face);
+      box-shadow: var(--bevel-out);
+      border: none; border-radius: 0;
+      color: var(--text);
+      cursor: pointer;
+      font-family: inherit;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .nav-btn:hover, .go-btn:hover, .panel-toggle:hover { background: var(--face-hi); }
+
+    /* Pressing sinks the bevel and nudges the label, as the originals did.
+       Only the vertical padding is touched so buttons with horizontal padding
+       (Go) don't collapse. */
+    .nav-btn:active, .go-btn:active, .panel-toggle:active {
+      box-shadow: var(--bevel-in);
+      padding-top: 2px; padding-bottom: 0;
+      text-indent: 1px;
+    }
+
+    .nav-btn { width: 26px; height: 26px; font-size: 14px; }
+
+    .url-bar {
+      flex: 1; display: flex; align-items: center;
+      background: var(--field);
+      box-shadow: var(--bevel-field);
+      border-radius: 0; border: none;
+      padding: 0 6px; height: 26px;
+    }
+
+    .url-bar input {
+      flex: 1; background: transparent; border: none;
+      outline: none; color: var(--text); font-size: 12px;
+      font-family: Consolas, 'Cascadia Mono', 'Courier New', monospace;
+    }
+    .url-bar input::placeholder {
+      color: #5f5f5f;
+      font-family: Consolas, 'Cascadia Mono', 'Courier New', monospace;
+    }
+
+    /* The default button carries the extra dark outline Windows gave it */
+    .go-btn {
+      height: 26px; padding: 0 12px;
+      font-size: 11px; font-weight: 700;
+      white-space: nowrap;
+      outline: 1px solid var(--sh-outer);
+      outline-offset: 0;
+      color: var(--accent);
+    }
+
+    .panel-toggle { width: 28px; height: 26px; font-size: 14px; }
+    /* A latched toggle stays visually depressed while its panel is showing */
+    .panel-toggle.active {
+      box-shadow: var(--bevel-in);
+      background: var(--face-lo);
+      color: var(--accent);
+      padding-top: 2px; padding-bottom: 0;
+      text-indent: 1px;
+    }
+    /* "CC" / "VIZ" need to be smaller than a single glyph to fit the button */
+    .panel-toggle.text { font-size: 10px; font-weight: 700; letter-spacing: 0.5px; }
+
+    /* ================================================================
+       Side panel -- slides in from the right, tabbed (History / Transcript)
+       ================================================================ */
+    .side-panel {
+      position: absolute; top: 0; right: 0; bottom: 0;
+      width: 380px; max-width: 90%;
+      background: var(--face);
+      box-shadow: var(--bevel-out);
+      border: none;
+      z-index: 100;
+      display: flex; flex-direction: column;
+      transform: translateX(100%);
+      transition: transform 0.15s steps(4, end);
+    }
+    .side-panel.open { transform: translateX(0); }
+
+    /* ---- Panel tab strip ---- */
+    .panel-tabs {
+      display: flex; align-items: flex-end;
+      box-shadow: inset 0 -2px 0 var(--hi-inner);
+      flex-shrink: 0;
+      padding: 6px 6px 0;
+      gap: 2px;
+    }
+
+    .panel-tab {
+      background: var(--face);
+      box-shadow: var(--bevel-out);
+      border: none; border-radius: 0;
+      color: var(--text-dim); cursor: pointer;
+      padding: 5px 12px;
+      font-size: 11px; font-weight: 700;
+      font-family: inherit;
+      margin-bottom: 2px;
+      position: relative;
+    }
+    .panel-tab:hover { background: var(--face-hi); }
+    .panel-tab.active {
+      background: var(--face-hi);
+      color: var(--text);
+      padding: 7px 14px;
+      margin-bottom: 0;
+      z-index: 2;
+    }
+    .panel-tab.active::before {
+      content: "";
+      position: absolute;
+      left: 3px; right: 3px; top: 3px;
+      height: 2px;
+      background: var(--accent);
+    }
+
+    .panel-close {
+      margin: 0 0 5px auto;
+      width: 18px; height: 18px;
+      background: var(--face);
+      box-shadow: var(--bevel-out);
+      border: none; border-radius: 0;
+      color: var(--text);
+      cursor: pointer; font-size: 12px; line-height: 1;
+      font-family: inherit;
+      display: flex; align-items: center; justify-content: center;
+      padding: 0 0 1px 0;
+      flex-shrink: 0;
+    }
+    .panel-close:hover { background: var(--accent); color: #fff; }
+    .panel-close:active { box-shadow: var(--bevel-in); padding: 1px 0 0 1px; }
+
+    /* ---- Panel views ---- */
+    .panel-view {
+      flex: 1; min-height: 0;
+      display: none; flex-direction: column;
+    }
+    .panel-view.active { display: flex; }
+
+    .panel-actions {
+      display: flex; gap: 4px; flex-wrap: wrap;
+      padding: 8px 8px 0;
+      flex-shrink: 0;
+    }
+
+    .panel-btn {
+      background: var(--face);
+      box-shadow: var(--bevel-out);
+      border: none; border-radius: 0;
+      color: var(--text);
+      padding: 4px 10px;
+      cursor: pointer; font-size: 11px;
+      font-family: inherit;
+      min-height: 22px;
+    }
+    .panel-btn:hover:not(:disabled) { background: var(--face-hi); }
+    .panel-btn.danger:hover:not(:disabled) { background: var(--accent); color: #fff; }
+    .panel-btn:active:not(:disabled) {
+      box-shadow: var(--bevel-in);
+      padding: 5px 9px 3px 11px;
+    }
+    /* Windows greyed a disabled label out rather than fading the whole control */
+    .panel-btn:disabled {
+      color: var(--hi-inner);
+      text-shadow: 1px 1px 0 var(--hi-outer);
+      cursor: default;
+    }
+
+    .panel-search {
+      margin: 8px 8px 6px;
+      background: var(--field);
+      box-shadow: var(--bevel-field);
+      border: none; border-radius: 0;
+      padding: 5px 8px;
+      color: var(--text); font-size: 12px;
+      font-family: inherit;
+      outline: none; width: calc(100% - 16px);
+      flex-shrink: 0;
+    }
+    .panel-search::placeholder { color: #5f5f5f; }
+
+    .panel-list {
+      flex: 1; overflow-y: auto;
+      margin: 0 8px 8px;
+      padding: 2px 0;
+      background: var(--field);
+      box-shadow: var(--bevel-field);
+    }
+
+    /* ---- Transcript view ---- */
+    .transcript-meta {
+      margin: 0 8px 6px;
+      padding: 6px 8px;
+      font-size: 11px; color: var(--text-dim);
+      background: var(--face-lo);
+      box-shadow: var(--bevel-field);
+      flex-shrink: 0;
+    }
+    /* Without this the empty box leaves a stray sunken sliver under the search
+       field whenever no transcript is loaded. */
+    .transcript-meta:empty { display: none; }
+    .transcript-meta-title {
+      font-size: 12px; color: var(--text); font-weight: 700;
+      margin-bottom: 2px;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .transcript-para {
+      padding: 6px 10px;
+      font-size: 12px; line-height: 1.55; color: #c9c9c9;
+      border-bottom: 1px solid #0b0b0b;
+    }
+
+    .transcript-time {
+      color: var(--accent);
+      font-size: 11px; font-weight: 700;
+      font-family: Consolas, 'Cascadia Mono', 'Courier New', monospace;
+      margin-right: 8px;
+    }
+
+    .transcript-status {
+      text-align: center; color: var(--text-dim);
+      padding: 32px 24px; font-size: 12px; line-height: 1.6;
+    }
+    .transcript-status.error { color: #ff8888; }
+
+    .transcript-spinner {
+      width: 26px; height: 26px;
+      border: 3px solid #333; border-top: 3px solid #ff4444;
+      border-radius: 50%; animation: spin 0.8s linear infinite;
+      margin: 0 auto 12px;
+    }
+
+    .history-date-group {
+      padding: 7px 10px 3px;
+      font-size: 10px; color: var(--text-dim);
+      font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.5px;
+      background: var(--face-lo);
+      box-shadow: inset 0 -1px 0 var(--sh-outer), inset 0 1px 0 var(--hi-inner);
+    }
+
+    .history-item {
+      display: flex; align-items: center; gap: 8px;
+      padding: 5px 10px;
+      cursor: pointer;
+    }
+    /* Classic list-box selection: solid accent fill, no rounding */
+    .history-item:hover { background: var(--accent); }
+    .history-item:hover .history-item-title,
+    .history-item:hover .history-item-url,
+    .history-item:hover .history-item-time { color: #fff; }
+
+    .history-item-icon {
+      width: 20px; height: 20px;
+      background: var(--face);
+      box-shadow: var(--bevel-out);
+      border-radius: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 9px; color: var(--accent); flex-shrink: 0;
+    }
+    .history-item:hover .history-item-icon { color: var(--text); }
+
+    .history-item-info { flex: 1; min-width: 0; }
+
+    .history-item-title {
+      font-size: 12px; color: #d5d5d5;
+      white-space: nowrap; overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .history-item-url {
+      font-size: 10px; color: #6d6d6d;
+      font-family: Consolas, 'Cascadia Mono', 'Courier New', monospace;
+      white-space: nowrap; overflow: hidden;
+      text-overflow: ellipsis; margin-top: 1px;
+    }
+
+    .history-item-time {
+      font-size: 10px; color: #5c5c5c;
+      flex-shrink: 0; white-space: nowrap;
+    }
+
+    .history-empty {
+      text-align: center; color: var(--text-dim);
+      padding: 40px 20px; font-size: 12px;
+    }
+
+    /* ================================================================
+       Webview container
+       ================================================================ */
+    .webview-container { flex: 1; position: relative; }
+
+    .webview-container webview {
+      width: 100%; height: 100%;
+      position: absolute; top: 0; left: 0;
+      display: none;
+    }
+    .webview-container webview.active { display: flex; }
+
+    /* ================================================================
+       Video mode -- hide every chrome element so the video fills the
+       entire window. The window stays a normal resizable one; this is
+       NOT OS fullscreen.
+       ================================================================ */
+    body.video-mode .tab-bar,
+    body.video-mode .toolbar,
+    body.video-mode .side-panel { display: none; }
+
+    /* Floating exit chip -- the toolbar (and its VID latch) is hidden
+       in video mode, so this is the visible way back. Positioned like
+       the loading overlay so it stacks above the webview. */
+    .video-mode-exit {
+      position: absolute; top: 10px; right: 10px; z-index: 20;
+      display: none;
+      background: var(--face);
+      box-shadow: var(--bevel-out);
+      border: none; border-radius: 0;
+      color: var(--text); cursor: pointer;
+      font-family: inherit; font-size: 10px; font-weight: 700;
+      letter-spacing: 0.5px;
+      padding: 4px 8px 5px;
+      opacity: 0.85;
+    }
+    .video-mode-exit:hover { background: var(--face-hi); opacity: 1; }
+    .video-mode-exit:active { box-shadow: var(--bevel-in); padding: 5px 7px 4px 9px; }
+    body.video-mode .video-mode-exit { display: block; }
+
+    /* ---- Loading overlay -- styled as a little system dialog ---- */
+    .loading-overlay {
+      position: absolute; top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center; z-index: 10;
+      display: none;
+      background: var(--face);
+      box-shadow: var(--bevel-out);
+      padding: 0 0 16px;
+      min-width: 190px;
+    }
+    .loading-overlay.visible { display: block; }
+
+    /* Title bar */
+    .loading-overlay::before {
+      content: "ClearView";
+      display: block;
+      background: linear-gradient(90deg, #7a1414, var(--accent));
+      color: #fff;
+      font-size: 11px; font-weight: 700;
+      text-align: left;
+      padding: 3px 6px;
+      margin: 3px 3px 14px;
+    }
+
+    .spinner {
+      width: 34px; height: 34px;
+      border: 3px solid var(--sh-inner); border-top: 3px solid var(--accent);
+      border-radius: 50%; animation: spin 0.8s steps(8, end) infinite;
+      margin: 0 auto 10px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loading-text { color: var(--text); font-size: 12px; }
+
+    /* ---- Recovery banner -- shown when YouTube refuses to serve a page ---- */
+    .recovery-banner {
+      position: absolute; top: 0; left: 0; right: 0; z-index: 15;
+      display: none;
+      background: var(--face);
+      box-shadow: var(--bevel-out);
+      color: var(--text);
+      font-size: 11px;
+      padding: 6px 8px;
+      align-items: center; gap: 8px;
+    }
+    .recovery-banner.visible { display: flex; }
+    .recovery-banner .msg { flex: 1; }
+    .recovery-banner button {
+      background: var(--face); box-shadow: var(--bevel-out);
+      border: none; border-radius: 0; color: var(--text);
+      cursor: pointer; font-family: inherit; font-size: 10px; font-weight: 700;
+      padding: 3px 7px 4px;
+    }
+    .recovery-banner button:active { box-shadow: var(--bevel-in); }
+  </style>
+</head>
+<body>
+
+  <!-- Tab bar -->
+  <div class="tab-bar" id="tabBar">
+    <button class="new-tab-btn" id="newTabBtn" title="New Tab (Ctrl+T)">+</button>
+  </div>
+
+  <!-- Navigation toolbar -->
+  <div class="toolbar">
+    <div class="nav-btns">
+      <button class="nav-btn" id="backBtn" title="Back">&#8592;</button>
+      <button class="nav-btn" id="fwdBtn" title="Forward">&#8594;</button>
+      <button class="nav-btn" id="reloadBtn" title="Reload">&#8635;</button>
+      <button class="nav-btn" id="homeBtn" title="Home">&#8962;</button>
+    </div>
+    <div class="url-bar">
+      <input type="text" id="urlInput" placeholder="Search YouTube or paste a URL..." />
+    </div>
+    <button class="go-btn" id="goBtn">Go</button>
+    <button class="panel-toggle text" id="vizBtn" title="3D audio visualizer">VIZ</button>
+    <button class="panel-toggle text" id="transcriptBtn" title="Transcript (Ctrl+E)">CC</button>
+    <button class="panel-toggle" id="historyBtn" title="History (Ctrl+H)">&#9776;</button>
+    <button class="panel-toggle text" id="videoModeBtn" title="Video mode (F11)">VID</button>
+  </div>
+
+  <!-- Webview area (webviews are created dynamically) -->
+  <div class="webview-container" id="webviewContainer">
+    <button class="video-mode-exit" id="videoModeExitBtn" title="Exit video mode (Esc / F11)">[x] EXIT</button>
+    <div class="loading-overlay" id="loadingOverlay">
+      <div class="spinner"></div>
+      <div class="loading-text">Loading...</div>
+    </div>
+
+    <!-- Shown only while recovering from a YouTube "Something went wrong" page -->
+    <div class="recovery-banner" id="recoveryBanner">
+      <span class="msg" id="recoveryMsg"></span>
+      <button id="recoveryRetryBtn">RETRY</button>
+      <button id="recoveryHideBtn">X</button>
+    </div>
+
+    <!-- Side panel: History / Transcript -->
+    <div class="side-panel" id="sidePanel">
+      <div class="panel-tabs">
+        <button class="panel-tab active" data-view="history">History</button>
+        <button class="panel-tab" data-view="transcript">Transcript</button>
+        <button class="panel-close" id="panelCloseBtn" title="Close">&times;</button>
+      </div>
+
+      <!-- History view -->
+      <div class="panel-view active" id="viewHistory">
+        <div class="panel-actions">
+          <button class="panel-btn danger" id="historyClearBtn">Clear All</button>
+        </div>
+        <input type="text" class="panel-search" id="historySearch" placeholder="Search history..." />
+        <div class="panel-list" id="historyList"></div>
+      </div>
+
+      <!-- Transcript view -->
+      <div class="panel-view" id="viewTranscript">
+        <div class="panel-actions">
+          <button class="panel-btn" id="transcriptReloadBtn">Reload</button>
+          <button class="panel-btn" id="transcriptCopyBtn">Copy</button>
+          <button class="panel-btn" id="transcriptSaveBtn">Save .md</button>
+        </div>
+        <input type="text" class="panel-search" id="transcriptSearch" placeholder="Search transcript..." />
+        <div class="transcript-meta" id="transcriptMeta"></div>
+        <div class="panel-list" id="transcriptList"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =====================================================================
+    //  DOM refs
+    // =====================================================================
+    var tabBar          = document.getElementById("tabBar");
+    var newTabBtn       = document.getElementById("newTabBtn");
+    var webviewContainer = document.getElementById("webviewContainer");
+    var urlInput        = document.getElementById("urlInput");
+    var goBtn           = document.getElementById("goBtn");
+    var backBtn         = document.getElementById("backBtn");
+    var fwdBtn          = document.getElementById("fwdBtn");
+    var reloadBtn       = document.getElementById("reloadBtn");
+    var homeBtn         = document.getElementById("homeBtn");
+    var loadingOverlay  = document.getElementById("loadingOverlay");
+    var historyBtn      = document.getElementById("historyBtn");
+    var transcriptBtn   = document.getElementById("transcriptBtn");
+    var vizBtn          = document.getElementById("vizBtn");
+    var videoModeBtn    = document.getElementById("videoModeBtn");
+    var videoModeExitBtn = document.getElementById("videoModeExitBtn");
+    var sidePanel       = document.getElementById("sidePanel");
+    var panelCloseBtn   = document.getElementById("panelCloseBtn");
+    var panelTabs       = Array.prototype.slice.call(document.querySelectorAll(".panel-tab"));
+    var panelViews      = {
+      history:    document.getElementById("viewHistory"),
+      transcript: document.getElementById("viewTranscript"),
+    };
+    var historyClearBtn = document.getElementById("historyClearBtn");
+    var historySearch   = document.getElementById("historySearch");
+    var historyList     = document.getElementById("historyList");
+
+    var transcriptReloadBtn = document.getElementById("transcriptReloadBtn");
+    var transcriptCopyBtn   = document.getElementById("transcriptCopyBtn");
+    var transcriptSaveBtn   = document.getElementById("transcriptSaveBtn");
+    var transcriptSearch    = document.getElementById("transcriptSearch");
+    var transcriptMeta      = document.getElementById("transcriptMeta");
+    var transcriptList      = document.getElementById("transcriptList");
+
+    var recoveryBanner   = document.getElementById("recoveryBanner");
+    var recoveryMsg      = document.getElementById("recoveryMsg");
+    var recoveryRetryBtn = document.getElementById("recoveryRetryBtn");
+    var recoveryHideBtn  = document.getElementById("recoveryHideBtn");
+
+    // =====================================================================
+    //  State
+    // =====================================================================
+    var tabs       = [];   // { id, tabEl, webview, title, loadTimer, setLoading }
+    var activeId   = null;
+    var nextId     = 0;
+
+    // Hard ceiling on how long the loading overlay may stay up.
+    var LOAD_TIMEOUT = 12000;
+
+    // =====================================================================
+    //  Persisted settings (localStorage)
+    // =====================================================================
+    var SETTINGS_KEY = "clearview:settings";
+    var DEFAULT_SETTINGS = { visualizer: false };
+
+    function loadSettings() {
+      var stored = {};
+      try { stored = JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {}; } catch (_) {}
+      var out = {};
+      Object.keys(DEFAULT_SETTINGS).forEach(function(k) {
+        out[k] = typeof stored[k] === typeof DEFAULT_SETTINGS[k]
+          ? stored[k]
+          : DEFAULT_SETTINGS[k];
+      });
+      return out;
+    }
+
+    function saveSettings() {
+      try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (_) {}
+    }
+
+    var settings = loadSettings();
+
+    // =====================================================================
+    //  Ad-block CSS + JS (injected per-webview on dom-ready)
+    // =====================================================================
+    // CSS: hide ad UI chrome but NOT the video element itself (hiding the
+    // video causes the black-screen problem after skip).  We mute+speed
+    // through the ad in JS instead.
+    //
+    // Deliberately NOT hidden: .video-ads / .ytp-ad-module and the skip-button
+    // subtree. Those are the containers the skip button lives in -- hiding them
+    // stopped the JS skipper from finding a button to click (and stopped the
+    // user skipping manually), forcing it onto the seek path that stalls the
+    // media pipeline.
+    var AD_BLOCK_CSS = [
+      // Non-interactive player ad overlays (banners, surveys, text)
+      ".ytp-ad-overlay-container, .ytp-ad-text-overlay,",
+      ".ytp-ad-image-overlay, .ytp-ad-action-interstitial,",
+      ".ytp-ad-overlay-slot, .ytp-ad-survey-interstitial,",
+      ".ytp-ad-visit-advertiser-button,",
+      // Feed / sidebar ad renderers
+      "ytd-ad-slot-renderer, ytd-in-feed-ad-layout-renderer,",
+      "ytd-banner-promo-renderer, ytd-promoted-sparkles-web-renderer,",
+      "ytd-promoted-video-renderer, ytd-compact-promoted-video-renderer,",
+      "ytd-compact-promoted-item-renderer, ytd-display-ad-renderer,",
+      "ytd-statement-banner-renderer, ytd-action-companion-ad-renderer,",
+      "ytd-merch-shelf-renderer, ytd-mealbar-promo-renderer,",
+      "yt-mealbar-promo-renderer, ytd-carousel-ad-renderer,",
+      "ytd-search-pyv-renderer, ytd-player-legacy-desktop-watch-ads-renderer,",
+      "ytd-rich-item-renderer[is-ad], #masthead-ad, #player-ads,",
+      '#panels > ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-ads"]',
+      "{ display: none !important; }",
+    ].join("\n");
+
+    // The masthead "Sign in" button can never work here: Google refuses
+    // OAuth from embedded Chromium, so it's a dead link. Hide it.
+    var SIGN_IN_HIDE_CSS =
+      'ytd-masthead ytd-button-renderer:has(a[href*="accounts.google.com"]) ' +
+      "{ display: none !important; }";
+
+    // In video mode nothing but the player survives on the watch page: the
+    // top chrome (search / sign-in), the title, the channel/subscribe row,
+    // the like-share actions, description/comments and the related-videos
+    // rail all live inside the webview document, so the host page's CSS
+    // can't reach them. Injected into the webview instead -- see
+    // setVideoMode().
+    var VIDEO_MODE_CSS = [
+      // Top chrome (search box, sign-in button, logo)
+      "ytd-masthead,",
+      // Title, channel/subscribe row, like/share actions, description, comments
+      // (both layouts: current watch-metadata and the legacy primary-info)
+      "ytd-watch-metadata, ytd-video-primary-info-renderer,",
+      "#below, #comments, ytd-comments,",
+      // Right-hand rail of related videos
+      "#secondary,",
+      // Merch / ticket / donation shelves
+      "ytd-merch-shelf-renderer, #ticket-shelf, #donation-shelf",
+      "{ display: none !important; }",
+      "",
+      // The 56px masthead height is baked into a CSS variable; display:none
+      // alone leaves a dark band where the bar used to be.
+      "ytd-app { --ytd-masthead-height: 0px !important; }",
+      "",
+      "html, body { background: #000 !important; }",
+      "",
+      // YouTube paints a blurred copy of the thumbnail behind the player
+      // (class confirmed live: it covers the player rect with blur(15px)).
+      // With the watch-page chrome hidden it shows as a blurry frame.
+      ".player-container-background,",
+      "ytd-thumbnail.player-container-background-image { display: none !important; }",
+      "",
+      // A transform/filter on any ancestor would turn the rectifier's fixed
+      // player root into its containing block and reintroduce offsets.
+      "ytd-watch-flexy, #full-bleed-container {",
+      "  transform: none !important; will-change: auto !important;",
+      "  filter: none !important;",
+      "}",
+    ].join("\n");
+
+    // GEOMETRY IN VID MODE -- pure CSS lost this fight: YouTube keeps
+    // re-pinning pixel sizes on every box between the player root and the
+    // <video> (live diag: the video sat at [45,56,871,490] with object-fit
+    // cover while the player hung at offset 56 under the masthead gap, and
+    // a :has()-based selector silently matched nothing on YouTube's served
+    // layout). Inline styles set with priority "important" outrank EVERY
+    // source (stylesheets, YT's own inline writes), and re-asserting on a
+    // timer makes the layout self-healing when YouTube's sizing script
+    // re-runs. Only runs while video mode is on.
+    var VIDEO_MODE_JS = `(function() {
+      if (window.__cvVidRect) return "already-on";
+      window.__cvVidRect = true;
+      function put(el, prop, val) { el.style.setProperty(prop, val, "important"); }
+      function pin(root, prop, val) { if (root) put(root, prop, val); }
+      function fix() {
+        var v = document.querySelector("ytd-watch-flexy video.html5-main-video") ||
+                document.querySelector("video.html5-main-video");
+        if (!v) return;
+        var root = v.closest("#player-full-bleed-container") ||
+                   v.closest("#player-container-outer");
+        if (!root) return;
+        pin(root, "position", "fixed");
+        pin(root, "inset", "0px");
+        pin(root, "width", "100vw");
+        pin(root, "height", "100vh");
+        pin(root, "margin", "0");
+        pin(root, "padding", "0");
+        pin(root, "max-width", "none");
+        pin(root, "transform", "none");
+        pin(root, "background", "#000");
+        pin(root, "z-index", "1000");
+        var el = v.parentElement;
+        while (el && el !== root) {
+          put(el, "width", "100%");
+          put(el, "height", "100%");
+          put(el, "max-width", "none");
+          put(el, "max-height", "none");
+          put(el, "min-width", "0");
+          put(el, "min-height", "0");
+          put(el, "top", "0");
+          put(el, "left", "0");
+          put(el, "margin", "0");
+          el = el.parentElement;
+        }
+        put(v, "position", "absolute");
+        put(v, "inset", "0px");
+        put(v, "width", "100%");
+        put(v, "height", "100%");
+        put(v, "object-fit", "contain");
+        put(v, "object-position", "center center");
+        put(v, "margin", "0");
+        put(v, "padding", "0");
+        var bg = document.querySelector(".player-container-background, " +
+                                        "ytd-thumbnail.player-container-background-image");
+        pin(bg, "display", "none");
+        pin(document.body, "overflow", "hidden");
+        pin(document.documentElement, "--ytd-masthead-height", "0px");
+      }
+      fix();
+      window.__cvVidRectTimer = setInterval(fix, 250);
+      return "on";
+    })()`;
+
+    // Undo everything VID_MODE_JS set; removes only the properties it owns.
+    var VIDEO_MODE_OFF_JS = `(function() {
+      window.__cvVidRect = false;
+      if (window.__cvVidRectTimer) { clearInterval(window.__cvVidRectTimer); window.__cvVidRectTimer = 0; }
+      var PROPS = ["position", "inset", "width", "height", "margin", "padding",
+                   "max-width", "max-height", "min-width", "min-height",
+                   "top", "left", "transform", "background", "z-index",
+                   "object-fit", "object-position", "overflow"];
+      var v = document.querySelector("ytd-watch-flexy video.html5-main-video") ||
+              document.querySelector("video.html5-main-video");
+      if (v && v.parentElement) {
+        var root = v.closest("#player-full-bleed-container") ||
+                   v.closest("#player-container-outer");
+        var el = v;
+        while (el && el !== root && el !== document.documentElement) {
+          PROPS.forEach(function(p) { el.style.removeProperty(p); });
+          el = el.parentElement;
+        }
+        if (root) PROPS.forEach(function(p) { root.style.removeProperty(p); });
+      }
+      if (document.body) document.body.style.removeProperty("overflow");
+      document.documentElement.style.removeProperty("--ytd-masthead-height");
+      return "off";
+    })()`;
+
+    var AD_BLOCK_JS = `(function() {
+      if (window.__clearViewAdBlock) return;
+      window.__clearViewAdBlock = true;
+
+      // Chromium clamps playbackRate at 16, but rates that high starve the
+      // decoder and are themselves a source of stalls. 8x is plenty.
+      var AD_RATE         = 8;
+      var ACTION_COOLDOWN = 400;   // ms between skip attempts
+      var STALL_LIMIT     = 2500;  // ms of no progress before we back off
+
+      var saved        = null;     // { volume, muted, rate } captured pre-ad
+      var lastAction   = 0;
+      var stalledSince = 0;
+      var lastTime     = -1;
+
+      function getPlayer() {
+        return document.getElementById('movie_player');
+      }
+
+      function getVideo() {
+        var p = getPlayer();
+        return (p && p.querySelector('video')) || document.querySelector('video');
+      }
+
+      function isAdPlaying() {
+        var p = getPlayer();
+        return !!p && (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting'));
+      }
+
+      function save(vid) {
+        if (saved) return;
+        saved = { volume: vid.volume, muted: vid.muted, rate: vid.playbackRate };
+      }
+
+      // Is the tail of the ad actually inside a buffered range? Seeking outside
+      // one on an MSE stream flushes the decode pipeline and leaves the player
+      // on a black frame waiting for bytes that -- for an ad whose creative we
+      // blocked at the network layer -- never arrive.
+      function endIsBuffered(vid) {
+        if (!Number.isFinite(vid.duration) || vid.duration <= 0) return false;
+        var target = vid.duration - 0.25;
+        for (var i = 0; i < vid.buffered.length; i++) {
+          if (target >= vid.buffered.start(i) && target <= vid.buffered.end(i)) return true;
+        }
+        return false;
+      }
+
+      function trySkip(vid) {
+        // 1) A real skip button is always the cleanest exit.
+        var skipBtn = document.querySelector(
+          '.ytp-ad-skip-button-modern,' +
+          '.ytp-skip-ad-button,' +
+          '.ytp-ad-skip-button,' +
+          '.ytp-ad-skip-button-slot button,' +
+          '.ytp-ad-skip-button-container button'
+        );
+        if (skipBtn) {
+          skipBtn.click();
+          return;
+        }
+
+        // 2) The player's own skip entry point.
+        var p = getPlayer();
+        if (p && typeof p.skipAd === 'function') {
+          try { p.skipAd(); return; } catch(e) {}
+        }
+
+        // 3) Mute and fast-forward. Only jump to the end when that position is
+        //    buffered; otherwise just raise the rate and let the ad drain.
+        save(vid);
+        vid.muted = true;
+        if (endIsBuffered(vid)) {
+          // Seek to exactly duration so 'ended' fires deterministically.
+          try { vid.currentTime = vid.duration; } catch(e) {}
+          return;
+        }
+        if (vid.playbackRate !== AD_RATE) {
+          try { vid.playbackRate = AD_RATE; } catch(e) {}
+        }
+      }
+
+      // Recover from a wedged ad: if the ad media makes no progress, undo our
+      // own meddling and nudge the player so its internal ad timeout can fire
+      // and hand over to the content instead of spinning indefinitely.
+      function checkStall(vid) {
+        if (vid.readyState >= 3 && vid.currentTime !== lastTime) {
+          lastTime = vid.currentTime;
+          stalledSince = 0;
+          return;
+        }
+        if (!stalledSince) { stalledSince = Date.now(); return; }
+        if (Date.now() - stalledSince < STALL_LIMIT) return;
+        stalledSince = 0;
+        try { vid.playbackRate = 1; } catch(e) {}
+        var p = getPlayer();
+        if (p && typeof p.playVideo === 'function') {
+          try { p.playVideo(); } catch(e) {}
+        }
+      }
+
+      function restoreAfterAd() {
+        var vid = getVideo();
+        if (vid) {
+          if (saved) {
+            vid.muted  = saved.muted;
+            vid.volume = saved.volume;
+            vid.playbackRate = (saved.rate > 0 && saved.rate <= 4) ? saved.rate : 1;
+          } else {
+            vid.playbackRate = 1;
+          }
+          // The ad -> content handover often leaves the player paused.
+          var p = getPlayer();
+          if (p && typeof p.playVideo === 'function') {
+            try { p.playVideo(); } catch(e) {}
+          } else if (vid.paused) {
+            vid.play().catch(function() {});
+          }
+        }
+        saved = null;
+        stalledSince = 0;
+        lastTime = -1;
+      }
+
+      function dismissPopups() {
+        document.querySelectorAll(
+          'tp-yt-paper-dialog, ytd-popup-container, ytd-enforcement-message-view-model'
+        ).forEach(function(el) {
+          var t = el.textContent || '';
+          if (/Premium|Ad blocker|ad blocker|Allow YouTube ads|adblocker/i.test(t)) {
+            el.remove();
+          }
+        });
+        document.querySelectorAll(
+          '.ytp-ad-overlay-close-button, .ytp-ad-overlay-close-container'
+        ).forEach(function(b) { b.click(); });
+      }
+
+      // YouTube mutates the body constantly; coalesce popup sweeps.
+      var popupTimer = 0;
+      function schedulePopupSweep() {
+        if (popupTimer) return;
+        popupTimer = setTimeout(function() {
+          popupTimer = 0;
+          dismissPopups();
+        }, 250);
+      }
+
+      function tick() {
+        if (!isAdPlaying()) {
+          if (saved) restoreAfterAd();
+          return;
+        }
+        var vid = getVideo();
+        if (!vid) return;
+
+        checkStall(vid);
+
+        // Never re-issue an action while a seek is still in flight. The old code
+        // re-seeked several times a second from the observer plus the interval,
+        // which is what kept the element permanently 'seeking' and the player
+        // stuck on a blank frame.
+        if (vid.seeking) return;
+
+        var now = Date.now();
+        if (now - lastAction < ACTION_COOLDOWN) return;
+        lastAction = now;
+        trySkip(vid);
+      }
+
+      // Observe #movie_player class changes (ad-showing toggled on/off)
+      var observedPlayer = null;
+      function attachPlayerObserver() {
+        var mp = getPlayer();
+        if (!mp || mp === observedPlayer) return;
+        observedPlayer = mp;
+        new MutationObserver(function() {
+          // Rapid response to ad state changes
+          tick();
+          // Double-tap after a short delay (handles transition lag)
+          setTimeout(tick, 150);
+        }).observe(mp, { attributes: true, attributeFilter: ['class'] });
+      }
+
+      // Observe body for popup injection
+      if (document.body) {
+        new MutationObserver(schedulePopupSweep).observe(
+          document.body, { childList: true, subtree: true }
+        );
+      }
+
+      // A single poll drives the ad check and (re)attaches the observer to a
+      // lazily created #movie_player. The old documentElement/subtree observer
+      // fired on essentially every DOM change YouTube made.
+      setInterval(function() {
+        attachPlayerObserver();
+        tick();
+        dismissPopups();
+      }, 500);
+      attachPlayerObserver();
+
+      console.log('[ClearView] DOM ad-blocker active');
+    })();`;
+
+    // =====================================================================
+    //  3D audio visualizer overlay
+    // =====================================================================
+    // Injected into the YouTube page's main world. Taps the player's audio with
+    // Web Audio and draws an extruded 3D spectrum along the bottom of the video.
+    //
+    // The MSE stream is a same-origin blob:, so createMediaElementSource gives
+    // real FFT data rather than the zeroed output you get from a tainted
+    // cross-origin element.
+    var VISUALIZER_JS = `(function() {
+      if (window.__clearViewViz) return;
+
+      // ---- Tunables --------------------------------------------------------
+      var BARS      = 56;     // display bands
+      var F_MIN     = 32;     // Hz, low edge of the first bar
+      var F_MAX     = 16000;  // Hz, high edge of the last bar
+      var TILT_DB   = 2.4;    // dB/octave lift; music falls off with frequency,
+                              // so without this the right-hand bars look dead
+      var ATTACK    = 0.50;   // rise coefficient per frame (fast)
+      var RELEASE   = 0.09;   // fall coefficient per frame (slow) -> the bounce
+      var PEAK_HOLD = 32;     // frames a peak cap floats before it drops
+      var PEAK_G    = 0.0022; // cap gravity, normalised height per frame squared
+      var BAND_H    = 0.30;   // bar field height, fraction of the player
+      var GAP       = 0.30;   // gap as a fraction of each slot
+      var DEPTH     = 0.55;   // extrusion depth, fraction of bar width
+      var PERSP     = 0.045;  // horizontal convergence toward the centre
+      var REFLECT   = 0.42;   // reflection height, fraction of the bar
+      var OPACITY   = 0.85;
+      var HUE_LO    = 187;    // cyan at the bass end...
+      var HUE_HI    = 330;    // ...magenta at the top
+
+      var enabled = false;
+      var canvas = null, g = null, raf = 0, resizeObs = null;
+      var audio = null, sources = new WeakMap();
+
+      var level = new Float32Array(BARS);   // smoothed bar heights, 0..1
+      var peak  = new Float32Array(BARS);   // peak-hold cap heights
+      var peakV = new Float32Array(BARS);   // cap fall velocity
+      var peakT = new Int16Array(BARS);     // frames remaining on hold
+      var loud = 0;                         // overall level, drives the floor glow
+
+      // Band -> FFT bin mapping, rebuilt whenever the analyser changes
+      var bandLo = new Int32Array(BARS);
+      var bandHi = new Int32Array(BARS);
+      var bandGain = new Float32Array(BARS);
+      var mappedFor = '';
+
+      var scrim = null, scrimH = 0;         // cached, only rebuilt on resize
+
+      // Bars are spaced on a log frequency axis (roughly one third-octave each)
+      // because linear FFT bins put almost all the musical detail in the far
+      // left of the display. Each band also gets a pink-noise tilt so the
+      // treble bars move as much as the bass ones.
+      function buildBands(sampleRate, binCount) {
+        var key = sampleRate + 'x' + binCount;
+        if (key === mappedFor) return;
+        mappedFor = key;
+        var nyquist = sampleRate / 2;
+        var dbRange = 70;                   // analyser max - min decibels
+        var perDb = 255 / dbRange;
+        for (var i = 0; i < BARS; i++) {
+          var f0 = F_MIN * Math.pow(F_MAX / F_MIN, i / BARS);
+          var f1 = F_MIN * Math.pow(F_MAX / F_MIN, (i + 1) / BARS);
+          var lo = Math.floor(f0 / nyquist * binCount);
+          var hi = Math.ceil(f1 / nyquist * binCount);
+          if (hi <= lo) hi = lo + 1;
+          bandLo[i] = Math.max(0, Math.min(binCount - 1, lo));
+          bandHi[i] = Math.max(bandLo[i] + 1, Math.min(binCount, hi));
+          var centre = Math.sqrt(f0 * f1);
+          bandGain[i] = TILT_DB * (Math.log(centre / F_MIN) / Math.LN2) * perDb;
+        }
+      }
+
+      function player() { return document.getElementById('movie_player'); }
+      function videoEl() {
+        var p = player();
+        return (p && p.querySelector('video')) || null;
+      }
+
+      // ---- Overlay canvas --------------------------------------------------
+      function mount() {
+        var p = player();
+        if (!p) return false;
+        if (canvas && canvas.parentNode === p) return true;
+
+        if (!canvas) {
+          canvas = document.createElement('canvas');
+          canvas.id = 'clearview-visualizer';
+          // pointer-events:none keeps every click going through to the player.
+          // Deliberately NOT screen/plus-lighter blended: those look lovely on
+          // dark footage but make the overlay vanish against a bright frame.
+          // Normal blending plus the contrast scrim drawn each frame keeps it
+          // legible on anything.
+          canvas.style.cssText =
+            'position:absolute;left:0;top:0;width:100%;height:100%;' +
+            'pointer-events:none;z-index:10;opacity:' + OPACITY + ';';
+          g = canvas.getContext('2d');
+        }
+        p.appendChild(canvas);
+        resize();
+        if (resizeObs) resizeObs.disconnect();
+        resizeObs = new ResizeObserver(resize);
+        resizeObs.observe(p);
+        return true;
+      }
+
+      function resize() {
+        if (!canvas) return;
+        var r = canvas.getBoundingClientRect();
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var w = Math.max(1, Math.round(r.width * dpr));
+        var h = Math.max(1, Math.round(r.height * dpr));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+          scrim = null;   // gradients are tied to pixel coords
+        }
+      }
+
+      // ---- Audio tap -------------------------------------------------------
+      // Built lazily: a media element can only be tapped once and the tap can
+      // never be undone, so we don't touch the audio path until the visualizer
+      // is actually switched on.
+      function ensureAudio() {
+        var v = videoEl();
+        if (!v) return false;
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return false;
+
+        try {
+          if (!audio) {
+            var ac = new Ctx();
+            var an = ac.createAnalyser();
+            an.fftSize = 2048;
+            // Modest built-in smoothing: the attack/release envelope below does
+            // the real shaping, and stacking both makes the bars feel laggy.
+            an.smoothingTimeConstant = 0.6;
+            an.connect(ac.destination);
+            audio = { ctx: ac, analyser: an, data: new Uint8Array(an.frequencyBinCount) };
+          }
+          var node = sources.get(v);
+          if (!node) {
+            node = audio.ctx.createMediaElementSource(v);
+            sources.set(v, node);
+            node.connect(audio.analyser);
+          }
+          if (audio.ctx.state === 'suspended') audio.ctx.resume().catch(function() {});
+          return true;
+        } catch (err) {
+          // If the element got tapped but not wired up, send it straight to the
+          // speakers so the user can never end up with silent video.
+          try {
+            var orphan = sources.get(v);
+            if (orphan && audio) orphan.connect(audio.ctx.destination);
+          } catch (_) {}
+          console.warn('[ClearView] visualizer audio tap failed:', err && err.message);
+          return false;
+        }
+      }
+
+      // ---- Frame -----------------------------------------------------------
+      function frame() {
+        raf = requestAnimationFrame(frame);
+        if (!enabled || !mount()) return;
+
+        var w = canvas.width, h = canvas.height;
+        g.clearRect(0, 0, w, h);
+
+        var bins = null;
+        if (ensureAudio() && audio) {
+          audio.analyser.getByteFrequencyData(audio.data);
+          bins = audio.data;
+        }
+
+        // Sample the spectrum with a curve so bass doesn't swamp the sphere.
+        var n = bins ? bins.length : 0;
+        var level = 0;
+        for (var i = 0; i < POINTS; i++) {
+          var t = i / (POINTS - 1);
+          var target = 0;
+          if (bins) {
+            var idx = Math.min(n - 1, Math.round(Math.pow(t, 2) * (n * 0.72)));
+            target = bins[idx] / 255;
+          }
+          smooth[i] += (target - smooth[i]) * 0.28;
+          level += smooth[i];
+        }
+        level /= POINTS;
+
+        var bassTarget = 0;
+        if (bins) {
+          for (var b = 0; b < 8 && b < n; b++) bassTarget += bins[b];
+          bassTarget /= (8 * 255);
+        }
+        bass += (bassTarget - bass) * 0.2;
+
+        yaw      += 0.0035 + level * 0.022;
+        wobble   += 0.0013;
+        hueShift = (hueShift + 0.25 + level * 1.6) % 360;
+        var pitch = -0.30 + Math.sin(wobble) * 0.20;
+
+        var cx = w / 2, cy = h / 2;
+        var R   = Math.min(w, h) * 0.165;          // sphere radius
+        var EXT = 0.95 + bass * 0.35;              // extrusion scale
+
+        var cyw = Math.cos(yaw),   syw = Math.sin(yaw);
+        var cpt = Math.cos(pitch), spt = Math.sin(pitch);
+
+        // Rotate a unit vector, then project. Returns [sx, sy, depth, scale].
+        function project(x, y, z, radius) {
+          var x1 =  x * cyw + z * syw;
+          var z1 = -x * syw + z * cyw;
+          var y1 =  y * cpt - z1 * spt;
+          var z2 =  y * spt + z1 * cpt;
+          var s  = FOCAL / (FOCAL + z2 * radius);
+          return [cx + x1 * radius * R * s, cy + y1 * radius * R * s, z2 * radius, s];
+        }
+
+        // Soft contrast scrim so the glow still reads over bright footage.
+        // Barely perceptible on a dark scene, but it stops the sphere being
+        // washed out by a white background.
+        var scrimR = Math.min(w, h) * 0.44;
+        var scrim = g.createRadialGradient(cx, cy, 0, cx, cy, scrimR);
+        scrim.addColorStop(0,    'rgba(0,0,0,0.34)');
+        scrim.addColorStop(0.65, 'rgba(0,0,0,0.16)');
+        scrim.addColorStop(1,    'rgba(0,0,0,0)');
+        g.fillStyle = scrim;
+        g.beginPath();
+        g.arc(cx, cy, scrimR, 0, Math.PI * 2);
+        g.fill();
+
+        g.globalCompositeOperation = 'lighter';
+        g.lineCap = 'round';
+
+        // -- Structural orbit rings ----------------------------------------
+        for (var ring = 0; ring < 3; ring++) {
+          var lean = (ring - 1) * 0.62;
+          var cl = Math.cos(lean), sl = Math.sin(lean);
+          g.beginPath();
+          for (var k = 0; k <= 72; k++) {
+            var a = (k / 72) * Math.PI * 2;
+            var rx = Math.cos(a), ry = Math.sin(a) * cl, rz = Math.sin(a) * sl;
+            var q = project(rx, ry, rz, 1.02 + bass * 0.16);
+            if (k === 0) g.moveTo(q[0], q[1]); else g.lineTo(q[0], q[1]);
+          }
+          g.strokeStyle = 'hsla(' + ((hueShift + ring * 40) % 360) + ',95%,68%,' +
+                          (0.16 + bass * 0.22).toFixed(3) + ')';
+          g.lineWidth = 1.2;
+          g.stroke();
+        }
+
+        // -- Frequency spikes, far to near so nearer ones layer on top ------
+        var order = [];
+        for (var p = 0; p < POINTS; p++) {
+          var d = DIRS[p];
+          var zr = (-d[0] * syw + d[2] * cyw);
+          order.push([p, d[1] * spt + zr * cpt]);
+        }
+        order.sort(function(a, b) { return b[1] - a[1]; });
+
+        for (var o = 0; o < order.length; o++) {
+          var pi  = order[o][0];
+          var dir = DIRS[pi];
+          var amp = smooth[pi];
+          var base = project(dir[0], dir[1], dir[2], 1);
+          var tip  = project(dir[0], dir[1], dir[2], 1 + amp * EXT);
+
+          // Nearer points (smaller depth) get more presence.
+          var depth = Math.max(0, Math.min(1, (1.25 - base[2]) / 2.5));
+          var alpha = (0.12 + amp * 0.85) * (0.35 + depth * 0.65);
+          var hue   = (hueShift + (pi / POINTS) * 250) % 360;
+
+          g.strokeStyle = 'hsla(' + hue + ',100%,' + (58 + amp * 22).toFixed(0) + '%,' +
+                          alpha.toFixed(3) + ')';
+          g.lineWidth = (0.8 + amp * 2.6) * base[3];
+          g.beginPath();
+          g.moveTo(base[0], base[1]);
+          g.lineTo(tip[0], tip[1]);
+          g.stroke();
+
+          if (amp > 0.05) {
+            g.fillStyle = 'hsla(' + hue + ',100%,80%,' + (alpha * 0.9).toFixed(3) + ')';
+            g.beginPath();
+            g.arc(tip[0], tip[1], (1.1 + amp * 2.4) * tip[3], 0, Math.PI * 2);
+            g.fill();
+          }
+        }
+
+        // -- Bass-reactive core --------------------------------------------
+        var coreR = R * (0.42 + bass * 0.5);
+        var grad = g.createRadialGradient(cx, cy, 0, cx, cy, coreR);
+        grad.addColorStop(0, 'hsla(' + hueShift + ',100%,88%,' + (0.30 + bass * 0.45).toFixed(3) + ')');
+        grad.addColorStop(0.5, 'hsla(' + ((hueShift + 60) % 360) + ',100%,66%,' + (0.12 + bass * 0.2).toFixed(3) + ')');
+        grad.addColorStop(1, 'hsla(' + ((hueShift + 60) % 360) + ',100%,60%,0)');
+        g.fillStyle = grad;
+        g.beginPath();
+        g.arc(cx, cy, coreR, 0, Math.PI * 2);
+        g.fill();
+
+        g.globalCompositeOperation = 'source-over';
+      }
+
+      function teardown() {
+        if (raf) { cancelAnimationFrame(raf); raf = 0; }
+        if (resizeObs) { resizeObs.disconnect(); resizeObs = null; }
+        if (canvas && canvas.parentNode) canvas.parentNode.removeChild(canvas);
+        for (var i = 0; i < POINTS; i++) smooth[i] = 0;
+        bass = 0;
+        // The audio graph is deliberately left connected. A media element can
+        // only be tapped once and the tap is irreversible, so dismantling it
+        // would permanently mute the video.
+      }
+
+      function setEnabled(on) {
+        enabled = !!on;
+        if (enabled) {
+          if (mount()) ensureAudio();
+          if (!raf) raf = requestAnimationFrame(frame);
+        } else {
+          teardown();
+        }
+        return enabled;
+      }
+
+      // Chromium won't let an AudioContext start without a user gesture; catch
+      // the first real interaction as a safety net.
+      ['pointerdown', 'keydown'].forEach(function(ev) {
+        document.addEventListener(ev, function() {
+          if (audio && audio.ctx.state === 'suspended') audio.ctx.resume().catch(function() {});
+        }, { passive: true, capture: true });
+      });
+
+      window.__clearViewViz = {
+        setEnabled: setEnabled,
+        isEnabled: function() { return enabled; },
+        hasAudio: function() { return !!(audio && sources.get(videoEl())); }
+      };
+
+      console.log('[ClearView] visualizer ready');
+    })();`;
+
+    // =====================================================================
+    //  Helpers
+    // =====================================================================
+    function getTab(id) { return tabs.find(function(t) { return t.id === id; }); }
+
+    // Insert YouTube-chrome-hiding CSS into a tab's webview (insertCSS works
+    // on a webview from the host page; the returned key is needed to take it
+    // back out) plus the geometry rectifier (VIDEO_MODE_JS). No-op when a
+    // layer is already in place for that tab.
+    function applyVideoModeCSS(tab) {
+      if (tab.videoModeCssKey) {
+        // Same document, key present: the rectifier interval is already
+        // ticking inside the page (self-guarded), nothing to redo.
+        return;
+      }
+      tab.webview.insertCSS(VIDEO_MODE_CSS)
+        .then(function(key) { tab.videoModeCssKey = key; })
+        .catch(function() {});
+      tab.webview.executeJavaScript(VIDEO_MODE_JS).catch(function() {});
+    }
+    function removeVideoModeCSS(tab) {
+      var key = tab.videoModeCssKey;
+      tab.videoModeCssKey = null;   // taken regardless: the doc may be gone
+      if (key) tab.webview.removeInsertedCSS(key).catch(function() {});
+      tab.webview.executeJavaScript(VIDEO_MODE_OFF_JS).catch(function() {});
+    }
+
+    function injectAdBlock(wv) {
+      wv.insertCSS(AD_BLOCK_CSS + "\n" + SIGN_IN_HIDE_CSS).catch(function() {});
+      wv.executeJavaScript(AD_BLOCK_JS).catch(function() {});
+      wv.executeJavaScript(VISUALIZER_JS)
+        .then(function() { pushVisualizer(wv); })
+        .catch(function() {});
+    }
+
+    // =====================================================================
+    //  Recovery ladder -- YouTube "Something went wrong" pages
+    // =====================================================================
+    // YouTube answers with "Something went wrong. Please try again later."
+    // and a player error whose Learn-more link is p=player_error1, anchored at
+    // "update your browser".
+    //
+    // Diagnosed from a captured failure rather than guessed. Running the same
+    // video at the same moment on the same machine and network:
+    //   saved profile                -> error, ytcfg country AU, playability ERROR
+    //   saved profile, ad block off  -> SAME error (so ad blocking is not it)
+    //   saved profile, session reset -> plays, country back to IN
+    // The state that carries it is the persisted YouTube session, which is why
+    // it survives reloads, hits every video, and clears by itself days later
+    // when the cookies age out. Retrying the same page in the same session is
+    // the one thing that cannot work.
+    //
+    //   1. reload          -- covers a genuinely transient failure
+    //   2. reset session   -- drops the poisoned cookies/storage: THE fix here
+    //   3. ad blocking off -- last resort, for a different class of refusal
+    //   4. stop, and say so, with a manual retry
+    //
+    // A client too old for what YouTube is serving would need a newer Electron
+    // (Chromium), which no amount of retrying can supply -- hence rung 4
+    // rather than an endless loop.
+    // Both signals below were read off a captured failure, which also ruled
+    // out the obvious-looking checks: the error is rendered INSIDE the normal
+    // app shell and the page still has a (dead) #movie_player, so neither the
+    // masthead nor the player element says anything about whether the page is
+    // healthy. Matching on the message text alone is no good either -- it is
+    // localised, and it appears in the DOM of pages that play fine.
+    //
+    //   playabilityStatus "ERROR"        -- structured and locale-independent
+    //                                       ("OK" on a page that plays)
+    //   yt-player-error-message-renderer -- the element holding the message
+    var ERROR_PROBE_JS = `(function() {
+      if (!document.body) return "unknown";
+      var pr = window.ytInitialPlayerResponse;
+      var status = pr && pr.playabilityStatus && pr.playabilityStatus.status;
+      if (status === "ERROR") return "error-page";
+      if (document.querySelector("yt-player-error-message-renderer")) return "error-page";
+      return "ok";
+    })()`;
+
+    var RECOVERY_STEPS = [
+      { delay: 1500,  msg: "YouTube returned a player error. Retrying..." },
+      { delay: 1200,  msg: "Still failing. Starting a fresh YouTube session..." },
+      { delay: 1200,  msg: "Still failing. Pausing ad blocking as a last resort..." },
+    ];
+
+    var recoveryStep  = 0;      // how far up the ladder we are
+    var recoveryTimer = null;
+    var recoveryBusy  = false;
+
+    function showRecovery(text, showRetry) {
+      recoveryMsg.textContent = text;
+      recoveryRetryBtn.style.display = showRetry ? "" : "none";
+      recoveryBanner.classList.add("visible");
+    }
+
+    function hideRecovery() {
+      recoveryBanner.classList.remove("visible");
+    }
+
+    function resetRecovery() {
+      recoveryStep = 0;
+      clearTimeout(recoveryTimer);
+      recoveryBusy = false;
+      hideRecovery();
+    }
+
+    // Walk one rung. Called only for the active tab, and only when the page it
+    // is showing is an error page.
+    function runRecovery(tab) {
+      if (recoveryBusy) return;
+      var step = RECOVERY_STEPS[recoveryStep];
+
+      if (!step) {
+        showRecovery(
+          "Still failing after a fresh session and with ad blocking paused. " +
+          "YouTube's own link for this error says \"update your browser\", " +
+          "which points at this build's Chromium being too old -- upgrading " +
+          "Electron is the real fix. Otherwise, try again later.",
+          true
+        );
+        return;
+      }
+
+      recoveryBusy = true;
+      recoveryStep++;
+      showRecovery(step.msg, false);
+
+      var prepare = Promise.resolve();
+      if (recoveryStep === 2) prepare = window.clearview.resetYouTubeSession();
+      if (recoveryStep === 3) prepare = window.clearview.setAdBlock(false);
+
+      prepare.catch(function() {}).then(function() {
+        recoveryTimer = setTimeout(function() {
+          recoveryBusy = false;
+          try { tab.webview.reload(); } catch (_) {}
+        }, step.delay);
+      });
+    }
+
+    // Ask the page what it is showing. YouTube renders the error client-side,
+    // so this has to run after the document settles rather than keying off the
+    // navigation result -- did-stop-loading reports a perfectly successful
+    // load for an error page.
+    function checkForErrorPage(tab) {
+      if (tab.id !== activeId) return;
+      var url = "";
+      try { url = tab.webview.getURL(); } catch (_) { return; }
+      if (url.indexOf("youtube.com") === -1) return;
+
+      tab.webview.executeJavaScript(ERROR_PROBE_JS)
+        .then(function(state) {
+          if (state === "error-page") return runRecovery(tab);
+          if (state === "ok" && !recoveryBusy) {
+            // A good page means whatever we did worked (or nothing was ever
+            // wrong): drop back to the bottom of the ladder.
+            if (recoveryStep > 0) {
+              var note = recoveryStep >= 3
+                ? "Recovered -- ad blocking is paused. Re-enable it from the header menu."
+                : "";
+              resetRecovery();
+              if (note) { showRecovery(note, false); setTimeout(hideRecovery, 6000); }
+            }
+          }
+        })
+        .catch(function() {});
+    }
+
+    // Push the persisted on/off state into a webview. The `true` second arg
+    // marks it as a user gesture, which is what lets the page's AudioContext
+    // start without waiting for a click inside the video.
+    function pushVisualizer(wv) {
+      var js = "window.__clearViewViz && window.__clearViewViz.setEnabled(" +
+               (settings.visualizer ? "true" : "false") + ")";
+      try { wv.executeJavaScript(js, true).catch(function() {}); } catch (_) {}
+    }
+
+    function updateVizButton() {
+      vizBtn.classList.toggle("active", settings.visualizer);
+      vizBtn.title = "3D audio visualizer: " + (settings.visualizer ? "on" : "off");
+    }
+
+    vizBtn.addEventListener("click", function() {
+      settings.visualizer = !settings.visualizer;
+      saveSettings();
+      updateVizButton();
+      tabs.forEach(function(t) { pushVisualizer(t.webview); });
+    });
+
+    // Extract a short page title from a YouTube URL
+    function titleFromURL(url) {
+      try {
+        var u = new URL(url);
+        if (u.pathname === "/" || u.pathname === "") return "YouTube";
+        if (u.pathname.startsWith("/results")) return "Search";
+        if (u.pathname.startsWith("/watch")) return "YouTube";
+        if (u.pathname.startsWith("/@")) return u.pathname.slice(1);
+        return u.pathname.slice(1, 20);
+      } catch(_) { return "New Tab"; }
+    }
+
+    // =====================================================================
+    //  Create a new tab
+    // =====================================================================
+    function createTab(url) {
+      var id = nextId++;
+      url = url || "https://www.youtube.com";
+
+      // -- Tab element --
+      var tabEl = document.createElement("div");
+      tabEl.className = "tab";
+      tabEl.dataset.id = id;
+      tabEl.innerHTML =
+        '<div class="tab-loading"></div>' +
+        '<span class="tab-title">New Tab</span>' +
+        '<button class="tab-close" title="Close Tab">&times;</button>';
+
+      tabEl.addEventListener("click", function(e) {
+        if (!e.target.classList.contains("tab-close")) switchTab(id);
+      });
+      tabEl.querySelector(".tab-close").addEventListener("click", function(e) {
+        e.stopPropagation();
+        closeTab(id);
+      });
+
+      // Insert before the "+" button
+      tabBar.insertBefore(tabEl, newTabBtn);
+
+      // -- Webview element --
+      var wv = document.createElement("webview");
+      wv.setAttribute("allowpopups", "");
+      wv.setAttribute("partition", "persist:youtube");
+      wv.src = url;
+      webviewContainer.appendChild(wv);
+
+      // -- Tab state object --
+      var tab = { id: id, tabEl: tabEl, webview: wv, title: "New Tab", loadTimer: null, videoModeCssKey: null };
+      tabs.push(tab);
+
+      // -- Loading state -------------------------------------------------
+      // Single source of truth for the tab spinner and the overlay so they can
+      // never disagree (switchTab derives the overlay from the tab class).
+      function setLoading(isLoading) {
+        clearTimeout(tab.loadTimer);
+        tabEl.classList.toggle("loading", isLoading);
+        if (isLoading) {
+          // Watchdog. `did-stop-loading` is gated on the slowest subframe in the
+          // whole frame tree and can arrive very late or not at all, so the
+          // timeout has to clear the overlay too -- the old one only removed the
+          // tab class, which left "Loading..." on screen indefinitely.
+          tab.loadTimer = setTimeout(function() { setLoading(false); }, LOAD_TIMEOUT);
+        }
+        if (tab.id === activeId) loadingOverlay.classList.toggle("visible", isLoading);
+      }
+      tab.setLoading = setLoading;
+
+      // Show only for real main-frame, cross-document navigation.
+      // `did-start-loading` was the wrong trigger: it reflects the entire frame
+      // tree, so every ad iframe YouTube injected (and every SPA route change)
+      // raised a full-page spinner over the player.
+      wv.addEventListener("did-start-navigation", function(e) {
+        if (e.isMainFrame === false || e.isInPlace) return;
+        setLoading(true);
+      });
+
+      // -- Webview events --
+      wv.addEventListener("dom-ready", function() {
+        setLoading(false);
+        injectAdBlock(wv);
+        // A navigation means a fresh document: any previously inserted CSS
+        // went with it, so re-hide YouTube's top bar if video mode is on.
+        tab.videoModeCssKey = null;
+        if (document.body.classList.contains("video-mode")) applyVideoModeCSS(tab);
+        updateTabInfo(tab);
+      });
+
+      wv.addEventListener("did-navigate", function() {
+        setLoading(false);
+        updateTabInfo(tab);
+        if (tab.id === activeId) syncTranscript();
+      });
+      // YouTube navigates between videos via pushState, so this is the event
+      // that fires when the user clicks through to a different video.
+      wv.addEventListener("did-navigate-in-page", function() {
+        setLoading(false);
+        updateTabInfo(tab);
+        if (tab.id === activeId) syncTranscript();
+      });
+      wv.addEventListener("did-finish-load", function() { setLoading(false); });
+
+      wv.addEventListener("did-stop-loading", function() {
+        setLoading(false);
+        // Fetch page title and save to history
+        wv.executeJavaScript("document.title").then(function(t) {
+          if (t) {
+            tab.title = t;
+            tabEl.querySelector(".tab-title").textContent = t;
+          }
+          saveToHistory(wv, t || tab.title);
+        }).catch(function() {});
+
+        // YouTube paints its error page a beat after the document is done,
+        // so give the app shell time to render before judging it.
+        setTimeout(function() { checkForErrorPage(tab); }, 2500);
+      });
+
+      // Clear on EVERY main-frame failure. After a failed or aborted main-frame
+      // navigation no did-finish-load/did-navigate will ever arrive, so the old
+      // ignore list (-1/-2/-3/-27) stranded the spinner on exactly the cases
+      // that needed it cleared. Subframe failures (a blocked ad is -20,
+      // ERR_BLOCKED_BY_CLIENT) are irrelevant to page load state.
+      wv.addEventListener("did-fail-load", function(e) {
+        if (e.isMainFrame === false) return;
+        setLoading(false);
+      });
+
+      ["crashed", "destroyed", "render-process-gone", "plugin-crashed"].forEach(function(evt) {
+        wv.addEventListener(evt, function() { setLoading(false); });
+      });
+
+      wv.addEventListener("ipc-message", function(e) {
+        if (e.channel === "clearview:preload-ready") {
+          console.log("[ClearView] webview preload active for tab " + tab.id);
+        }
+      });
+
+      wv.addEventListener("page-title-updated", function(e) {
+        tab.title = e.title || tab.title;
+        tabEl.querySelector(".tab-title").textContent = tab.title;
+      });
+
+      // Activate the new tab
+      switchTab(id);
+      return tab;
+    }
+
+    // =====================================================================
+    //  Update tab title / url bar from current webview state
+    // =====================================================================
+    function updateTabInfo(tab) {
+      try {
+        var url = tab.webview.getURL();
+        tab.tabEl.querySelector(".tab-title").textContent = tab.title || titleFromURL(url);
+        if (tab.id === activeId) urlInput.value = url;
+      } catch(_) {}
+    }
+
+    // =====================================================================
+    //  Switch active tab
+    // =====================================================================
+    function switchTab(id) {
+      var tab = getTab(id);
+      if (!tab) return;
+
+      activeId = id;
+
+      tabs.forEach(function(t) {
+        var isActive = t.id === id;
+        t.tabEl.classList.toggle("active", isActive);
+        t.webview.classList.toggle("active", isActive);
+      });
+
+      // Sync URL bar
+      try { urlInput.value = tab.webview.getURL(); } catch(_) { urlInput.value = ""; }
+
+      // Sync loading overlay
+      loadingOverlay.classList.toggle(
+        "visible",
+        tab.tabEl.classList.contains("loading")
+      );
+
+      // The transcript follows whichever tab is in front.
+      syncTranscript();
+      updateTranscriptActions();
+    }
+
+    // =====================================================================
+    //  Close a tab
+    // =====================================================================
+    function closeTab(id) {
+      var idx = tabs.findIndex(function(t) { return t.id === id; });
+      if (idx === -1) return;
+
+      var tab = tabs[idx];
+
+      // If it's the last tab, create a new one first
+      if (tabs.length === 1) {
+        createTab();
+      }
+
+      // If closing the active tab, switch to a neighbor
+      if (id === activeId) {
+        var newIdx = idx > 0 ? idx - 1 : 1;
+        switchTab(tabs[newIdx].id);
+      }
+
+      // Remove DOM elements and state
+      clearTimeout(tab.loadTimer);
+      tab.tabEl.remove();
+      tab.webview.remove();
+      tabs.splice(idx, 1);
+    }
+
+    // =====================================================================
+    //  Navigation (operates on active tab)
+    // =====================================================================
+    function getActiveWebview() {
+      var tab = getTab(activeId);
+      return tab ? tab.webview : null;
+    }
+
+    function navigate(input) {
+      var wv = getActiveWebview();
+      if (!wv) return;
+      var url = input.trim();
+      if (!url) return;
+
+      if (/^https?:\/\//i.test(url)) {
+        wv.loadURL(url);
+      } else if (/^(www\.)?(youtube\.com|youtu\.be)/i.test(url)) {
+        wv.loadURL("https://" + url);
+      } else {
+        wv.loadURL("https://www.youtube.com/results?search_query=" + encodeURIComponent(url));
+      }
+    }
+
+    goBtn.addEventListener("click", function() { navigate(urlInput.value); });
+    urlInput.addEventListener("keydown", function(e) {
+      if (e.key === "Enter") { e.preventDefault(); navigate(urlInput.value); }
+    });
+
+    backBtn.addEventListener("click", function() {
+      var wv = getActiveWebview();
+      if (wv && wv.canGoBack()) wv.goBack();
+    });
+    fwdBtn.addEventListener("click", function() {
+      var wv = getActiveWebview();
+      if (wv && wv.canGoForward()) wv.goForward();
+    });
+    reloadBtn.addEventListener("click", function() {
+      var wv = getActiveWebview();
+      if (wv) wv.reload();
+    });
+    homeBtn.addEventListener("click", function() {
+      var wv = getActiveWebview();
+      if (wv) wv.loadURL("https://www.youtube.com");
+    });
+
+    // =====================================================================
+    //  New tab button
+    // =====================================================================
+    newTabBtn.addEventListener("click", function() { createTab(); });
+
+    // =====================================================================
+    //  Header right-click menu (always-on-top, ad block, session reset)
+    // =====================================================================
+    [tabBar, document.querySelector(".toolbar")].forEach(function(el) {
+      if (!el) return;
+      el.addEventListener("contextmenu", function(e) {
+        e.preventDefault();
+        window.clearview.showHeaderMenu();
+      });
+    });
+
+    // =====================================================================
+    //  Recovery banner controls
+    // =====================================================================
+    recoveryRetryBtn.addEventListener("click", function() {
+      var wv = getActiveWebview();
+      resetRecovery();
+      if (wv) wv.reload();
+    });
+    recoveryHideBtn.addEventListener("click", hideRecovery);
+
+    // Manual "Reset YouTube Session" from the header menu.
+    if (window.clearview.onResetRequest) {
+      window.clearview.onResetRequest(function() {
+        showRecovery("Starting a fresh YouTube session...", false);
+        window.clearview.resetYouTubeSession().catch(function() {}).then(function() {
+          var wv = getActiveWebview();
+          resetRecovery();
+          if (wv) wv.reload();
+        });
+      });
+    }
+
+    // Ad blocking toggled from the header menu: the ladder should not assume
+    // its own state is still current.
+    if (window.clearview.onAdBlockChanged) {
+      window.clearview.onAdBlockChanged(function(on) {
+        showRecovery("Network ad blocking " + (on ? "enabled" : "paused") + ".", false);
+        setTimeout(hideRecovery, 3000);
+        var wv = getActiveWebview();
+        if (wv) wv.reload();
+      });
+    }
+
+    // =====================================================================
+    //  Video mode -- hide all chrome so the video fills the whole window.
+    //  The window itself stays a normal, resizable window (not OS
+    //  fullscreen); toggling just folds the tab bar / toolbar / side panel
+    //  away and lets the flex:1 webview container take the freed space.
+    // =====================================================================
+    function setVideoMode(on) {
+      document.body.classList.toggle("video-mode", !!on);
+      videoModeBtn.classList.toggle("active", !!on);
+      // YouTube's search/sign-in bar is inside the webview document, so it
+      // needs CSS injected there, not just host-page rules.
+      tabs.forEach(function(t) {
+        if (on) applyVideoModeCSS(t); else removeVideoModeCSS(t);
+      });
+      // TEMP: capture the resulting layout for the vid-mode diagnostic fix.
+      if (on) setTimeout(runVidDiag, 2000);
+    }
+    function toggleVideoMode() {
+      setVideoMode(!document.body.classList.contains("video-mode"));
+    }
+
+    videoModeBtn.addEventListener("click", toggleVideoMode);
+    videoModeExitBtn.addEventListener("click", function() { setVideoMode(false); });
+
+    // TEMP diagnostic (vid mode layout): press F9 to dump the video element's
+    // ancestor chain (rects, computed layout, filters), the stack of elements
+    // at the viewport centre (whatever is painting the blur lives there) and
+    // every element carrying a blur filter. Saved to vidmode-diag.txt.
+    var VID_DIAG_JS = `(function() {
+      var out = {};
+      out.viewport = [innerWidth, innerHeight];
+      out.bodyRect = (function(){ var r = document.body ? getComputedStyle(document.body) : null;
+        return r ? { margin: r.margin, padding: r.padding } : null; })();
+      var v = document.querySelector("video.html5-main-video") ||
+              document.querySelector("video");
+      function sig(el) {
+        return el.tagName + (el.id ? "#" + el.id : "") + "." +
+          (el.className || "").toString().split(" ").slice(0, 4).join(".");
+      }
+      function snap(el) {
+        var cs = getComputedStyle(el);
+        var r = el.getBoundingClientRect();
+        return { tag: sig(el),
+          rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
+          pos: cs.position, disp: cs.display, w: cs.width, h: cs.height,
+          l: cs.left, t: cs.top, filter: cs.filter, bdf: cs.backdropFilter,
+          tr: cs.transform !== "none" ? cs.transform : "", of: cs.objectFit || "",
+          overflow: cs.overflow, margin: cs.margin, padding: cs.padding,
+          mix: cs.mixBlendMode, op: cs.opacity, z: cs.zIndex };
+      }
+      if (v) {
+        var chain = [];
+        var el = v;
+        while (el && el !== document.documentElement) { chain.push(snap(el)); el = el.parentElement; }
+        out.videoChain = chain;
+        out.videoState = { paused: v.paused, ended: v.ended,
+          t: Math.round(v.currentTime), dur: Math.round(v.duration || 0),
+          vw: v.videoWidth, vh: v.videoHeight };
+      } else { out.videoChain = "no video element found"; }
+      var cx = Math.round(innerWidth / 2), cy = Math.round(innerHeight / 2);
+      out.centerStack = document.elementsFromPoint(cx, cy).slice(0, 8).map(snap);
+      var blurs = [];
+      Array.prototype.slice.call(document.querySelectorAll("*")).forEach(function(el) {
+        var s = getComputedStyle(el);
+        if (/blur/.test(s.filter) || /blur/.test(s.backdropFilter)) {
+          var r = el.getBoundingClientRect();
+          if (r.width > 50 && r.height > 50) {
+            blurs.push(sig(el) + " filter=" + s.filter + " bdf=" + s.backdropFilter +
+              " rect=[" + Math.round(r.left) + "," + Math.round(r.top) + "," +
+              Math.round(r.width) + "," + Math.round(r.height) + "]");
+          }
+        }
+      });
+      out.blurredElements = blurs.slice(0, 10);
+      out.selectors = {
+        primaryInner: !!document.querySelector("ytd-watch-flexy #primary-inner"),
+        legacyOuter: !!document.querySelector("#player-container-outer"),
+        pinnedWrapper: !!document.querySelector("ytd-watch-flexy #primary-inner > :has(video.html5-main-video)")
+      };
+      out.url = location.href;
+      return JSON.stringify(out);
+    })()`;
+
+    function runVidDiag() {
+      var tab = tabs.find(function(t) { return t.id === activeId; });
+      if (!tab) return;
+      tab.webview.executeJavaScript(VID_DIAG_JS)
+        .then(function(res) {
+          return window.clearview.saveDiag(res || "(no result)");
+        })
+        .then(function(file) {
+          videoModeExitBtn.title = "diag saved: " + file;
+        })
+        .catch(function(err) { window.clearview.saveDiag("diag failed: " + err); });
+    }
+
+    // While a webview has keyboard focus, keydown never reaches this page --
+    // the main process relays F11/Escape from the webview over IPC instead.
+    if (window.clearview.onVideoModeKey) {
+      window.clearview.onVideoModeKey(function(key) {
+        if (key === "F11") toggleVideoMode();
+        if (key === "Escape") setVideoMode(false);
+        if (key === "F9") runVidDiag();
+      });
+    }
+
+    // =====================================================================
+    //  Keyboard shortcuts
+    // =====================================================================
+    document.addEventListener("keydown", function(e) {
+      var ctrl = e.ctrlKey || e.metaKey;
+
+      // Ctrl+T -- new tab
+      if (ctrl && e.key === "t") { e.preventDefault(); createTab(); }
+
+      // Ctrl+W -- close active tab
+      if (ctrl && e.key === "w") { e.preventDefault(); closeTab(activeId); }
+
+      // Ctrl+Tab / Ctrl+Shift+Tab -- cycle tabs
+      if (ctrl && e.key === "Tab") {
+        e.preventDefault();
+        if (tabs.length < 2) return;
+        var idx = tabs.findIndex(function(t) { return t.id === activeId; });
+        if (e.shiftKey) {
+          idx = (idx - 1 + tabs.length) % tabs.length;
+        } else {
+          idx = (idx + 1) % tabs.length;
+        }
+        switchTab(tabs[idx].id);
+      }
+
+      // Ctrl+L -- focus URL bar
+      if (ctrl && e.key === "l") { e.preventDefault(); urlInput.focus(); urlInput.select(); }
+
+      // Ctrl+H -- toggle the History tab of the side panel
+      if (ctrl && e.key === "h") { e.preventDefault(); togglePanel("history"); }
+
+      // Ctrl+E -- toggle the Transcript tab of the side panel
+      if (ctrl && e.key === "e") { e.preventDefault(); togglePanel("transcript"); }
+
+      // F9 -- TEMP: dump vid-mode layout diagnostics to vidmode-diag.txt
+      if (e.key === "F9") { e.preventDefault(); runVidDiag(); }
+
+      // F11 -- toggle video mode; Escape -- leave video mode
+      if (e.key === "F11") { e.preventDefault(); toggleVideoMode(); }
+      if (e.key === "Escape" && document.body.classList.contains("video-mode")) {
+        setVideoMode(false);
+      }
+    });
+
+    // =====================================================================
+    //  Middle-click tab to close
+    // =====================================================================
+    tabBar.addEventListener("mousedown", function(e) {
+      if (e.button !== 1) return; // middle click only
+      var tabEl = e.target.closest(".tab");
+      if (!tabEl) return;
+      e.preventDefault();
+      closeTab(parseInt(tabEl.dataset.id, 10));
+    });
+
+    // =====================================================================
+    //  History -- save, display, search, navigate
+    // =====================================================================
+
+    var lastSavedUrl = "";
+
+    function saveToHistory(wv, title) {
+      try {
+        var url = wv.getURL();
+        // Skip duplicates, about:blank, and non-http
+        if (!url || url === lastSavedUrl || !/^https?:/.test(url)) return;
+        lastSavedUrl = url;
+        window.clearview.addHistory({
+          url: url,
+          title: title || url,
+          timestamp: Date.now(),
+        });
+      } catch(_) {}
+    }
+
+    function formatTime(ts) {
+      var d = new Date(ts);
+      var h = d.getHours(); var m = d.getMinutes();
+      var ampm = h >= 12 ? "PM" : "AM";
+      h = h % 12 || 12;
+      return h + ":" + (m < 10 ? "0" : "") + m + " " + ampm;
+    }
+
+    function dateLabel(ts) {
+      var d = new Date(ts);
+      var now = new Date();
+      var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      var day   = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      var diff  = (today - day) / 86400000;
+      if (diff === 0) return "Today";
+      if (diff === 1) return "Yesterday";
+      if (diff < 7)   return d.toLocaleDateString(undefined, { weekday: "long" });
+      return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+    }
+
+    function renderHistory(entries) {
+      historyList.innerHTML = "";
+      if (!entries || entries.length === 0) {
+        historyList.innerHTML = '<div class="history-empty">No history yet</div>';
+        return;
+      }
+
+      var currentGroup = "";
+      entries.forEach(function(entry) {
+        var group = dateLabel(entry.timestamp);
+        if (group !== currentGroup) {
+          currentGroup = group;
+          var groupEl = document.createElement("div");
+          groupEl.className = "history-date-group";
+          groupEl.textContent = group;
+          historyList.appendChild(groupEl);
+        }
+
+        var item = document.createElement("div");
+        item.className = "history-item";
+        item.innerHTML =
+          '<div class="history-item-icon">&#9654;</div>' +
+          '<div class="history-item-info">' +
+            '<div class="history-item-title"></div>' +
+            '<div class="history-item-url"></div>' +
+          '</div>' +
+          '<span class="history-item-time"></span>';
+        item.querySelector(".history-item-title").textContent = entry.title || entry.url;
+        item.querySelector(".history-item-url").textContent = entry.url;
+        item.querySelector(".history-item-time").textContent = formatTime(entry.timestamp);
+
+        item.addEventListener("click", function() {
+          var wv = getActiveWebview();
+          if (wv) wv.loadURL(entry.url);
+          closePanel();
+        });
+
+        historyList.appendChild(item);
+      });
+    }
+
+    function loadHistory(filter) {
+      window.clearview.getHistory().then(function(entries) {
+        if (filter) {
+          var q = filter.toLowerCase();
+          entries = entries.filter(function(e) {
+            return (e.title && e.title.toLowerCase().includes(q)) ||
+                   (e.url && e.url.toLowerCase().includes(q));
+          });
+        }
+        renderHistory(entries);
+      });
+    }
+
+    historyClearBtn.addEventListener("click", function() {
+      window.clearview.clearHistory().then(function() {
+        loadHistory();
+      });
+    });
+
+    historySearch.addEventListener("input", function() {
+      loadHistory(historySearch.value);
+    });
+
+    // =====================================================================
+    //  Side panel -- shared shell for the History / Transcript tabs
+    // =====================================================================
+
+    var activeView = "history";
+
+    function setPanelView(view) {
+      if (!panelViews[view]) return;
+      activeView = view;
+      panelTabs.forEach(function(t) {
+        t.classList.toggle("active", t.dataset.view === view);
+      });
+      Object.keys(panelViews).forEach(function(k) {
+        panelViews[k].classList.toggle("active", k === view);
+      });
+      historyBtn.classList.toggle("active", isPanelOpen() && view === "history");
+      transcriptBtn.classList.toggle("active", isPanelOpen() && view === "transcript");
+
+      if (view === "history") loadHistory(historySearch.value);
+      if (view === "transcript") syncTranscript();
+    }
+
+    function isPanelOpen() { return sidePanel.classList.contains("open"); }
+
+    function openPanel(view) {
+      sidePanel.classList.add("open");
+      setPanelView(view);
+    }
+
+    function closePanel() {
+      sidePanel.classList.remove("open");
+      historyBtn.classList.remove("active");
+      transcriptBtn.classList.remove("active");
+    }
+
+    // Clicking a toolbar button opens its tab; clicking it again while that tab
+    // is already showing closes the panel.
+    function togglePanel(view) {
+      if (isPanelOpen() && activeView === view) closePanel();
+      else openPanel(view);
+    }
+
+    panelTabs.forEach(function(t) {
+      t.addEventListener("click", function() { setPanelView(t.dataset.view); });
+    });
+    panelCloseBtn.addEventListener("click", closePanel);
+    historyBtn.addEventListener("click", function() { togglePanel("history"); });
+    transcriptBtn.addEventListener("click", function() { togglePanel("transcript"); });
+
+    // =====================================================================
+    //  Transcript
+    // =====================================================================
+
+    // UI-side video-id sniffing, used to key the cache and to tell the user
+    // when the current page simply isn't a video. The main process re-validates
+    // authoritatively in lib/transcript.js.
+    function videoIdFromUrl(raw) {
+      if (!raw) return null;
+      var u;
+      try { u = new URL(raw); } catch (_) { return null; }
+      var host = u.hostname.replace(/^www\./, "").replace(/^m\./, "");
+      if (host === "youtu.be") {
+        var seg = u.pathname.split("/").filter(Boolean)[0];
+        return seg && /^[A-Za-z0-9_-]{11}$/.test(seg) ? seg : null;
+      }
+      if (host === "youtube.com" || host === "music.youtube.com") {
+        var v = u.searchParams.get("v");
+        if (v && /^[A-Za-z0-9_-]{11}$/.test(v)) return v;
+        var m = u.pathname.match(/\/(shorts|embed|live)\/([A-Za-z0-9_-]{11})/);
+        if (m) return m[2];
+      }
+      return null;
+    }
+
+    function activeVideoId() {
+      var wv = getActiveWebview();
+      if (!wv) return null;
+      try { return videoIdFromUrl(wv.getURL()); } catch (_) { return null; }
+    }
+
+    var transcriptCache = {};      // videoId -> result payload
+    var shownVideoId = null;       // what the panel is currently displaying
+    var pendingVideoId = null;     // in-flight request, for out-of-order guarding
+
+    function setTranscriptStatus(message, isError) {
+      transcriptList.innerHTML = "";
+      var el = document.createElement("div");
+      el.className = "transcript-status" + (isError ? " error" : "");
+      el.textContent = message;
+      transcriptList.appendChild(el);
+    }
+
+    function setTranscriptLoading(videoId) {
+      transcriptList.innerHTML = "";
+      var wrap = document.createElement("div");
+      wrap.className = "transcript-status";
+      var spin = document.createElement("div");
+      spin.className = "transcript-spinner";
+      var text = document.createElement("div");
+      text.textContent = "Fetching transcript for " + videoId + "...";
+      wrap.appendChild(spin);
+      wrap.appendChild(text);
+      transcriptList.appendChild(wrap);
+    }
+
+    function setTranscriptMeta(data) {
+      transcriptMeta.innerHTML = "";
+      if (!data) return;
+      var title = document.createElement("div");
+      title.className = "transcript-meta-title";
+      title.textContent = data.title || data.videoId;
+      var sub = document.createElement("div");
+      sub.textContent = data.paragraphs.length + " segments \u00b7 " + data.videoId;
+      transcriptMeta.appendChild(title);
+      transcriptMeta.appendChild(sub);
+    }
+
+    function renderTranscript(data, filter) {
+      transcriptList.innerHTML = "";
+      var q = (filter || "").trim().toLowerCase();
+      var paragraphs = data.paragraphs;
+      if (q) {
+        paragraphs = paragraphs.filter(function(p) {
+          return p.text.toLowerCase().indexOf(q) !== -1;
+        });
+      }
+      if (!paragraphs.length) {
+        setTranscriptStatus(q ? 'No transcript lines match "' + filter + '".'
+                              : "This transcript is empty.");
+        return;
+      }
+      // Build as DOM with textContent -- caption text is untrusted input and
+      // must never be interpolated into innerHTML.
+      var frag = document.createDocumentFragment();
+      paragraphs.forEach(function(p) {
+        var row = document.createElement("div");
+        row.className = "transcript-para";
+        var time = document.createElement("span");
+        time.className = "transcript-time";
+        time.textContent = "[" + p.timestamp + "]";
+        row.appendChild(time);
+        row.appendChild(document.createTextNode(p.text));
+        frag.appendChild(row);
+      });
+      transcriptList.appendChild(frag);
+    }
+
+    function updateTranscriptActions() {
+      var ready = !!(shownVideoId && transcriptCache[shownVideoId]);
+      transcriptCopyBtn.disabled = !ready;
+      transcriptSaveBtn.disabled = !ready;
+      transcriptReloadBtn.disabled = !activeVideoId();
+    }
+
+    function showTranscript(videoId, filter) {
+      var data = transcriptCache[videoId];
+      shownVideoId = videoId;
+      setTranscriptMeta(data);
+      renderTranscript(data, filter);
+      updateTranscriptActions();
+    }
+
+    function loadTranscript(videoId, force) {
+      if (!force && transcriptCache[videoId]) {
+        showTranscript(videoId, transcriptSearch.value);
+        return;
+      }
+      pendingVideoId = videoId;
+      shownVideoId = null;
+      transcriptMeta.innerHTML = "";
+      setTranscriptLoading(videoId);
+      updateTranscriptActions();
+
+      window.clearview.getTranscript("https://www.youtube.com/watch?v=" + videoId)
+        .then(function(res) {
+          // A newer request (or a navigation) superseded this one.
+          if (pendingVideoId !== videoId) return;
+          if (!res || !res.ok) {
+            setTranscriptMeta(null);
+            setTranscriptStatus((res && res.error) || "Could not load the transcript.", true);
+            updateTranscriptActions();
+            return;
+          }
+          transcriptCache[videoId] = res;
+          showTranscript(videoId, transcriptSearch.value);
+        })
+        .catch(function(err) {
+          if (pendingVideoId !== videoId) return;
+          setTranscriptMeta(null);
+          setTranscriptStatus((err && err.message) || String(err), true);
+          updateTranscriptActions();
+        });
+    }
+
+    // Reconcile the panel with whatever the active tab is currently showing.
+    function syncTranscript() {
+      if (!isPanelOpen() || activeView !== "transcript") return;
+      var videoId = activeVideoId();
+      if (!videoId) {
+        pendingVideoId = null;
+        shownVideoId = null;
+        transcriptMeta.innerHTML = "";
+        setTranscriptStatus(
+          "Open a YouTube video, then reopen this tab to read its transcript."
+        );
+        updateTranscriptActions();
+        return;
+      }
+      if (videoId === shownVideoId) {
+        updateTranscriptActions();
+        return;
+      }
+      loadTranscript(videoId, false);
+    }
+
+    transcriptReloadBtn.addEventListener("click", function() {
+      var videoId = activeVideoId();
+      if (videoId) loadTranscript(videoId, true);
+    });
+
+    transcriptSearch.addEventListener("input", function() {
+      if (shownVideoId && transcriptCache[shownVideoId]) {
+        renderTranscript(transcriptCache[shownVideoId], transcriptSearch.value);
+      }
+    });
+
+    function flashButton(btn, label) {
+      var original = btn.textContent;
+      btn.textContent = label;
+      setTimeout(function() { btn.textContent = original; }, 1400);
+    }
+
+    transcriptCopyBtn.addEventListener("click", function() {
+      var data = shownVideoId && transcriptCache[shownVideoId];
+      if (!data) return;
+      window.clearview.copyToClipboard(data.markdown).then(function() {
+        flashButton(transcriptCopyBtn, "Copied");
+      });
+    });
+
+    transcriptSaveBtn.addEventListener("click", function() {
+      var data = shownVideoId && transcriptCache[shownVideoId];
+      if (!data) return;
+      window.clearview.saveTranscript({
+        suggestedName: data.title || data.videoId,
+        content: data.markdown,
+      }).then(function(res) {
+        if (res && res.ok) flashButton(transcriptSaveBtn, "Saved");
+        else if (res && !res.canceled && res.error) flashButton(transcriptSaveBtn, "Failed");
+      });
+    });
+
+    // =====================================================================
+    //  Boot -- open the first tab
+    // =====================================================================
+    updateVizButton();
+    createTab();
+    updateTranscriptActions();
+  </script>
+</body>
+</html>

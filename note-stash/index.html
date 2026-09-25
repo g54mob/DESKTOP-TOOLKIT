@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>NoteStash</title>
+  <style>
+    /* ------------------------------------------------------------
+       Retro Windows chrome, dark palette (same family as
+       markdown-viewer / clear-view / screen-dimmer): 2px bevels,
+       light source at the top-left, shadow bottom-right, no
+       rounded corners.
+       ------------------------------------------------------------ */
+    :root {
+      --face:      #3a3a3a;
+      --face-hi:   #474747;
+      --face-lo:   #303030;
+      --hi-outer:  #737373;
+      --hi-inner:  #4f4f4f;
+      --sh-inner:  #1f1f1f;
+      --sh-outer:  #000000;
+      --field:     #1e1e1e;
+      --bg:        #1c1c1c;
+      --text:      #c5b3b2;
+      --text-dim:  #a8a8a8;
+      --text-muted:#7d7d7d;
+      --accent:    #ff4444;
+      --accent-dk: #7a1414;
+
+      --bevel-out:
+        inset -1px -1px 0 var(--sh-outer),
+        inset  1px  1px 0 var(--hi-outer),
+        inset -2px -2px 0 var(--sh-inner),
+        inset  2px  2px 0 var(--hi-inner);
+      --bevel-in:
+        inset  1px  1px 0 var(--sh-outer),
+        inset -1px -1px 0 var(--hi-outer),
+        inset  2px  2px 0 var(--sh-inner),
+        inset -2px -2px 0 var(--hi-inner);
+      --bevel-field:
+        inset  1px  1px 0 var(--sh-outer),
+        inset -1px -1px 0 var(--hi-outer),
+        inset  2px  2px 0 var(--sh-inner);
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html, body { height: 100%; }
+
+    body {
+      font-family: Consolas, 'Cascadia Mono', 'Lucida Console', 'Courier New', monospace;
+      background: var(--bg);
+      color: var(--text);
+      user-select: none;
+      overflow: hidden;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* -- Title bar: flat Win98 active-window red -- */
+    .title-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 5px;
+      background: var(--accent-dk);
+      -webkit-app-region: drag;
+      flex: 0 0 auto;
+    }
+
+    .title-bar img {
+      width: 14px;
+      height: 14px;
+      image-rendering: pixelated;
+    }
+
+    .title-bar h1 {
+      flex: 1;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    /* -- Save-state badge: top-right, left of the window buttons -- */
+    .save-state {
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      opacity: 0;
+      transition: opacity 0.25s;
+    }
+
+    .save-state.show { opacity: 1; }
+
+    .save-state.busy {
+      color: #ffffff;
+      animation: savepulse 1s ease-in-out infinite;
+    }
+
+    .save-state.fail { color: #ff7777; }
+
+    @keyframes savepulse { 50% { opacity: 0.35; } }
+
+    .title-bar-buttons {
+      display: flex;
+      gap: 3px;
+      -webkit-app-region: no-drag;
+    }
+
+    .title-btn {
+      width: 18px;
+      height: 16px;
+      background: var(--face);
+      box-shadow: var(--bevel-out);
+      border: none;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .title-btn:active { box-shadow: var(--bevel-in); }
+
+    /* -- Toolbar -- */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 8px;
+      padding: 8px 10px;
+      flex: 0 0 auto;
+    }
+
+    .btn {
+      padding: 4px 12px;
+      background: var(--face);
+      color: var(--text);
+      border: none;
+      box-shadow: var(--bevel-out);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn:hover { background: var(--face-hi); }
+    .btn:active { box-shadow: var(--bevel-in); }
+    .btn.accent { color: var(--accent); }
+
+    .toolbar-hint {
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-left: auto;
+      text-align: right;
+      min-width: 240px;
+    }
+
+    /* Narrow windows: hint drops to its own line, left-aligned */
+    @media (max-width: 980px) {
+      .toolbar-hint {
+        flex-basis: 100%;
+        margin-left: 0;
+        text-align: left;
+      }
+    }
+
+    #profileSelect {
+      max-width: 220px;
+      cursor: pointer;
+    }
+
+    .toolbar-sep {
+      width: 1px;
+      align-self: stretch;
+      background: var(--sh-inner);
+      margin: 0 2px;
+    }
+
+    /* -- Toast: transient pop-up above the status bar -- */
+    .toast {
+      position: fixed;
+      right: 12px;
+      bottom: 34px;
+      background: var(--face);
+      box-shadow: var(--bevel-out);
+      border-left: 3px solid var(--accent);
+      color: var(--text);
+      padding: 8px 14px;
+      font-size: 11px;
+      max-width: 60%;
+      z-index: 50;
+    }
+
+    /* -- Context menu: right-click on editor content (image / text) -- */
+    .context-menu {
+      position: fixed;
+      z-index: 60;
+      background: var(--face);
+      box-shadow: var(--bevel-out);
+      padding: 2px;
+      min-width: 150px;
+    }
+
+    .context-menu button {
+      display: block;
+      width: 100%;
+      text-align: left;
+      background: none;
+      border: none;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      padding: 5px 12px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .context-menu button:hover {
+      background: var(--accent-dk);
+      color: #ffffff;
+    }
+
+    /* -- Main split -- */
+    .main {
+      flex: 1;
+      display: flex;
+      gap: 10px;
+      padding: 0 10px;
+      min-height: 0;
+    }
+
+    /* -- Sidebar: shrinks with the window, never below a usable width -- */
+    .sidebar {
+      width: clamp(170px, 28%, 260px);
+      flex: 0 0 auto;
+      background: var(--field);
+      box-shadow: var(--bevel-field);
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 4px;
+    }
+
+    /* -- Splitter: drag strip between sidebar and editor -- */
+    .splitter {
+      width: 6px;
+      margin: 0 -8px; /* overlays the .main gap so the hit area has no dead zone */
+      z-index: 5;
+      flex: 0 0 auto;
+      cursor: col-resize;
+    }
+
+    .splitter:hover, .splitter.active { background: var(--accent-dk); }
+
+    /* -- Ultra-narrow mode: below 300px only the sidebar stays visible -- */
+    @media (max-width: 300px) {
+      .toolbar, .editor, .status-bar, .splitter { display: none !important; }
+      .main { padding: 0; gap: 0; }
+      .sidebar { width: 100% !important; max-width: none; }
+    }
+
+    .note-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 6px;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+
+    .note-item:hover { background: var(--face-lo); }
+
+    .note-item.selected {
+      background: var(--accent-dk);
+      color: #ffffff;
+    }
+
+    .note-item.drag-over { border-top-color: var(--accent); }
+
+    .note-glyph {
+      flex: 0 0 auto;
+      width: 22px;
+      text-align: center;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-muted);
+      background: var(--face);
+      box-shadow: var(--bevel-out);
+      padding: 2px 0;
+    }
+
+    .note-item.selected .note-glyph { color: var(--accent); }
+
+    .note-name {
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .note-actions {
+      display: none;
+      gap: 3px;
+      flex: 0 0 auto;
+    }
+
+    .note-item:hover .note-actions,
+    .note-item.selected .note-actions { display: flex; }
+
+    .mini-btn {
+      width: 20px;
+      height: 16px;
+      background: var(--face);
+      box-shadow: var(--bevel-out);
+      border: none;
+      color: var(--text-dim);
+      font-family: inherit;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .mini-btn:active { box-shadow: var(--bevel-in); }
+    .mini-btn.danger:hover { color: var(--accent); }
+
+    /* Generated pixel glyph inside a mini button (no emoji, no font glyphs) */
+    .mini-icon {
+      width: 12px;
+      height: 12px;
+      image-rendering: pixelated;
+      pointer-events: none;
+    }
+
+    /* CSS-drawn maximize square -- a 1px outline box, not a font glyph */
+    .max-square {
+      width: 8px;
+      height: 8px;
+      border: 1px solid var(--text);
+      pointer-events: none;
+    }
+
+    .sidebar-empty {
+      padding: 12px 8px;
+      color: var(--text-muted);
+      font-size: 10px;
+      text-align: center;
+    }
+
+    /* -- Editor pane -- */
+    .editor {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .editor-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--face);
+      box-shadow: var(--bevel-out);
+      padding: 8px;
+      flex: 0 0 auto;
+      flex-wrap: wrap;
+    }
+
+    .field {
+      background: var(--field);
+      box-shadow: var(--bevel-field);
+      border: none;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12px;
+      padding: 4px 6px;
+      outline: none;
+      user-select: text;
+    }
+
+    #nameInput { flex: 1 1 140px; max-width: 260px; font-weight: 700; }
+
+    .type-tag {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: var(--accent);
+      border: 1px solid var(--accent-dk);
+      padding: 2px 6px;
+    }
+
+    #pathField {
+      flex: 1;
+      min-width: 160px;
+      color: var(--text-muted);
+      font-size: 11px;
+    }
+
+    .editor-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+    }
+
+    #textEditor {
+      flex: 1;
+      resize: none;
+      background: var(--field);
+      box-shadow: var(--bevel-field);
+      border: none;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      line-height: 1.5;
+      padding: 10px;
+      outline: none;
+      user-select: text;
+    }
+
+    .image-view {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: var(--field);
+      box-shadow: var(--bevel-field);
+      overflow: auto;
+      padding: 12px;
+    }
+
+    .image-view img {
+      max-width: 100%;
+      max-height: 100%;
+      image-rendering: pixelated;
+      background:
+        repeating-conic-gradient(#242424 0% 25%, #1a1a1a 0% 50%) 0 0 / 16px 16px;
+    }
+
+    .image-empty {
+      color: var(--text-muted);
+      font-size: 11px;
+      text-align: center;
+      line-height: 1.8;
+    }
+
+    .placeholder {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      font-size: 11px;
+      background: var(--field);
+      box-shadow: var(--bevel-field);
+      text-align: center;
+      line-height: 1.8;
+      padding: 20px;
+    }
+
+    /* -- Status bar -- */
+    .status-bar {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 6px 10px;
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .status-bar .grow { flex: 1; }
+
+    #statusMsg { color: var(--accent); }
+
+    .hidden { display: none !important; }
+
+    ::-webkit-scrollbar { width: 12px; height: 12px; }
+    ::-webkit-scrollbar-track { background: var(--field); }
+    ::-webkit-scrollbar-thumb {
+      background: var(--face);
+      box-shadow: var(--bevel-out);
+    }
+  </style>
+</head>
+<body>
+  <div class="title-bar">
+    <img src="assets/logo.png" alt="">
+    <h1>NOTE STASH</h1>
+    <span id="saveState" class="save-state"></span>
+    <div class="title-bar-buttons">
+      <button class="title-btn" id="minimizeBtn" title="Minimize">_</button>
+      <button class="title-btn" id="maximizeBtn" title="Maximize"><span class="max-square"></span></button>
+      <button class="title-btn" id="closeBtn" title="Close">X</button>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <select class="field" id="profileSelect"
+      title="Active profile -- the history folder notes are saved to"></select>
+    <button class="btn" id="addProfileBtn"
+      title="Add a profile pointing at another history folder">+ PROFILE</button>
+    <button class="btn" id="removeProfileBtn"
+      title="Remove this profile from the list (files stay on disk)">-</button>
+    <span class="toolbar-sep"></span>
+    <button class="btn accent" id="newTextBtn">+ TEXT NOTE</button>
+    <button class="btn accent" id="newImageBtn">+ IMAGE NOTE</button>
+    <span class="toolbar-hint">
+      Ctrl+V saves a clipboard image into the selected image note (or creates one).
+      Ctrl+Z / Ctrl+Shift+Z undoes / redoes deletes and image overwrites.
+    </span>
+  </div>
+
+  <div class="main">
+    <div class="sidebar" id="sidebar"></div>
+    <div class="splitter" id="splitter" title="Drag to resize the sidebar"></div>
+
+    <div class="editor">
+      <div class="editor-header hidden" id="editorHeader">
+        <input class="field" id="nameInput" spellcheck="false" title="Rename (Enter to apply)">
+        <span class="type-tag" id="typeTag">TEXT</span>
+        <input class="field" id="pathField" readonly title="Absolute path -- ready for your LLM CLI">
+        <button class="btn" id="copyPathBtn">COPY PATH</button>
+        <button class="btn" id="revealBtn">REVEAL</button>
+      </div>
+
+      <div class="editor-body">
+        <div class="placeholder" id="placeholder">
+          No note selected.<br>
+          Create a text note or an image note above --<br>
+          each one lives as its own file in history/.
+        </div>
+        <textarea class="hidden" id="textEditor" spellcheck="false"
+          placeholder="Type or paste a large blob of text here..."></textarea>
+        <div class="image-view hidden" id="imageView">
+          <img id="imagePreview" class="hidden" alt="">
+          <div class="image-empty" id="imageEmpty">
+            This image note is empty.<br>
+            Copy an image anywhere, then press Ctrl+V here.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <div id="contextMenu" class="context-menu hidden"></div>
+
+  <div class="status-bar">
+    <span id="noteCount">0 notes</span>
+    <span class="grow"></span>
+    <span id="statusMsg"></span>
+  </div>
+
+  <script>
+    const api = window.notestash;
+
+    const sidebar = document.getElementById('sidebar');
+    const editorHeader = document.getElementById('editorHeader');
+    const placeholder = document.getElementById('placeholder');
+    const textEditor = document.getElementById('textEditor');
+    const imageView = document.getElementById('imageView');
+    const imagePreview = document.getElementById('imagePreview');
+    const imageEmpty = document.getElementById('imageEmpty');
+    const nameInput = document.getElementById('nameInput');
+    const typeTag = document.getElementById('typeTag');
+    const pathField = document.getElementById('pathField');
+    const noteCount = document.getElementById('noteCount');
+    const statusMsg = document.getElementById('statusMsg');
+
+    let notes = [];
+    let selected = null; // { name, type }
+    let saveTimer = null;
+    let statusTimer = null;
+
+    // -- Status flash ---------------------------------------------------------
+    function flash(msg) {
+      statusMsg.textContent = msg;
+      clearTimeout(statusTimer);
+      statusTimer = setTimeout(() => { statusMsg.textContent = ''; }, 2500);
+    }
+
+    // -- Save-state badge (title bar, top-right) --------------------------------
+    // saving -> pulsing SAVING... while a write is pending or in flight
+    // saved  -> steady SAVED for 2s after a successful write, then fades out
+    // failed -> red SAVE FAILED for 4s
+    const saveState = document.getElementById('saveState');
+    let saveStateTimer = null;
+    function setSaveState(state) {
+      clearTimeout(saveStateTimer);
+      saveState.className = 'save-state';
+      if (!state) { saveState.textContent = ''; return; }
+      saveState.classList.add('show');
+      if (state === 'saving') {
+        saveState.textContent = 'SAVING...';
+        saveState.classList.add('busy');
+      } else if (state === 'saved') {
+        saveState.textContent = 'SAVED';
+        saveStateTimer = setTimeout(() => setSaveState(null), 2000);
+      } else {
+        saveState.textContent = 'SAVE FAILED';
+        saveState.classList.add('fail');
+        saveStateTimer = setTimeout(() => setSaveState(null), 4000);
+      }
+    }
+
+    // -- Toast: floating, auto-dismissing notification --------------------------
+    const toastEl = document.getElementById('toast');
+    let toastTimer = null;
+    function toast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 3200);
+    }
+
+    // -- Context menu: right-click copy for editor content -----------------------
+    // One custom popup (retro-bevelled, no native menu) shared by the image
+    // preview and the text editor. Dismissed by click-away, Escape, or the
+    // window losing focus.
+    const contextMenu = document.getElementById('contextMenu');
+
+    function hideContextMenu() {
+      contextMenu.classList.add('hidden');
+    }
+
+    function showContextMenu(x, y, items) {
+      contextMenu.innerHTML = '';
+      for (const item of items) {
+        const btn = document.createElement('button');
+        btn.textContent = item.label;
+        btn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          hideContextMenu();
+          await item.action();
+        });
+        contextMenu.appendChild(btn);
+      }
+      contextMenu.style.left = x + 'px';
+      contextMenu.style.top = y + 'px';
+      contextMenu.classList.remove('hidden');
+      // Clamp inside the window once the real size is known.
+      const rect = contextMenu.getBoundingClientRect();
+      contextMenu.style.left = Math.max(0, Math.min(x, window.innerWidth - rect.width - 4)) + 'px';
+      contextMenu.style.top = Math.max(0, Math.min(y, window.innerHeight - rect.height - 4)) + 'px';
+    }
+
+    document.addEventListener('click', hideContextMenu);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideContextMenu(); });
+    window.addEventListener('blur', hideContextMenu);
+
+    imagePreview.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (!selected || selected.type !== 'image' || imagePreview.classList.contains('hidden')) return;
+      showContextMenu(e.clientX, e.clientY, [
+        {
+          label: 'COPY IMAGE',
+          action: async () => {
+            const res = await api.copyImage(selected.name);
+            flash(res.ok ? 'Image copied to clipboard.' : (res.error || 'Copy failed.'));
+          },
+        },
+        { label: 'COPY PATH', action: () => copyPath(selected.name) },
+      ]);
+    });
+
+    textEditor.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (!selected || selected.type !== 'text') return;
+      showContextMenu(e.clientX, e.clientY, [
+        {
+          label: 'COPY ALL TEXT',
+          action: async () => {
+            await flushSave(); // disk must hold the latest keystrokes
+            const res = await api.copyText(selected.name);
+            flash(res.ok ? 'Text copied to clipboard.' : (res.error || 'Copy failed.'));
+          },
+        },
+        { label: 'COPY PATH', action: () => copyPath(selected.name) },
+      ]);
+    });
+
+    function clearEditor() {
+      editorHeader.classList.add('hidden');
+      textEditor.classList.add('hidden');
+      imageView.classList.add('hidden');
+      placeholder.classList.remove('hidden');
+    }
+
+    // -- Profiles ----------------------------------------------------------------
+    const profileSelect = document.getElementById('profileSelect');
+
+    async function renderProfiles() {
+      const { profiles, active } = await api.listProfiles();
+      profileSelect.innerHTML = '';
+      for (const p of profiles) {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.label;
+        opt.title = p.path;
+        if (p.id === active) opt.selected = true;
+        profileSelect.appendChild(opt);
+      }
+    }
+
+    async function onProfileChanged(msg) {
+      selected = null;
+      clearEditor();
+      await renderProfiles();
+      await refresh();
+      if (notes.length) await selectNote(notes[0].name);
+      if (msg) toast(msg);
+    }
+
+    profileSelect.addEventListener('change', async () => {
+      const res = await api.switchProfile(profileSelect.value);
+      if (!res.ok) { flash(res.error || 'Switch failed.'); await renderProfiles(); return; }
+      await onProfileChanged('Profile: ' + res.profile.path);
+    });
+
+    document.getElementById('addProfileBtn').addEventListener('click', async () => {
+      const res = await api.addProfile();
+      if (!res.ok) { if (!res.canceled) flash(res.error || 'Add failed.'); return; }
+      await onProfileChanged(
+        (res.alreadyHad ? 'Switched to existing profile: ' : 'Profile added: ') + res.profile.path
+      );
+    });
+
+    document.getElementById('removeProfileBtn').addEventListener('click', async () => {
+      const { profiles, active } = await api.listProfiles();
+      const current = profiles.find((p) => p.id === active);
+      if (!current) return;
+      if (!window.confirm(
+        'Remove profile "' + current.label + '" from the list?\n' +
+        'Files in ' + current.path + ' stay on disk.'
+      )) return;
+      const res = await api.removeProfile(active);
+      if (!res.ok) { flash(res.error || 'Remove failed.'); return; }
+      await onProfileChanged('Profile removed (files kept on disk).');
+    });
+
+    // -- Sidebar ---------------------------------------------------------------
+    function renderSidebar() {
+      sidebar.innerHTML = '';
+      noteCount.textContent = notes.length + (notes.length === 1 ? ' note' : ' notes');
+      if (!notes.length) {
+        const empty = document.createElement('div');
+        empty.className = 'sidebar-empty';
+        empty.textContent = 'No notes yet.';
+        sidebar.appendChild(empty);
+        return;
+      }
+      for (const note of notes) {
+        const item = document.createElement('div');
+        item.className = 'note-item' + (selected && selected.name === note.name ? ' selected' : '');
+        item.draggable = true;
+        item.dataset.name = note.name;
+
+        const glyph = document.createElement('span');
+        glyph.className = 'note-glyph';
+        glyph.textContent = note.type === 'image' ? 'IMG' : 'Aa';
+
+        const label = document.createElement('span');
+        label.className = 'note-name';
+        label.textContent = note.name + note.ext;
+        label.title = note.name + note.ext;
+
+        const actions = document.createElement('span');
+        actions.className = 'note-actions';
+
+        const copyBtn = document.createElement('button');
+        copyBtn.className = 'mini-btn';
+        copyBtn.title = 'Copy file path';
+        const copyImg = document.createElement('img');
+        copyImg.className = 'mini-icon';
+        copyImg.src = 'assets/glyph-copy.png';
+        copyImg.alt = '';
+        copyBtn.appendChild(copyImg);
+        copyBtn.addEventListener('click', (e) => { e.stopPropagation(); copyPath(note.name); });
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'mini-btn danger';
+        delBtn.textContent = 'X';
+        delBtn.title = 'Delete note file';
+        delBtn.addEventListener('click', (e) => { e.stopPropagation(); deleteNote(note.name); });
+
+        actions.appendChild(copyBtn);
+        actions.appendChild(delBtn);
+
+        item.appendChild(glyph);
+        item.appendChild(label);
+        item.appendChild(actions);
+
+        item.addEventListener('click', () => selectNote(note.name));
+
+        // Right-click a sidebar item: copy its content or its path without
+        // having to open it first.
+        item.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const menuItems = [];
+          if (note.type === 'image') {
+            menuItems.push({
+              label: 'COPY IMAGE',
+              action: async () => {
+                const res = await api.copyImage(note.name);
+                flash(res.ok ? 'Image copied to clipboard.' : (res.error || 'Copy failed.'));
+              },
+            });
+          } else {
+            menuItems.push({
+              label: 'COPY ALL TEXT',
+              action: async () => {
+                // If this note is open with pending keystrokes, flush first
+                // so the clipboard gets the latest content.
+                if (selected && selected.name === note.name) await flushSave();
+                const res = await api.copyText(note.name);
+                flash(res.ok ? 'Text copied to clipboard.' : (res.error || 'Copy failed.'));
+              },
+            });
+          }
+          menuItems.push({ label: 'COPY FILE PATH', action: () => copyPath(note.name) });
+          showContextMenu(e.clientX, e.clientY, menuItems);
+        });
+
+        // Drag to reorder
+        item.addEventListener('dragstart', (e) => {
+          e.dataTransfer.setData('text/plain', note.name);
+          e.dataTransfer.effectAllowed = 'move';
+        });
+        item.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          item.classList.add('drag-over');
+        });
+        item.addEventListener('dragleave', () => item.classList.remove('drag-over'));
+        item.addEventListener('drop', async (e) => {
+          e.preventDefault();
+          item.classList.remove('drag-over');
+          const dragged = e.dataTransfer.getData('text/plain');
+          if (!dragged || dragged === note.name) return;
+          const names = notes.map((n) => n.name);
+          const from = names.indexOf(dragged);
+          const to = names.indexOf(note.name);
+          if (from < 0 || to < 0) return;
+          names.splice(to, 0, names.splice(from, 1)[0]);
+          await api.reorder(names);
+          await refresh();
+        });
+
+        sidebar.appendChild(item);
+      }
+    }
+
+    // -- Selection / editor -----------------------------------------------------
+    async function selectNote(name) {
+      flushSave();
+      const note = notes.find((n) => n.name === name);
+      if (!note) return;
+      selected = note;
+      renderSidebar();
+
+      editorHeader.classList.remove('hidden');
+      nameInput.value = note.name;
+      typeTag.textContent = note.ext.replace('.', '').toUpperCase();
+
+      placeholder.classList.add('hidden');
+      textEditor.classList.toggle('hidden', note.type !== 'text');
+      imageView.classList.toggle('hidden', note.type !== 'image');
+
+      if (note.type === 'text') {
+        const res = await api.readText(note.name);
+        textEditor.value = res.ok ? res.content : '';
+        updatePathField();
+      } else {
+        const res = await api.readImage(note.name);
+        const hasImage = res.ok && res.dataUrl && res.dataUrl.length > 'data:image/png;base64,'.length;
+        imagePreview.classList.toggle('hidden', !hasImage);
+        imageEmpty.classList.toggle('hidden', hasImage);
+        if (hasImage) imagePreview.src = res.dataUrl;
+        updatePathField();
+      }
+    }
+
+    async function updatePathField() {
+      if (!selected) return;
+      const res = await api.pathFor(selected.name);
+      if (res.ok) pathField.value = res.path;
+    }
+
+    // -- Clipboard path copy ----------------------------------------------------
+    async function copyPath(name) {
+      const res = await api.copyPath(name);
+      if (res.ok) flash('Path copied: ' + res.path);
+      else flash(res.error || 'Copy failed.');
+    }
+
+    document.getElementById('copyPathBtn').addEventListener('click', () => {
+      if (selected) copyPath(selected.name);
+    });
+
+    document.getElementById('revealBtn').addEventListener('click', () => {
+      if (selected) api.reveal(selected.name);
+    });
+
+    // -- Create ------------------------------------------------------------------
+    async function createNote(type) {
+      const res = await api.createNote(type);
+      if (!res.ok) { flash(res.error || 'Create failed.'); return; }
+      await refresh();
+      await selectNote(res.name);
+      nameInput.focus();
+      nameInput.select();
+      if (type === 'text') textEditor.focus();
+      flash('Created ' + res.path);
+    }
+
+    document.getElementById('newTextBtn').addEventListener('click', () => createNote('text'));
+    document.getElementById('newImageBtn').addEventListener('click', () => createNote('image'));
+
+    // -- Rename --------------------------------------------------------------------
+    async function applyRename() {
+      if (!selected) return;
+      const newName = nameInput.value.trim();
+      if (!newName || newName === selected.name) { nameInput.value = selected.name; return; }
+      const res = await api.renameNote(selected.name, newName);
+      if (!res.ok) {
+        flash(res.error || 'Rename failed.');
+        nameInput.value = selected.name;
+        return;
+      }
+      flash('Renamed to ' + res.path);
+      await refresh();
+      await selectNote(res.name);
+    }
+
+    nameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); applyRename(); }
+      if (e.key === 'Escape') { nameInput.value = selected ? selected.name : ''; nameInput.blur(); }
+    });
+    nameInput.addEventListener('blur', applyRename);
+
+    // -- Delete --------------------------------------------------------------------
+    async function deleteNote(name) {
+      if (!window.confirm('Delete "' + name + '"? The file on disk goes with it.')) return;
+      const res = await api.deleteNote(name);
+      if (!res.ok) { flash(res.error || 'Delete failed.'); return; }
+      if (selected && selected.name === name) {
+        selected = null;
+        clearEditor();
+      }
+      toast('Deleted "' + name + '" -- Ctrl+Z to undo.');
+      await refresh();
+    }
+
+    // -- Text editing: debounced auto-save ------------------------------------------
+    // Returns a promise so callers (right-click copy) can wait for the flush
+    // before reading the file back from disk.
+    function flushSave() {
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        if (selected && selected.type === 'text') {
+          setSaveState('saving');
+          return api.writeText(selected.name, textEditor.value).then((res) => {
+            if (res.ok) { flash('Saved.'); setSaveState('saved'); }
+            else setSaveState('failed');
+          });
+        }
+      }
+      return Promise.resolve();
+    }
+
+    textEditor.addEventListener('input', () => {
+      if (!selected || selected.type !== 'text') return;
+      setSaveState('saving'); // pending debounce counts as saving
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => {
+        saveTimer = null;
+        api.writeText(selected.name, textEditor.value).then((res) => {
+          flash(res.ok ? 'Saved.' : (res.error || 'Save failed.'));
+          setSaveState(res.ok ? 'saved' : 'failed');
+        });
+      }, 400);
+    });
+
+    // -- Image paste ------------------------------------------------------------------
+    // Ctrl+V anywhere: an image on the clipboard goes to the selected image
+    // note, or spawns a fresh image note when a text note (or nothing) is up.
+    //
+    // Two read paths: the web ClipboardEvent first (keeps the original bytes),
+    // then the main process's native clipboard reader -- apps like PowerPoint
+    // only expose pictures in native formats Chromium never lists.
+    document.addEventListener('paste', async (e) => {
+      const items = e.clipboardData && e.clipboardData.items;
+      let imageItem = null;
+      let hasText = false;
+      if (items) {
+        for (const item of items) {
+          if (item.type && item.type.startsWith('image/')) { imageItem = item; break; }
+          if (item.type === 'text/plain') hasText = true;
+        }
+      }
+
+      let dataUrl = null;
+      if (imageItem) {
+        const blob = imageItem.getAsFile();
+        if (blob) {
+          dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(blob);
+          });
+        }
+      }
+
+      if (!dataUrl) {
+        // Genuine text paste into the textarea: stay out of its way.
+        if (!imageItem && hasText) return;
+        const native = await api.readClipboardImage();
+        if (!native.ok) {
+          if (imageItem || !hasText) {
+            flash('Clipboard image not readable (copied app may use a vector-only format).');
+          }
+          return;
+        }
+        dataUrl = native.dataUrl;
+      }
+      e.preventDefault();
+
+      let target = selected && selected.type === 'image' ? selected.name : null;
+      if (!target) {
+        const res = await api.createNote('image');
+        if (!res.ok) { flash(res.error || 'Create failed.'); return; }
+        target = res.name;
+      }
+
+      setSaveState('saving');
+      const write = await api.writeImage(target, dataUrl);
+      if (!write.ok) {
+        flash(write.error || 'Image save failed.');
+        setSaveState('failed');
+        return;
+      }
+      setSaveState('saved');
+      if (write.replaced) {
+        toast('Previous image in "' + target + '" was discarded -- Ctrl+Z to undo.');
+      }
+      await refresh();
+      await selectNote(target);
+      if (!write.replaced) flash('Image saved.');
+    });
+
+    // -- Undo / redo ------------------------------------------------------------------
+    // App-level (file) undo only fires when no text field has focus, so the
+    // textarea keeps its own native Ctrl+Z for typing.
+    document.addEventListener('keydown', async (e) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const tag = (e.target && e.target.tagName || '').toLowerCase();
+      if (tag === 'textarea' || tag === 'input' || tag === 'select') return;
+      const k = e.key.toLowerCase();
+      const isUndo = k === 'z' && !e.shiftKey;
+      const isRedo = (k === 'z' && e.shiftKey) || k === 'y';
+      if (!isUndo && !isRedo) return;
+      e.preventDefault();
+      const res = isUndo ? await api.undo() : await api.redo();
+      if (!res.ok) { flash(res.error || (isUndo ? 'Nothing to undo.' : 'Nothing to redo.')); return; }
+      toast(res.message);
+      await refresh();
+      if (res.name && notes.some((n) => n.name === res.name)) await selectNote(res.name);
+    });
+
+    // -- Refresh ------------------------------------------------------------------------
+    async function refresh() {
+      notes = await api.listNotes();
+      renderSidebar();
+      if (selected && !notes.some((n) => n.name === selected.name)) {
+        selected = null;
+        clearEditor();
+      }
+    }
+
+    // -- Sidebar splitter: drag to resize ----------------------------------------------------
+    const splitter = document.getElementById('splitter');
+    splitter.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      splitter.classList.add('active');
+      const startX = e.clientX;
+      const startWidth = sidebar.getBoundingClientRect().width;
+      function onMove(ev) {
+        const maxW = Math.floor(window.innerWidth * 0.6);
+        const w = Math.max(120, Math.min(maxW, startWidth + ev.clientX - startX));
+        sidebar.style.width = w + 'px';
+      }
+      function onUp() {
+        splitter.classList.remove('active');
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+      }
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+    });
+
+    // -- Window controls --------------------------------------------------------------------
+    // Right-click the title bar (not the buttons) for the always-on-top toggle.
+    const titleBar = document.querySelector('.title-bar');
+    titleBar.addEventListener('contextmenu', async (e) => {
+      if (e.target.closest('.title-bar-buttons')) return;
+      e.preventDefault();
+      const state = await api.isAlwaysOnTop();
+      showContextMenu(e.clientX, e.clientY, [
+        {
+          label: (state.onTop ? '[x] ' : '[ ] ') + 'ALWAYS ON TOP',
+          action: async () => {
+            const res = await api.toggleAlwaysOnTop();
+            if (res.ok) flash(res.onTop ? 'Always on top: ON' : 'Always on top: OFF');
+          },
+        },
+      ]);
+    });
+
+    document.getElementById('minimizeBtn').addEventListener('click', () => api.minimize());
+    document.getElementById('maximizeBtn').addEventListener('click', () => api.toggleMaximize());
+    document.getElementById('closeBtn').addEventListener('click', () => api.close());
+
+    // -- Boot ----------------------------------------------------------------------------------
+    (async () => {
+      await renderProfiles();
+      await refresh();
+      if (notes.length) await selectNote(notes[0].name);
+    })();
+  </script>
+</body>
+</html>

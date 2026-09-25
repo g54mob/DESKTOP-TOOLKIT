@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Screen Dimmer</title>
+  <style>
+    /* ------------------------------------------------------------
+       Retro Windows chrome, dark palette (same family as
+       markdown-viewer / clear-view): 2px bevels, light source at
+       the top-left, shadow bottom-right, no rounded corners.
+       ------------------------------------------------------------ */
+    :root {
+      --face:      #3a3a3a;
+      --face-hi:   #474747;
+      --face-lo:   #303030;
+      --hi-outer:  #737373;
+      --hi-inner:  #4f4f4f;
+      --sh-inner:  #1f1f1f;
+      --sh-outer:  #000000;
+      --field:     #1e1e1e;
+      --bg:        #1c1c1c;
+      --text:      #c5b3b2;
+      --text-dim:  #a8a8a8;
+      --text-muted:#7d7d7d;
+      --accent:    #ff4444;
+      --accent-dk: #7a1414;
+
+      --bevel-out:
+        inset -1px -1px 0 var(--sh-outer),
+        inset  1px  1px 0 var(--hi-outer),
+        inset -2px -2px 0 var(--sh-inner),
+        inset  2px  2px 0 var(--hi-inner);
+      --bevel-in:
+        inset  1px  1px 0 var(--sh-outer),
+        inset -1px -1px 0 var(--hi-outer),
+        inset  2px  2px 0 var(--sh-inner),
+        inset -2px -2px 0 var(--hi-inner);
+      --bevel-field:
+        inset  1px  1px 0 var(--sh-outer),
+        inset -1px -1px 0 var(--hi-outer),
+        inset  2px  2px 0 var(--sh-inner);
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: Consolas, 'Cascadia Mono', 'Lucida Console', 'Courier New', monospace;
+      background: var(--bg);
+      color: var(--text);
+      user-select: none;
+      overflow: hidden;
+      font-size: 12px;
+    }
+
+    /* No fixed height: the container shrink-wraps its content so main.js
+       can measure scrollHeight and size the window to exactly fit. */
+    .app-container {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+    }
+
+    /* -- Title bar: flat Win98 active-window red -- */
+    .title-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 5px;
+      background: var(--accent-dk);
+      -webkit-app-region: drag;
+    }
+
+    .title-bar img {
+      width: 14px;
+      height: 14px;
+      image-rendering: pixelated;
+    }
+
+    .title-bar h1 {
+      flex: 1;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    .title-bar-buttons {
+      display: flex;
+      gap: 3px;
+      -webkit-app-region: no-drag;
+    }
+
+    .title-btn {
+      width: 18px;
+      height: 16px;
+      background: var(--face);
+      box-shadow: var(--bevel-out);
+      border: none;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .title-btn:active { box-shadow: var(--bevel-in); }
+
+    .content {
+      padding: 12px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .section {
+      background: var(--face);
+      box-shadow: var(--bevel-out);
+      padding: 12px;
+    }
+
+    .section-label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+
+    .opacity-display {
+      text-align: center;
+      margin-bottom: 10px;
+    }
+
+    .opacity-value {
+      font-size: 32px;
+      font-weight: 700;
+      color: var(--accent);
+      line-height: 1;
+    }
+
+    .opacity-unit {
+      font-size: 14px;
+      color: var(--text-muted);
+    }
+
+    /* -- Retro slider: sunken track, square beveled thumb -- */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 18px;
+      background: transparent;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      background: var(--field);
+      box-shadow: var(--bevel-field);
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 16px;
+      margin-top: -5px;
+      border-radius: 0;
+      background: var(--face);
+      box-shadow: var(--bevel-out);
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:active {
+      box-shadow: var(--bevel-in);
+    }
+
+    #redTintSlider::-webkit-slider-thumb {
+      background: var(--accent-dk);
+    }
+
+    .value-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: flex-end;
+      gap: 2px;
+      margin-bottom: 8px;
+    }
+
+    .value-row .value-number {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--accent);
+      line-height: 1;
+    }
+
+    .value-row .value-unit {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .controls-row {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .toggle-container {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+    }
+
+    .toggle-label {
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    /* -- Retro checkbox: sunken square, red X when on -- */
+    .toggle-switch {
+      position: relative;
+      cursor: pointer;
+      display: inline-flex;
+    }
+
+    .toggle-switch input {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .toggle-track {
+      width: 14px;
+      height: 14px;
+      background: var(--field);
+      box-shadow: var(--bevel-field);
+      position: relative;
+      display: block;
+    }
+
+    .toggle-switch input:checked + .toggle-track::after {
+      content: 'X';
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    /* -- Chunky retro push-button -- */
+    .quit-btn {
+      padding: 4px 14px;
+      background: var(--face);
+      color: var(--accent);
+      border: none;
+      box-shadow: var(--bevel-out);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+    }
+
+    .quit-btn:hover { background: var(--face-hi); }
+    .quit-btn:active { box-shadow: var(--bevel-in); padding: 5px 13px 3px 15px; }
+
+    .shortcut-hint {
+      text-align: center;
+      font-size: 10px;
+      color: var(--text-muted);
+      padding: 2px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <div class="title-bar">
+      <img src="assets/logo.png" alt="">
+      <h1>SCREEN DIMMER</h1>
+      <div class="title-bar-buttons">
+        <button class="title-btn" id="minimizeBtn" title="Minimize">_</button>
+        <button class="title-btn" id="closeBtn" title="Quit">X</button>
+      </div>
+    </div>
+
+    <div class="content">
+      <div class="section">
+        <div class="section-label">Brightness Reduction</div>
+        <div class="opacity-display">
+          <span class="opacity-value" id="opacityText">25</span>
+          <span class="opacity-unit">%</span>
+        </div>
+        <input type="range" id="opacitySlider" min="0" max="80" value="25" step="1" tabindex="-1">
+      </div>
+
+      <div class="section">
+        <div class="section-label">Red Tint</div>
+        <div class="value-row">
+          <span class="value-number" id="redTintText">0</span>
+          <span class="value-unit">%</span>
+        </div>
+        <input type="range" id="redTintSlider" min="0" max="80" value="0" step="1" tabindex="-1">
+      </div>
+
+      <div class="section">
+        <div class="controls-row">
+          <div class="toggle-container">
+            <span class="toggle-label">Overlay</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="toggleOverlay" checked tabindex="-1">
+              <span class="toggle-track"></span>
+            </label>
+          </div>
+          <div class="toggle-container">
+            <span class="toggle-label">Cover Taskbar</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="toggleTaskbar" checked tabindex="-1">
+              <span class="toggle-track"></span>
+            </label>
+          </div>
+        </div>
+        <div class="controls-row" style="margin-top: 12px;">
+          <div style="flex:1;"></div>
+          <button class="quit-btn" id="quitBtn">QUIT</button>
+        </div>
+      </div>
+
+      <div class="shortcut-hint">
+        Closing the window quits the app
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const { ipcRenderer } = require('electron');
+
+    const opacitySlider = document.getElementById('opacitySlider');
+    const opacityText = document.getElementById('opacityText');
+    const redTintSlider = document.getElementById('redTintSlider');
+    const redTintText = document.getElementById('redTintText');
+    const toggleOverlay = document.getElementById('toggleOverlay');
+    const toggleTaskbar = document.getElementById('toggleTaskbar');
+    const quitBtn = document.getElementById('quitBtn');
+    const minimizeBtn = document.getElementById('minimizeBtn');
+    const closeBtn = document.getElementById('closeBtn');
+
+    function sendOpacity() {
+      opacityText.textContent = opacitySlider.value;
+      ipcRenderer.send('set-opacity', (opacitySlider.value / 100).toFixed(2));
+    }
+
+    function sendRedTint() {
+      redTintText.textContent = redTintSlider.value;
+      ipcRenderer.send('set-red-tint', (redTintSlider.value / 100).toFixed(2));
+    }
+
+    opacitySlider.addEventListener('input', sendOpacity);
+    redTintSlider.addEventListener('input', sendRedTint);
+
+    toggleOverlay.addEventListener('change', () => {
+      ipcRenderer.send('toggle-overlay', toggleOverlay.checked);
+    });
+
+    toggleTaskbar.addEventListener('change', () => {
+      ipcRenderer.send('toggle-taskbar-coverage', toggleTaskbar.checked);
+    });
+
+    quitBtn.addEventListener('click', () => {
+      ipcRenderer.send('quit-app');
+    });
+
+    minimizeBtn.addEventListener('click', () => {
+      ipcRenderer.send('minimize-app');
+    });
+
+    closeBtn.addEventListener('click', () => {
+      ipcRenderer.send('quit-app');
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,177 @@
+I will execute the approved order. Independent document surfaces will be handled in parallel, while I repair the canonical C# source directly. Generated Windsurf workflows and skill mirrors will only be updated through their sync scripts.The first canonical fixes are in place: all three target-typed `new()` examples are now C# 7.0-compatible, pitfall 16 renders correctly, and the major Core/Unity placement guidance has been updated. I am now resolving the approved shared v5 marker and Windsurf limit documentation.The C# instruction is now mechanically generated from the canonical skill, so the 42-versus-54 drift cannot recur: the auto-applied GitHub instruction and both skill mirrors share the same full rule body. I am also removing the stale duplicated Copilot always-on body in favor of a small compatibility shim to the verified root `AGENTS.md` source.The full sync and framework checks now pass, including the new rule-cap, manual coverage, version, inventory, C# SSOT, target-typed `new()`, and critic-wiring gates. I am performing a final added-line charset audit and reviewing the complete diff for unintended changes.Implemented the full remediation set.
+
+## Canonical C# conventions
+
+Corrected the highest-risk defects in the canonical skill:
+
+- Replaced all three target-typed `new()` examples with explicit C# 7.0 constructors.
+- Fixed malformed pitfall 16.
+- Removed `.GetOrCreate()` from the advertised extension table because it is not part of the verified API.
+- Updated CoreLogic/UnityLogic placement throughout:
+  - innermost split under systems and numbered folders;
+  - enums under `2-Data/Enums/CoreLogic/`;
+  - Unity managers under `1-Managers/UnityLogic/`;
+  - split GameEvents and utility locations;
+  - split-aware PhaseXLOG placement.
+- Clarified FSM transitions: states may construct a target state only through StateMachine-owned `ChangeState`; direct state lifecycle calls remain forbidden.
+- Added the explicit Field_ public `_camelCase` exception.
+- Moved the `UnityEngine.Object` null-semantics restriction into the main null and conciseness rules.
+- Normalized the entire canonical skill to keyboard-typeable ASCII.
+- Retained all 54 canonical Common Agent Mistakes.
+
+[SKILL.md](file:///C:/Users/PAVANK1/Documents/ig/impl/META-DATA-FOR--IMPL/.common/skills/unity-csharp-conventions/SKILL.md)
+
+## GitHub instruction parity
+
+`skill-sync.js` now generates `.github/instructions/csharp-conventions.instructions.md` directly from the canonical skill with Copilot `applyTo` frontmatter.
+
+This permanently resolves:
+
+- 42-versus-54 mistake drift;
+- corrupted `// ?` markers;
+- separate `FLOW.md` versus GUIDE Sec. 5b drift;
+- canonical path and C# example drift.
+
+The GitHub instruction and both skill mirrors now derive from one full rule body.
+
+[skill-sync.js:97-108](file:///C:/Users/PAVANK1/Documents/ig/impl/META-DATA-FOR--IMPL/.common/scripts/skill-sync.js)
+
+## Architecture critic
+
+Refreshed and wired `architecture-critic`:
+
+- Read-only tools only.
+- Model invocation enabled.
+- Four allowed cross-system mechanisms.
+- Current scene-search exception.
+- CoreLogic/UnityLogic placement and 85% enforcement.
+- Unity object null semantics.
+- Actual-signature, duplicate-symbol, holder, and phantom-helper checks.
+- Final-engine-writer source-fidelity checks.
+- Typeable `OK`/`WARN`/`FAIL` output.
+
+Both `/audit-phase` and `/decouple-check` now:
+
+- invoke the critic on Copilot when available;
+- independently run the same checks in the main agent;
+- explicitly tell Windsurf not to attempt the unavailable custom agent;
+- preserve a complete inline critic checklist in generated Windsurf workflows.
+
+[architecture-critic.agent.md](file:///C:/Users/PAVANK1/Documents/ig/impl/META-DATA-FOR--IMPL/.github/agents/architecture-critic.agent.md)  
+[audit-phase.prompt.md:30-84](file:///C:/Users/PAVANK1/Documents/ig/impl/META-DATA-FOR--IMPL/.github/prompts/audit-phase.prompt.md)  
+[decouple-check.prompt.md:13-63](file:///C:/Users/PAVANK1/Documents/ig/impl/META-DATA-FOR--IMPL/.github/prompts/decouple-check.prompt.md)
+
+## Relay and baton corrections
+
+- Removed retired `BATON-docs` from `baton-check.js`.
+- Removed deleted-document expectations.
+- Current chain is now:
+  - `BATON-arch`
+  - `BATON-map`
+  - `BATON-bible`
+- Fixed `/refresh-baton` active-baton and document mappings.
+- Corrected `/relay-arch` to write `BATON-map`.
+- Removed the Micro-project shortcuts that skipped StructureMap Part B and referenced retired Estimate.md.
+- StructureMap Parts A+B remain mandatory at every scale.
+
+[baton-check.js](file:///C:/Users/PAVANK1/Documents/ig/impl/META-DATA-FOR--IMPL/.common/scripts/baton-check.js)  
+[refresh-baton.prompt.md](file:///C:/Users/PAVANK1/Documents/ig/impl/META-DATA-FOR--IMPL/.github/prompts/refresh-baton.prompt.md)
+
+## Windsurf limits and shared version
+
+- Rewrote `WINDSURF-LIMITS.md` with accurate limits and explicit character units.
+- Documented:
+  - workflows under 12,000;
+  - rules under 12,000;
+  - no documented AGENTS numeric cap;
+  - operational AGENTS target below about 16,000.
+- Shared platform version is now v5.0:
+  - `.github/v5.0.ver`
+  - `.windsurf/v5.0.ver`
+- Marker bodies match.
+- README now defines the markers as one shared framework release advanced on meaningful releases.
+
+[WINDSURF-LIMITS.md](file:///C:/Users/PAVANK1/Documents/ig/impl/META-DATA-FOR--IMPL/.windsurf/WINDSURF-LIMITS.md)
+
+## Manuals and roadmaps
+
+Both manuals now:
+
+- document all 32 commands;
+- describe four relay legs and five stages correctly;
+- use the current baton chain;
+- document the two-leg phase lifecycle;
+- distinguish inline audit gates from literal command chaining;
+- list all eight skills;
+- describe `.common` as SSOT;
+- explain thin GOAL and shared references;
+- include missing `/refresh-baton`, `/wiki-scrape`, `/loop-improve`, relay-stage, and `/chunked-doc` coverage.
+
+The Windsurf manual now uses Cascade-specific paths, rules, skills, workflow behavior, content hygiene, and architecture-critic fallback wording.
+
+Both roadmaps now use current inventories:
+
+- 32 base commands
+- 13 templates/shared references
+- 8 synchronized skills
+
+They also distinguish Copilot source authoring from Windsurf deployment and describe networking as partial support rather than zero support.
+
+[MANUAL.md](file:///C:/Users/PAVANK1/Documents/ig/impl/META-DATA-FOR--IMPL/.github/MANUAL.md)  
+[MANUAL.md](file:///C:/Users/PAVANK1/Documents/ig/impl/META-DATA-FOR--IMPL/.windsurf/MANUAL.md)  
+[ROADMAP.md](file:///C:/Users/PAVANK1/Documents/ig/impl/META-DATA-FOR--IMPL/.github/ROADMAP.md)  
+[ROADMAP.md](file:///C:/Users/PAVANK1/Documents/ig/impl/META-DATA-FOR--IMPL/.windsurf/ROADMAP.md)
+
+## Validation improvements
+
+`framework-check.js` now verifies:
+
+- exact workflow content parity by running `prompt-sync.js --check`;
+- workflow and rule character caps;
+- recursive content hashes for all eight skill mirrors;
+- generated GitHub C# instruction parity;
+- target-typed `new()` regressions;
+- all-command manual coverage;
+- stale relay/manual wording;
+- current three-baton chain;
+- mandatory StructureMap Part B;
+- exact shared v5 markers and matching bodies;
+- roadmap inventory claims against actual disk counts;
+- AGENTS operational size;
+- critic existence, callable/read-only frontmatter, prompt wiring, and Windsurf fallback.
+
+`prompt-sync.js --check` now exits nonzero on content drift, not only over-cap files. Generated workflow descriptions are folded through the canonical character table.
+
+[framework-check.js](file:///C:/Users/PAVANK1/Documents/ig/impl/META-DATA-FOR--IMPL/.common/scripts/framework-check.js)  
+[prompt-sync.js](file:///C:/Users/PAVANK1/Documents/ig/impl/META-DATA-FOR--IMPL/.common/scripts/prompt-sync.js)
+
+## Final verification
+
+All passed:
+
+- Node syntax checks for all modified scripts.
+- `skill-sync.js --dry`: unchanged.
+- `prompt-sync.js --check`: 55 workflow files unchanged.
+- `framework-check.js`: all checks passed.
+- Recursive skill names and content hashes match.
+- Shared v5 marker hashes match.
+- `git diff --check`: passed.
+- Added-line charset audit: all added lines keyboard-typeable ASCII.
+- Forbidden-pattern scan found no:
+  - target-typed `new()`;
+  - advertised `GetOrCreate(key, ...)`;
+  - malformed pitfall 16;
+  - `// ?`;
+  - `BATON-docs`;
+  - skipped StructureMap Part B;
+  - retired Estimate shortcut;
+  - five-leg manual wording.
+
+Current sizes:
+
+- `AGENTS.md`: 15,068 characters.
+- Windsurf C# rule: 11,040 characters.
+- Canonical C# skill: 86,094 characters.
+- Workflows: 55 files = 32 bases + 23 continuation parts.
+
+No commit was created.

@@ -1,0 +1,43 @@
+{
+  "name": "clearview",
+  "version": "1.0.0",
+  "description": "",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "prebuild": "node generate-icon.js",
+    "build": "electron-builder --win"
+  },
+  "build": {
+    "appId": "com.clearview.app",
+    "productName": "ClearView",
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "webview-preload.js",
+      "index.html",
+      "lib/**/*",
+      "assets/**/*"
+    ],
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    }
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "electron": "^35.1.2",
+    "electron-builder": "^26.15.3",
+    "pngjs": "^7.0.0"
+  },
+  "dependencies": {
+    "youtube-transcript": "1.3.1"
+  }
+}

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <style>
+    * { margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: transparent;
+    }
+    #dimmer, #redTint {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      transition: background-color 0.15s ease;
+    }
+    #dimmer { background-color: rgba(0, 0, 0, 0); }
+    #redTint { background-color: rgba(255, 40, 0, 0); }
+  </style>
+</head>
+<body>
+  <div id="dimmer"></div>
+  <div id="redTint"></div>
+  <script>
+    const { ipcRenderer } = require('electron');
+    const dimmer = document.getElementById('dimmer');
+    const redTint = document.getElementById('redTint');
+
+    // Defaults must match the control window's initial slider values.
+    let currentOpacity = 0.25;
+    let currentRedTint = 0;
+
+    function render() {
+      dimmer.style.backgroundColor = `rgba(0, 0, 0, ${currentOpacity})`;
+      redTint.style.backgroundColor = `rgba(255, 40, 0, ${currentRedTint})`;
+    }
+
+    ipcRenderer.on('update-opacity', (event, opacity) => {
+      currentOpacity = opacity;
+      render();
+    });
+
+    ipcRenderer.on('update-red-tint', (event, tint) => {
+      currentRedTint = tint;
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>

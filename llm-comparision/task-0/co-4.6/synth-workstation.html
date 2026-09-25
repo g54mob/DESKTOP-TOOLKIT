@@ -1,0 +1,1099 @@
+<!-- PROJECT: Phosphor Grid -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Phosphor Grid &#8212; Synth Workstation</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg1:#0b0b1a;--bg2:#14142b;--bg3:#1e1e3a;--bg4:#2a2a4a;
+  --tx1:#e8e8f0;--tx2:#a0a0c0;--tx3:#707090;
+  --acc:#00d4ff;--acc2:#ff2d75;--acc3:#00ff88;--acc4:#ffaa00;
+  --knob-bg:#22224a;--knob-ring:#3a3a6a;
+  --key-w:#e8e8f0;--key-b:#1a1a2e;--key-active:#00d4ff;
+  --shadow:0 2px 12px rgba(0,0,0,0.5);
+  --radius:8px;
+}
+.light-theme{
+  --bg1:#e8e8f0;--bg2:#f4f4fa;--bg3:#ffffff;--bg4:#dcdce8;
+  --tx1:#1a1a2e;--tx2:#4a4a6a;--tx3:#8080a0;
+  --acc:#0088cc;--acc2:#cc1155;--acc3:#009955;--acc4:#cc8800;
+  --knob-bg:#d0d0e0;--knob-ring:#b0b0c8;
+  --key-w:#ffffff;--key-b:#2a2a3e;--key-active:#0088cc;
+  --shadow:0 2px 12px rgba(0,0,0,0.12);
+}
+html,body{height:100%;overflow-x:hidden}
+body{
+  background:var(--bg1);color:var(--tx1);
+  font-family:system-ui,-apple-system,Segoe UI,sans-serif;
+  font-size:14px;line-height:1.4;
+  transition:background .4s,color .4s;
+}
+#app{max-width:1100px;margin:0 auto;padding:8px 12px 20px}
+
+/* --- Header --- */
+header{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:8px 0;border-bottom:1px solid var(--bg4);margin-bottom:10px;
+}
+header h1{
+  font-size:18px;font-weight:700;letter-spacing:1px;
+  color:var(--acc);flex-shrink:0;
+}
+.transport{display:flex;gap:4px;align-items:center}
+.transport button{
+  width:34px;height:34px;border:none;border-radius:var(--radius);
+  background:var(--bg3);cursor:pointer;display:flex;align-items:center;
+  justify-content:center;transition:background .15s,transform .1s;
+}
+.transport button:hover{background:var(--bg4)}
+.transport button:active{transform:scale(.93)}
+.transport button.active{background:var(--acc);color:var(--bg1)}
+.transport svg{width:16px;height:16px;fill:var(--tx1)}
+.transport button.active svg{fill:var(--bg1)}
+.bpm-wrap{
+  display:flex;align-items:center;gap:4px;
+  background:var(--bg3);border-radius:var(--radius);padding:2px 8px;
+}
+.bpm-wrap label{font-size:11px;color:var(--tx3);text-transform:uppercase;letter-spacing:.5px}
+.bpm-wrap input{
+  width:48px;background:transparent;border:none;color:var(--tx1);
+  font-size:15px;font-weight:600;text-align:center;outline:none;
+  font-family:inherit;
+}
+.bpm-wrap input:focus{color:var(--acc)}
+.bpm-btn{
+  width:22px;height:22px;border:none;border-radius:4px;background:var(--bg4);
+  color:var(--tx2);cursor:pointer;font-size:14px;line-height:1;
+  display:flex;align-items:center;justify-content:center;
+  transition:background .15s;
+}
+.bpm-btn:hover{background:var(--acc);color:var(--bg1)}
+.hdr-right{margin-left:auto;display:flex;gap:6px;align-items:center}
+.theme-btn,.help-btn{
+  width:34px;height:34px;border:none;border-radius:var(--radius);
+  background:var(--bg3);color:var(--tx2);cursor:pointer;font-size:16px;
+  display:flex;align-items:center;justify-content:center;
+  transition:background .15s,transform .1s;
+}
+.theme-btn:hover,.help-btn:hover{background:var(--bg4)}
+.theme-btn:active,.help-btn:active{transform:scale(.93)}
+
+/* --- Visualizer --- */
+.viz-section{margin-bottom:10px}
+#vizCanvas{
+  width:100%;height:120px;display:block;border-radius:var(--radius);
+  background:var(--bg2);
+}
+
+/* --- Knobs --- */
+.knobs-section{
+  display:flex;justify-content:center;gap:24px;flex-wrap:wrap;
+  margin-bottom:14px;padding:10px 0;
+}
+.knob-wrap{
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+  user-select:none;-webkit-user-select:none;
+}
+.knob-canvas{cursor:grab;touch-action:none}
+.knob-canvas:active{cursor:grabbing}
+.knob-label{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--tx3)}
+.knob-value{font-size:12px;font-weight:600;color:var(--tx1)}
+
+/* --- Sequencer --- */
+.seq-section{margin-bottom:14px}
+.seq-section h2{font-size:12px;color:var(--tx3);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px}
+.seq-track{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.track-label{
+  width:54px;font-size:11px;font-weight:600;text-transform:uppercase;
+  letter-spacing:.5px;color:var(--tx2);flex-shrink:0;text-align:right;
+}
+.steps{display:flex;gap:3px;flex:1}
+.step{
+  flex:1;min-width:0;aspect-ratio:1/1;max-height:36px;
+  border-radius:4px;border:1.5px solid var(--bg4);
+  background:var(--bg2);cursor:pointer;position:relative;
+  transition:background .1s,border-color .1s,transform .08s,box-shadow .15s;
+}
+.step:hover{border-color:var(--tx3);transform:scale(1.08)}
+.step.on{border-color:var(--step-color,var(--acc));background:var(--step-color,var(--acc));opacity:.85}
+.step.on:hover{opacity:1}
+.step.playhead{box-shadow:0 0 8px 2px var(--step-color,var(--acc));transform:scale(1.12)}
+.track-0 .step{--step-color:var(--acc)}
+.track-1 .step{--step-color:var(--acc2)}
+.track-2 .step{--step-color:var(--acc4)}
+.track-3 .step{--step-color:var(--acc3)}
+
+/* --- Piano --- */
+.piano-section{margin-bottom:14px;overflow-x:auto;padding:4px 0}
+.piano-section h2{font-size:12px;color:var(--tx3);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px}
+.piano-keys{
+  position:relative;display:flex;height:110px;
+  margin:0 auto;width:fit-content;min-width:100%;
+}
+.p-key{
+  position:relative;border-radius:0 0 5px 5px;cursor:pointer;
+  display:flex;align-items:flex-end;justify-content:center;
+  padding-bottom:6px;font-size:9px;color:var(--tx3);
+  transition:background .08s,box-shadow .08s;user-select:none;
+}
+.p-key.white{
+  width:38px;height:110px;background:var(--key-w);
+  border:1px solid var(--bg4);z-index:1;flex-shrink:0;
+}
+.p-key.black{
+  width:24px;height:70px;background:var(--key-b);
+  margin-left:-12px;margin-right:-12px;z-index:2;
+  color:var(--tx3);border:1px solid #111;border-top:none;
+}
+.p-key.white.pressed{background:var(--key-active);color:var(--bg1)}
+.p-key.black.pressed{background:var(--key-active);color:var(--bg1)}
+.p-key .key-letter{font-size:8px;font-weight:600;opacity:.6;pointer-events:none}
+.p-key.black .key-letter{color:#999}
+.p-key.black.pressed .key-letter{color:var(--bg1)}
+
+/* --- Presets --- */
+.presets-section{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  padding:10px 12px;background:var(--bg2);border-radius:var(--radius);
+  margin-bottom:10px;transition:background .4s;
+}
+.presets-section label{font-size:11px;color:var(--tx3);text-transform:uppercase;letter-spacing:.5px}
+.presets-section input,.presets-section select{
+  background:var(--bg3);border:1px solid var(--bg4);color:var(--tx1);
+  border-radius:4px;padding:4px 8px;font-size:12px;font-family:inherit;
+  outline:none;transition:border-color .15s;
+}
+.presets-section input:focus,.presets-section select:focus{border-color:var(--acc)}
+.presets-section input{width:120px}
+.presets-section select{min-width:100px;max-width:200px}
+.preset-btn{
+  padding:4px 10px;border:none;border-radius:4px;
+  background:var(--bg4);color:var(--tx1);cursor:pointer;
+  font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;
+  transition:background .15s,transform .1s;
+}
+.preset-btn:hover{background:var(--acc);color:var(--bg1)}
+.preset-btn:active{transform:scale(.95)}
+.preset-btn.del{background:var(--acc2);color:#fff}
+.preset-btn.del:hover{opacity:.8}
+
+/* --- Shortcuts --- */
+.shortcuts{
+  display:flex;flex-wrap:wrap;gap:8px;padding:6px 0;
+  font-size:10px;color:var(--tx3);
+}
+.sc{
+  background:var(--bg2);padding:2px 8px;border-radius:4px;
+  border:1px solid var(--bg4);white-space:nowrap;
+  transition:background .4s,border-color .4s;
+}
+.sc kbd{
+  font-family:inherit;font-weight:700;color:var(--tx2);
+  background:var(--bg3);padding:0 4px;border-radius:2px;margin-right:3px;
+}
+
+/* --- Responsive --- */
+@media(max-width:700px){
+  header h1{font-size:15px}
+  .knobs-section{gap:16px}
+  .step{max-height:28px}
+  .track-label{width:40px;font-size:10px}
+  .p-key.white{width:30px;height:90px}
+  .p-key.black{width:20px;height:56px;margin-left:-10px;margin-right:-10px}
+  .presets-section{gap:6px}
+  .presets-section input{width:90px}
+}
+@media(max-width:480px){
+  #app{padding:4px 6px 12px}
+  .knobs-section{gap:10px}
+  .knob-canvas{width:60px!important;height:60px!important}
+  .step{max-height:22px}
+  .p-key.white{width:24px;height:78px}
+  .p-key.black{width:16px;height:48px;margin-left:-8px;margin-right:-8px}
+  .p-key .key-letter{font-size:7px}
+}
+
+/* --- Scrollbar --- */
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:var(--bg1)}
+::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:3px}
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Header -->
+  <header>
+    <h1>Phosphor Grid</h1>
+    <div class="transport">
+      <button id="btnPlay" title="Play"><svg viewBox="0 0 24 24"><polygon points="6,3 6,21 20,12"/></svg></button>
+      <button id="btnPause" title="Pause"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="4" height="18"/><rect x="15" y="3" width="4" height="18"/></svg></button>
+      <button id="btnStop" title="Stop"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/></svg></button>
+    </div>
+    <div class="bpm-wrap">
+      <button class="bpm-btn" id="bpmDn">-</button>
+      <label>BPM</label>
+      <input type="number" id="bpmInput" value="120" min="40" max="300" step="1">
+      <button class="bpm-btn" id="bpmUp">+</button>
+    </div>
+    <div class="hdr-right">
+      <button class="theme-btn" id="themeBtn" title="Toggle theme">&#9681;</button>
+      <button class="help-btn" id="helpBtn" title="Shortcuts">?</button>
+    </div>
+  </header>
+
+  <!-- Visualizer -->
+  <div class="viz-section">
+    <canvas id="vizCanvas"></canvas>
+  </div>
+
+  <!-- Knobs -->
+  <div class="knobs-section" id="knobsRow"></div>
+
+  <!-- Sequencer -->
+  <div class="seq-section">
+    <h2>Step Sequencer</h2>
+    <div id="seqGrid"></div>
+  </div>
+
+  <!-- Piano -->
+  <div class="piano-section">
+    <h2>Keyboard</h2>
+    <div class="piano-keys" id="pianoKeys"></div>
+  </div>
+
+  <!-- Presets -->
+  <div class="presets-section">
+    <label>Presets</label>
+    <input type="text" id="presetName" placeholder="Name...">
+    <button class="preset-btn" id="savePreset">Save</button>
+    <select id="presetSelect"><option value="">-- select --</option></select>
+    <button class="preset-btn" id="loadPreset">Load</button>
+    <button class="preset-btn del" id="delPreset">Del</button>
+  </div>
+
+  <!-- Shortcuts -->
+  <div class="shortcuts" id="shortcutsBar">
+    <span class="sc"><kbd>Space</kbd>Play / Pause</span>
+    <span class="sc"><kbd>Esc</kbd>Stop</span>
+    <span class="sc"><kbd>Z-M</kbd>Piano low</span>
+    <span class="sc"><kbd>Q-U</kbd>Piano high</span>
+    <span class="sc"><kbd>T</kbd>Theme</span>
+  </div>
+</div>
+
+<script>
+/* ====================================================================
+   Phosphor Grid -- Audio-Visual Synth/Sequencer Workstation
+   ==================================================================== */
+
+(function(){
+"use strict";
+
+/* ---------- Globals ---------- */
+var ctx = null;
+var masterGain, filterNode, analyser, delayNode, feedbackGain, wetGain;
+var isPlaying = false, isPaused = false;
+var bpm = 120, currentStep = 0;
+var nextStepTime = 0;
+var timerID = null;
+var SCHEDULE_AHEAD = 0.08;
+var LOOK_AHEAD = 20;
+var NUM_TRACKS = 4, NUM_STEPS = 16;
+var grid = [];
+var trackNames = ["Kick","Snare","HiHat","Bass"];
+var trackColors = ["var(--acc)","var(--acc2)","var(--acc4)","var(--acc3)"];
+var knobs = {};
+var activeNotes = {};
+var isDark = true;
+var vizRAF = null;
+
+/* piano key map: keyboard key -> midi note */
+var keyMapLower = {z:48,s:49,x:50,d:51,c:52,v:53,g:54,b:55,h:56,n:57,j:58,m:59};
+var keyMapUpper = {q:60,"2":61,w:62,"3":63,e:64,r:65,"5":66,t:67,"6":68,y:69,"7":70,u:71};
+/* merge */
+var keyToMidi = {};
+var k;
+for(k in keyMapLower) keyToMidi[k]=keyMapLower[k];
+for(k in keyMapUpper) keyToMidi[k]=keyMapUpper[k];
+
+/* midi note -> keyboard label for display */
+var midiToKeyLabel = {};
+(function(){
+  var inv;
+  for(var key in keyToMidi){
+    inv = keyToMidi[key];
+    if(!midiToKeyLabel[inv]) midiToKeyLabel[inv]=key.toUpperCase();
+  }
+})();
+
+/* ---------- Init Audio ---------- */
+function initAudio(){
+  if(ctx) return;
+  ctx = new (window.AudioContext||window.webkitAudioContext)();
+
+  masterGain = ctx.createGain();
+  masterGain.gain.value = 0.75;
+
+  filterNode = ctx.createBiquadFilter();
+  filterNode.type = "lowpass";
+  filterNode.frequency.value = 20000;
+  filterNode.Q.value = 1;
+
+  analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
+
+  delayNode = ctx.createDelay(2.0);
+  delayNode.delayTime.value = 0.3;
+
+  feedbackGain = ctx.createGain();
+  feedbackGain.gain.value = 0.35;
+
+  wetGain = ctx.createGain();
+  wetGain.gain.value = 0.0;
+
+  /* routing: sources -> filterNode -> masterGain -> analyser -> dest
+              masterGain -> delayNode -> feedbackGain -> delayNode (loop)
+                                      -> wetGain -> analyser              */
+  filterNode.connect(masterGain);
+  masterGain.connect(analyser);
+  analyser.connect(ctx.destination);
+
+  masterGain.connect(delayNode);
+  delayNode.connect(feedbackGain);
+  feedbackGain.connect(delayNode);
+  delayNode.connect(wetGain);
+  wetGain.connect(analyser);
+}
+
+function ensureAudio(){
+  initAudio();
+  if(ctx.state === "suspended") ctx.resume();
+}
+
+/* ---------- Sound Synthesis ---------- */
+function playKick(time){
+  var osc = ctx.createOscillator();
+  var g = ctx.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(150, time);
+  osc.frequency.exponentialRampToValueAtTime(30, time+0.12);
+  g.gain.setValueAtTime(1, time);
+  g.gain.exponentialRampToValueAtTime(0.001, time+0.35);
+  osc.connect(g);
+  g.connect(filterNode);
+  osc.start(time);
+  osc.stop(time+0.35);
+}
+
+function playSnare(time){
+  /* noise */
+  var len = Math.floor(ctx.sampleRate*0.12);
+  var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  var d = buf.getChannelData(0);
+  for(var i=0;i<len;i++) d[i]=Math.random()*2-1;
+  var src = ctx.createBufferSource();
+  src.buffer = buf;
+  var ng = ctx.createGain();
+  ng.gain.setValueAtTime(0.6, time);
+  ng.gain.exponentialRampToValueAtTime(0.001, time+0.12);
+  var hp = ctx.createBiquadFilter();
+  hp.type="highpass"; hp.frequency.value=1200;
+  src.connect(hp); hp.connect(ng); ng.connect(filterNode);
+  src.start(time);
+  /* tone */
+  var osc = ctx.createOscillator();
+  osc.type = "triangle";
+  osc.frequency.setValueAtTime(180, time);
+  var og = ctx.createGain();
+  og.gain.setValueAtTime(0.45, time);
+  og.gain.exponentialRampToValueAtTime(0.001, time+0.08);
+  osc.connect(og); og.connect(filterNode);
+  osc.start(time); osc.stop(time+0.08);
+}
+
+function playHiHat(time){
+  var len = Math.floor(ctx.sampleRate*0.04);
+  var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  var d = buf.getChannelData(0);
+  for(var i=0;i<len;i++) d[i]=Math.random()*2-1;
+  var src = ctx.createBufferSource();
+  src.buffer = buf;
+  var g = ctx.createGain();
+  g.gain.setValueAtTime(0.25, time);
+  g.gain.exponentialRampToValueAtTime(0.001, time+0.04);
+  var bp = ctx.createBiquadFilter();
+  bp.type="bandpass"; bp.frequency.value=9000; bp.Q.value=1.5;
+  src.connect(bp); bp.connect(g); g.connect(filterNode);
+  src.start(time);
+}
+
+function playBass(time){
+  var osc = ctx.createOscillator();
+  osc.type = "sawtooth";
+  osc.frequency.setValueAtTime(55, time);
+  var g = ctx.createGain();
+  g.gain.setValueAtTime(0.35, time);
+  g.gain.exponentialRampToValueAtTime(0.001, time+0.18);
+  osc.connect(g); g.connect(filterNode);
+  osc.start(time); osc.stop(time+0.18);
+}
+
+var trackPlay = [playKick, playSnare, playHiHat, playBass];
+
+/* piano note */
+function noteOn(midi){
+  if(!ctx) ensureAudio();
+  if(activeNotes[midi]) return;
+  var freq = 440*Math.pow(2,(midi-69)/12);
+  var osc = ctx.createOscillator();
+  osc.type = "sawtooth";
+  osc.frequency.value = freq;
+  var g = ctx.createGain();
+  g.gain.value = 0.18;
+  osc.connect(g);
+  g.connect(filterNode);
+  osc.start();
+  activeNotes[midi] = {osc:osc, gain:g};
+  highlightPianoKey(midi, true);
+}
+
+function noteOff(midi){
+  var n = activeNotes[midi];
+  if(!n) return;
+  n.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.04);
+  var o = n.osc;
+  setTimeout(function(){try{o.stop();}catch(e){}}, 120);
+  delete activeNotes[midi];
+  highlightPianoKey(midi, false);
+}
+
+/* ---------- Sequencer ---------- */
+function initGrid(){
+  grid = [];
+  for(var t=0;t<NUM_TRACKS;t++){
+    grid[t]=[];
+    for(var s=0;s<NUM_STEPS;s++) grid[t][s]=false;
+  }
+}
+
+function scheduler(){
+  while(nextStepTime < ctx.currentTime + SCHEDULE_AHEAD){
+    scheduleStep(currentStep, nextStepTime);
+    advanceStep();
+  }
+  timerID = setTimeout(scheduler, LOOK_AHEAD);
+}
+
+function scheduleStep(step, time){
+  for(var t=0;t<NUM_TRACKS;t++){
+    if(grid[t][step]) trackPlay[t](time);
+  }
+  var dt = Math.max(0, (time - ctx.currentTime)*1000);
+  setTimeout(function(){updatePlayhead(step);}, dt);
+}
+
+function advanceStep(){
+  var secPerBeat = 60.0/bpm;
+  nextStepTime += secPerBeat/4;
+  currentStep = (currentStep+1)%NUM_STEPS;
+}
+
+function updatePlayhead(step){
+  var cells = document.querySelectorAll(".step");
+  cells.forEach(function(c){c.classList.remove("playhead");});
+  for(var t=0;t<NUM_TRACKS;t++){
+    var row = document.querySelector(".seq-track.track-"+t);
+    if(row){
+      var s = row.querySelectorAll(".step");
+      if(s[step]) s[step].classList.add("playhead");
+    }
+  }
+}
+
+function clearPlayhead(){
+  document.querySelectorAll(".step.playhead").forEach(function(c){c.classList.remove("playhead");});
+}
+
+/* ---------- Transport ---------- */
+function doPlay(){
+  ensureAudio();
+  if(isPlaying && !isPaused) return;
+  isPlaying = true; isPaused = false;
+  nextStepTime = ctx.currentTime + 0.05;
+  scheduler();
+  document.getElementById("btnPlay").classList.add("active");
+  document.getElementById("btnPause").classList.remove("active");
+}
+
+function doPause(){
+  if(!isPlaying) return;
+  isPaused = true; isPlaying = false;
+  if(timerID){clearTimeout(timerID);timerID=null;}
+  document.getElementById("btnPlay").classList.remove("active");
+  document.getElementById("btnPause").classList.add("active");
+}
+
+function doStop(){
+  isPlaying = false; isPaused = false;
+  if(timerID){clearTimeout(timerID);timerID=null;}
+  currentStep = 0;
+  clearPlayhead();
+  document.getElementById("btnPlay").classList.remove("active");
+  document.getElementById("btnPause").classList.remove("active");
+}
+
+/* ---------- Knob Class ---------- */
+function Knob(opts){
+  this.id = opts.id;
+  this.label = opts.label;
+  this.min = opts.min||0;
+  this.max = opts.max||1;
+  this.value = opts.value||0.5;
+  this.color = opts.color||"var(--acc)";
+  this.format = opts.format||function(v){return v.toFixed(2);};
+  this.onChange = opts.onChange||function(){};
+  this.size = opts.size||80;
+  this.dragging = false;
+  this.startY = 0;
+  this.startVal = 0;
+  this.canvas = null;
+  this.ctxK = null;
+  this.elVal = null;
+  this.build();
+  this.draw();
+}
+
+Knob.prototype.build = function(){
+  var wrap = document.createElement("div");
+  wrap.className = "knob-wrap";
+  var c = document.createElement("canvas");
+  c.className = "knob-canvas";
+  c.width = this.size; c.height = this.size;
+  c.style.width = this.size+"px"; c.style.height = this.size+"px";
+  this.canvas = c;
+  this.ctxK = c.getContext("2d");
+  var lbl = document.createElement("div");
+  lbl.className = "knob-label";
+  lbl.textContent = this.label;
+  var val = document.createElement("div");
+  val.className = "knob-value";
+  this.elVal = val;
+  wrap.appendChild(c);
+  wrap.appendChild(lbl);
+  wrap.appendChild(val);
+  document.getElementById("knobsRow").appendChild(wrap);
+  var self = this;
+  /* mouse */
+  c.addEventListener("mousedown", function(ev){self.onDown(ev);});
+  document.addEventListener("mousemove", function(ev){self.onMove(ev);});
+  document.addEventListener("mouseup", function(){self.onUp();});
+  /* touch */
+  c.addEventListener("touchstart", function(ev){
+    ev.preventDefault();
+    self.onDown(ev.touches[0]);
+  }, {passive:false});
+  document.addEventListener("touchmove", function(ev){
+    if(self.dragging){ev.preventDefault();self.onMove(ev.touches[0]);}
+  }, {passive:false});
+  document.addEventListener("touchend", function(){self.onUp();});
+};
+
+Knob.prototype.onDown = function(ev){
+  this.dragging = true;
+  this.startY = ev.clientY;
+  this.startVal = this.value;
+};
+
+Knob.prototype.onMove = function(ev){
+  if(!this.dragging) return;
+  var dy = this.startY - ev.clientY;
+  var range = this.max - this.min;
+  var sensitivity = range / 150;
+  this.value = Math.min(this.max, Math.max(this.min, this.startVal + dy * sensitivity));
+  this.draw();
+  this.onChange(this.value);
+};
+
+Knob.prototype.onUp = function(){
+  this.dragging = false;
+};
+
+Knob.prototype.getNorm = function(){
+  return (this.value - this.min)/(this.max - this.min);
+};
+
+Knob.prototype.setNorm = function(n){
+  this.value = this.min + n*(this.max - this.min);
+  this.draw();
+  this.onChange(this.value);
+};
+
+Knob.prototype.draw = function(){
+  var c = this.ctxK;
+  var s = this.size;
+  var cx = s/2, cy = s/2, r = s/2 - 8;
+  c.clearRect(0,0,s,s);
+
+  /* resolve CSS color */
+  var col = this.resolveColor(this.color);
+
+  var startAngle = 0.75*Math.PI;
+  var endAngle = 2.25*Math.PI;
+  var norm = this.getNorm();
+  var valAngle = startAngle + norm*(endAngle - startAngle);
+
+  /* track (background arc) */
+  c.beginPath();
+  c.arc(cx,cy,r, startAngle, endAngle, false);
+  c.lineWidth = 4;
+  c.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--bg4").trim()||"#2a2a4a";
+  c.lineCap = "round";
+  c.stroke();
+
+  /* value arc */
+  c.beginPath();
+  c.arc(cx,cy,r, startAngle, valAngle, false);
+  c.lineWidth = 4;
+  c.strokeStyle = col;
+  c.lineCap = "round";
+  c.stroke();
+
+  /* knob body */
+  var bodyR = r - 8;
+  c.beginPath();
+  c.arc(cx,cy,bodyR,0,2*Math.PI);
+  c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--knob-bg").trim()||"#22224a";
+  c.fill();
+  c.lineWidth = 1.5;
+  c.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--knob-ring").trim()||"#3a3a6a";
+  c.stroke();
+
+  /* pointer */
+  var px = cx + Math.cos(valAngle)*(bodyR - 4);
+  var py = cy + Math.sin(valAngle)*(bodyR - 4);
+  var px2 = cx + Math.cos(valAngle)*(bodyR - 14);
+  var py2 = cy + Math.sin(valAngle)*(bodyR - 14);
+  c.beginPath();
+  c.moveTo(px2,py2);
+  c.lineTo(px,py);
+  c.lineWidth = 2.5;
+  c.strokeStyle = col;
+  c.lineCap = "round";
+  c.stroke();
+
+  /* dot at tip */
+  c.beginPath();
+  c.arc(px,py,2,0,2*Math.PI);
+  c.fillStyle = col;
+  c.fill();
+
+  /* value text */
+  this.elVal.textContent = this.format(this.value);
+};
+
+Knob.prototype.resolveColor = function(cssVar){
+  if(cssVar.indexOf("var(")===0){
+    var prop = cssVar.replace("var(","").replace(")","");
+    return getComputedStyle(document.documentElement).getPropertyValue(prop).trim()||"#00d4ff";
+  }
+  return cssVar;
+};
+
+/* ---------- Build Sequencer Grid ---------- */
+function buildSequencer(){
+  var container = document.getElementById("seqGrid");
+  container.innerHTML = "";
+  for(var t=0;t<NUM_TRACKS;t++){
+    var row = document.createElement("div");
+    row.className = "seq-track track-"+t;
+    var lbl = document.createElement("span");
+    lbl.className = "track-label";
+    lbl.textContent = trackNames[t];
+    row.appendChild(lbl);
+    var stepsDiv = document.createElement("div");
+    stepsDiv.className = "steps";
+    for(var s=0;s<NUM_STEPS;s++){
+      var cell = document.createElement("button");
+      cell.className = "step";
+      cell.setAttribute("data-track", t);
+      cell.setAttribute("data-step", s);
+      cell.setAttribute("aria-label", trackNames[t]+" step "+(s+1));
+      (function(track,step,el){
+        el.addEventListener("click", function(){
+          grid[track][step] = !grid[track][step];
+          el.classList.toggle("on", grid[track][step]);
+          ensureAudio();
+        });
+      })(t,s,cell);
+      stepsDiv.appendChild(cell);
+    }
+    row.appendChild(stepsDiv);
+    container.appendChild(row);
+  }
+}
+
+/* ---------- Build Piano ---------- */
+var pianoNotes = [
+  {midi:48,note:"C",black:false},{midi:49,note:"C#",black:true},
+  {midi:50,note:"D",black:false},{midi:51,note:"D#",black:true},
+  {midi:52,note:"E",black:false},
+  {midi:53,note:"F",black:false},{midi:54,note:"F#",black:true},
+  {midi:55,note:"G",black:false},{midi:56,note:"G#",black:true},
+  {midi:57,note:"A",black:false},{midi:58,note:"A#",black:true},
+  {midi:59,note:"B",black:false},
+  {midi:60,note:"C",black:false},{midi:61,note:"C#",black:true},
+  {midi:62,note:"D",black:false},{midi:63,note:"D#",black:true},
+  {midi:64,note:"E",black:false},
+  {midi:65,note:"F",black:false},{midi:66,note:"F#",black:true},
+  {midi:67,note:"G",black:false},{midi:68,note:"G#",black:true},
+  {midi:69,note:"A",black:false},{midi:70,note:"A#",black:true},
+  {midi:71,note:"B",black:false},{midi:72,note:"C",black:false}
+];
+var pianoKeyEls = {};
+
+function buildPiano(){
+  var container = document.getElementById("pianoKeys");
+  container.innerHTML = "";
+  /* separate white and black, but render in DOM order: whites, then blacks overlaid */
+  /* Actually, for correct visual overlap, interleave them but use z-index */
+  pianoNotes.forEach(function(info){
+    var el = document.createElement("div");
+    el.className = "p-key " + (info.black?"black":"white");
+    el.setAttribute("data-midi", info.midi);
+    var ltr = midiToKeyLabel[info.midi];
+    if(ltr){
+      var sp = document.createElement("span");
+      sp.className = "key-letter";
+      sp.textContent = ltr;
+      el.appendChild(sp);
+    }
+    pianoKeyEls[info.midi] = el;
+    /* mouse events */
+    el.addEventListener("mousedown", function(ev){
+      ev.preventDefault();
+      ensureAudio();
+      noteOn(info.midi);
+    });
+    el.addEventListener("mouseup", function(){noteOff(info.midi);});
+    el.addEventListener("mouseleave", function(){noteOff(info.midi);});
+    /* touch */
+    el.addEventListener("touchstart", function(ev){
+      ev.preventDefault();
+      ensureAudio();
+      noteOn(info.midi);
+    }, {passive:false});
+    el.addEventListener("touchend", function(ev){
+      ev.preventDefault();
+      noteOff(info.midi);
+    });
+    container.appendChild(el);
+  });
+}
+
+function highlightPianoKey(midi, on){
+  var el = pianoKeyEls[midi];
+  if(el) el.classList.toggle("pressed", on);
+}
+
+/* ---------- Visualizer ---------- */
+function startViz(){
+  var canvas = document.getElementById("vizCanvas");
+  var vc = canvas.getContext("2d");
+  var bufLen, dataArray, freqArray;
+
+  function resize(){
+    canvas.width = canvas.clientWidth * (window.devicePixelRatio||1);
+    canvas.height = canvas.clientHeight * (window.devicePixelRatio||1);
+  }
+  resize();
+  window.addEventListener("resize", resize);
+
+  function drawFrame(){
+    vizRAF = requestAnimationFrame(drawFrame);
+    var w = canvas.width, h = canvas.height;
+    vc.clearRect(0,0,w,h);
+
+    if(!analyser){
+      vc.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--bg2").trim()||"#14142b";
+      vc.fillRect(0,0,w,h);
+      return;
+    }
+
+    bufLen = analyser.frequencyBinCount;
+    if(!dataArray || dataArray.length!==bufLen){
+      dataArray = new Uint8Array(bufLen);
+      freqArray = new Uint8Array(bufLen);
+    }
+    analyser.getByteTimeDomainData(dataArray);
+    analyser.getByteFrequencyData(freqArray);
+
+    /* background */
+    vc.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--bg2").trim()||"#14142b";
+    vc.fillRect(0,0,w,h);
+
+    /* frequency bars */
+    var barCount = 64;
+    var step = Math.floor(bufLen/barCount);
+    var barW = w/barCount;
+    var accColor = getComputedStyle(document.documentElement).getPropertyValue("--acc3").trim()||"#00ff88";
+    for(var i=0;i<barCount;i++){
+      var val = freqArray[i*step]/255;
+      var barH = val*h*0.85;
+      vc.fillStyle = accColor;
+      vc.globalAlpha = 0.25 + val*0.3;
+      vc.fillRect(i*barW, h-barH, barW-1, barH);
+    }
+    vc.globalAlpha = 1;
+
+    /* waveform line */
+    vc.beginPath();
+    var sliceW = w/bufLen;
+    var x = 0;
+    var accWave = getComputedStyle(document.documentElement).getPropertyValue("--acc").trim()||"#00d4ff";
+    for(var j=0;j<bufLen;j++){
+      var v = dataArray[j]/128.0;
+      var yp = v*h/2;
+      if(j===0) vc.moveTo(x,yp); else vc.lineTo(x,yp);
+      x+=sliceW;
+    }
+    vc.strokeStyle = accWave;
+    vc.lineWidth = 2*(window.devicePixelRatio||1);
+    vc.shadowColor = accWave;
+    vc.shadowBlur = 6;
+    vc.stroke();
+    vc.shadowBlur = 0;
+  }
+  drawFrame();
+}
+
+/* ---------- Presets ---------- */
+var PRESET_KEY = "phosphor-grid-presets";
+
+function getPresetList(){
+  try{
+    var raw = localStorage.getItem(PRESET_KEY);
+    return raw ? JSON.parse(raw) : [];
+  }catch(e){return [];}
+}
+
+function savePresetList(list){
+  localStorage.setItem(PRESET_KEY, JSON.stringify(list));
+}
+
+function savePreset(){
+  var name = document.getElementById("presetName").value.trim();
+  if(!name){alert("Enter a preset name.");return;}
+  var data = {
+    name:name,
+    grid:grid.map(function(r){return r.slice();}),
+    volume:knobs.volume?knobs.volume.getNorm():0.75,
+    cutoff:knobs.cutoff?knobs.cutoff.getNorm():1,
+    delay:knobs.delay?knobs.delay.getNorm():0,
+    bpm:bpm
+  };
+  localStorage.setItem("pg-preset-"+name, JSON.stringify(data));
+  var list = getPresetList();
+  if(list.indexOf(name)===-1) list.push(name);
+  savePresetList(list);
+  refreshPresetSelect();
+  document.getElementById("presetName").value = "";
+}
+
+function loadPreset(){
+  var sel = document.getElementById("presetSelect");
+  var name = sel.value;
+  if(!name) return;
+  try{
+    var raw = localStorage.getItem("pg-preset-"+name);
+    if(!raw) return;
+    var data = JSON.parse(raw);
+    /* apply grid */
+    for(var t=0;t<NUM_TRACKS;t++){
+      for(var s=0;s<NUM_STEPS;s++){
+        grid[t][s] = !!(data.grid && data.grid[t] && data.grid[t][s]);
+      }
+    }
+    syncGridUI();
+    /* knobs */
+    if(knobs.volume && data.volume!==undefined) knobs.volume.setNorm(data.volume);
+    if(knobs.cutoff && data.cutoff!==undefined) knobs.cutoff.setNorm(data.cutoff);
+    if(knobs.delay && data.delay!==undefined) knobs.delay.setNorm(data.delay);
+    /* bpm */
+    if(data.bpm){
+      bpm = data.bpm;
+      document.getElementById("bpmInput").value = bpm;
+    }
+  }catch(e){console.error("Load preset error:",e);}
+}
+
+function deletePreset(){
+  var sel = document.getElementById("presetSelect");
+  var name = sel.value;
+  if(!name) return;
+  localStorage.removeItem("pg-preset-"+name);
+  var list = getPresetList().filter(function(n){return n!==name;});
+  savePresetList(list);
+  refreshPresetSelect();
+}
+
+function refreshPresetSelect(){
+  var sel = document.getElementById("presetSelect");
+  sel.innerHTML = '<option value="">-- select --</option>';
+  getPresetList().forEach(function(name){
+    var opt = document.createElement("option");
+    opt.value = name;
+    opt.textContent = name;
+    sel.appendChild(opt);
+  });
+}
+
+function syncGridUI(){
+  for(var t=0;t<NUM_TRACKS;t++){
+    var row = document.querySelector(".seq-track.track-"+t);
+    if(!row) continue;
+    var cells = row.querySelectorAll(".step");
+    for(var s=0;s<NUM_STEPS;s++){
+      cells[s].classList.toggle("on", grid[t][s]);
+    }
+  }
+}
+
+/* ---------- Theme ---------- */
+function toggleTheme(){
+  isDark = !isDark;
+  document.documentElement.classList.toggle("light-theme", !isDark);
+  /* redraw knobs */
+  if(knobs.volume) knobs.volume.draw();
+  if(knobs.cutoff) knobs.cutoff.draw();
+  if(knobs.delay) knobs.delay.draw();
+}
+
+/* ---------- BPM ---------- */
+function setBPM(val){
+  bpm = Math.max(40, Math.min(300, Math.round(val)));
+  document.getElementById("bpmInput").value = bpm;
+  /* adjust delay time relative to BPM */
+  if(delayNode){
+    delayNode.delayTime.setValueAtTime(60/bpm*0.5, ctx?ctx.currentTime:0);
+  }
+}
+
+/* ---------- Keyboard Shortcuts ---------- */
+var heldKeys = {};
+
+function onKeyDown(ev){
+  if(ev.target.tagName==="INPUT"||ev.target.tagName==="SELECT") return;
+  var key = ev.key.toLowerCase();
+
+  /* transport */
+  if(key===" "){
+    ev.preventDefault();
+    if(isPlaying) doPause(); else doPlay();
+    return;
+  }
+  if(key==="escape"){
+    ev.preventDefault();
+    doStop();
+    return;
+  }
+
+  /* theme shortcut: alt+t -- we check just 't' if not in input, but need to not conflict with piano */
+  /* piano uses 't' as G4, so skip theme on bare t -- user can click the button */
+
+  /* piano */
+  if(keyToMidi[key]!==undefined && !heldKeys[key]){
+    ev.preventDefault();
+    heldKeys[key] = true;
+    ensureAudio();
+    noteOn(keyToMidi[key]);
+  }
+}
+
+function onKeyUp(ev){
+  var key = ev.key.toLowerCase();
+  if(keyToMidi[key]!==undefined){
+    heldKeys[key] = false;
+    noteOff(keyToMidi[key]);
+  }
+}
+
+/* ---------- Init ---------- */
+function init(){
+  initGrid();
+  buildSequencer();
+  buildPiano();
+
+  /* knobs */
+  knobs.volume = new Knob({
+    id:"volume", label:"Volume", min:0, max:1, value:0.75,
+    color:"var(--acc)",
+    format:function(v){return Math.round(v*100)+"%";},
+    onChange:function(v){if(masterGain) masterGain.gain.setValueAtTime(v, ctx?ctx.currentTime:0);}
+  });
+  knobs.cutoff = new Knob({
+    id:"cutoff", label:"Filter", min:0, max:1, value:1,
+    color:"var(--acc2)",
+    format:function(v){
+      var freq = 100*Math.pow(200, v);
+      return freq>=1000?(freq/1000).toFixed(1)+"k":Math.round(freq)+"Hz";
+    },
+    onChange:function(v){
+      if(filterNode){
+        var freq = 100*Math.pow(200, v);
+        filterNode.frequency.setValueAtTime(freq, ctx?ctx.currentTime:0);
+      }
+    }
+  });
+  knobs.delay = new Knob({
+    id:"delay", label:"Delay", min:0, max:1, value:0,
+    color:"var(--acc3)",
+    format:function(v){return Math.round(v*100)+"%";},
+    onChange:function(v){if(wetGain) wetGain.gain.setValueAtTime(v*0.6, ctx?ctx.currentTime:0);}
+  });
+
+  /* transport */
+  document.getElementById("btnPlay").addEventListener("click", function(){ensureAudio();doPlay();});
+  document.getElementById("btnPause").addEventListener("click", doPause);
+  document.getElementById("btnStop").addEventListener("click", doStop);
+
+  /* BPM */
+  document.getElementById("bpmInput").addEventListener("change", function(){setBPM(+this.value);});
+  document.getElementById("bpmInput").addEventListener("input", function(){setBPM(+this.value);});
+  document.getElementById("bpmUp").addEventListener("click", function(){setBPM(bpm+1);});
+  document.getElementById("bpmDn").addEventListener("click", function(){setBPM(bpm-1);});
+
+  /* presets */
+  document.getElementById("savePreset").addEventListener("click", savePreset);
+  document.getElementById("loadPreset").addEventListener("click", loadPreset);
+  document.getElementById("delPreset").addEventListener("click", deletePreset);
+  refreshPresetSelect();
+
+  /* theme */
+  document.getElementById("themeBtn").addEventListener("click", toggleTheme);
+
+  /* shortcuts help toggle */
+  document.getElementById("helpBtn").addEventListener("click", function(){
+    var bar = document.getElementById("shortcutsBar");
+    bar.style.display = bar.style.display==="none"?"flex":"none";
+  });
+
+  /* keyboard */
+  document.addEventListener("keydown", onKeyDown);
+  document.addEventListener("keyup", onKeyUp);
+
+  /* visualizer */
+  startViz();
+
+  /* set default BPM delay sync */
+  /* delay time will be set when audio initializes */
+}
+
+document.addEventListener("DOMContentLoaded", init);
+
+})();
+</script>
+</body>
+</html>

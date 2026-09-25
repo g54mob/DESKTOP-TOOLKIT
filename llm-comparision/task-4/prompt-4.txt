@@ -1,0 +1,1 @@
+create an interactive demo that starts as a hand-drawn paper sketch of a catapult, then transforms into a 3D physics simulation when the user hits P;ay, with adjustable attributes so users can experiment and understand the physics behing it.

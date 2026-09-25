@@ -1,0 +1,38 @@
+{
+  "name": "note-stash",
+  "version": "1.0.0",
+  "description": "Retro notes app: every note is its own .txt or .png file in history/, ready to hand to an LLM CLI.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "prebuild": "node generate-icon.js",
+    "build": "electron-builder --win"
+  },
+  "build": {
+    "appId": "com.notestash.app",
+    "productName": "NoteStash",
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "assets/**/*"
+    ],
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    }
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "electron": "^35.1.2",
+    "electron-builder": "^26.15.3",
+    "pngjs": "^7.0.0"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "profiles": [
+    {
+      "id": "default",
+      "label": "default",
+      "path": "C:\\Users\\PAVANK1\\Documents\\nodeJs\\nodeJsApps\\note-stash\\history"
+    },
+    {
+      "id": "pmt7c16rm",
+      "label": "_temp\\history",
+      "path": "C:\\Users\\PAVANK1\\Documents\\ig\\impl\\META-DATA-FOR--IMPL\\_temp\\history"
+    }
+  ],
+  "active": "pmt7c16rm"
+}

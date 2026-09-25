@@ -1,0 +1,37 @@
+{
+  "name": "screen-dimmer",
+  "version": "1.0.0",
+  "description": "Electron overlay app that dims the screen with adjustable opacity",
+  "main": "main.js",
+  "author": "name",
+  "scripts": {
+    "start": "electron .",
+    "prebuild": "node generate-icon.js",
+    "build": "electron-builder --win"
+  },
+  "build": {
+    "appId": "com.author.screen-dimmer",
+    "productName": "Screen Dimmer",
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico"
+    },
+    "files": [
+      "main.js",
+      "index.html",
+      "overlay.html",
+      "assets/**/*"
+    ],
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    }
+  },
+  "devDependencies": {
+    "electron": "^34.5.8",
+    "electron-builder": "^26.15.3"
+  },
+  "dependencies": {
+    "koffi": "3.1.5"
+  }
+}

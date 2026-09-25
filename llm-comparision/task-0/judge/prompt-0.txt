@@ -1,0 +1,41 @@
+Build a single, fully self-contained HTML file for a browser-based
+audio-visual synth/sequencer workstation. No external dependencies:
+no CDN links, no external fonts, no external images, no build step.
+Everything (HTML, CSS, JS) must be inline in one .html file that
+works immediately when double-clicked and opened in a browser.
+
+The very first line of your output must be an HTML comment containing
+a short, randomly invented, creative codename for this project, for
+example:
+<!-- PROJECT: <your invented name> -->
+Do not name it after any AI model, company, or generic word like
+"demo" or "app". Invent something evocative.
+
+Functional requirements (all must actually work, not be stubs):
+
+1. A step sequencer: at least 4 tracks by 16 steps, toggleable cells,
+   with an animated playhead that sweeps across in sync with playback.
+2. Real sound synthesis using the Web Audio API (oscillators and/or
+   noise), actually audible, triggered per active step.
+3. At least 3 custom-drawn rotary knob controls (not native range
+   sliders) that respond to click-and-drag to change a value
+   (for example: Volume, Filter Cutoff, Reverb/Delay mix).
+4. A live animated waveform or frequency visualizer on canvas, driven
+   by an AnalyserNode reacting to the actual audio output in real time.
+5. A playable on-screen piano keyboard, playable by mouse click and by
+   computer keyboard keys, with visual feedback on pressed notes.
+6. Transport controls (play, pause, stop) using icon-based buttons.
+7. A BPM control that changes playback speed live.
+8. Preset save/load using localStorage, with the ability to name and
+   select saved presets.
+9. A light/dark theme toggle that smoothly transitions the whole UI.
+10. A fully responsive layout that still looks intentional at a
+    narrower window width.
+11. Polished micro-interactions: hover states, press feedback, smooth
+    transitions, no jank.
+12. Keyboard shortcuts (at minimum spacebar for play/pause), with a
+    small visible shortcut legend somewhere in the UI.
+
+This must be a complete, working, polished application, not a
+wireframe, not a stub, and not a "coming soon" placeholder for any
+of the above features. Output only the single HTML file's contents.

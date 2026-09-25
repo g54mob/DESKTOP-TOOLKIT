@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src blob: data:; connect-src blob: data:; worker-src blob:;">
+<title>AssetViewer</title>
+<style>
+/* -- Typeface -------------------------------------------------------------
+   Courier Prime, shipped with the app: generate-fonts.js decodes it into
+   assets/fonts on every dev launch and before every build, because binary
+   files do not travel in the pack.js bundle (see that file's header).
+
+   One @font-face per Google subset, so a filename outside latin/latin-ext
+   (CJK, box drawing, emoji) costs no download and falls through the stack to
+   Consolas. `display: block` rather than `swap`: the files are local and load
+   in single-digit milliseconds, and a flash of Consolas at startup -- at
+   metrics tuned for Courier Prime -- would reflow the whole library.       */
+@font-face {
+  font-family: "Courier Prime";
+  font-style: normal; font-weight: 400; font-display: block;
+  src: url("assets/fonts/CourierPrime-Regular-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+                 U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122,
+                 U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Courier Prime";
+  font-style: normal; font-weight: 400; font-display: block;
+  src: url("assets/fonts/CourierPrime-Regular-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+                 U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF,
+                 U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Courier Prime";
+  font-style: normal; font-weight: 700; font-display: block;
+  src: url("assets/fonts/CourierPrime-Bold-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+                 U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122,
+                 U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Courier Prime";
+  font-style: normal; font-weight: 700; font-display: block;
+  src: url("assets/fonts/CourierPrime-Bold-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+                 U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF,
+                 U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+  --face:      #3a3a3a;
+  --face-dk:   #2b2b2b;
+  --bg:        #1c1c1c;
+  --well:      #101416;
+  --hi-outer:  #6d6d6d;
+  --hi-inner:  #4e4e4e;
+  --sh-inner:  #1f1f1f;
+  --sh-outer:  #000000;
+  --text:      #dcdcdc;
+  --text-dim:  #8f8f8f;
+  --accent:    #2ec4c4;
+  --accent-dk: #105e5e;
+  --wire:      #8ff0f0;
+  --warn:      #e0a83c;
+  --err:       #e05c5c;
+  --ok:        #5cc47a;
+  --axis-x:    #d95c5c;
+  --axis-y:    #6ed97a;
+  --axis-z:    #5c8fe0;
+  --rule:      #f0c84a;
+  /* One typeface for the whole app. Consolas survives only as the fallback
+     for glyphs the subsets above do not carry -- the UI itself never
+     mixes faces, which is the point. */
+  --mono: "Courier Prime", Consolas, "Lucida Console", monospace;
+
+  /* Courier Prime is a typewriter face: small x-height for its em (0.451,
+     against Consolas' 0.528) and a wide 0.600 em advance on every glyph. So
+     each size steps up one notch from the Segoe/Consolas values this UI was
+     drawn at, and the fixed widths further down (library, list columns,
+     numeric fields, dialog) were widened to pay for the advance. Tune type
+     size HERE, never in the rules. */
+  --fs-xs:   10px;
+  --fs-sm:   11px;
+  --fs-md:   12px;
+  --fs-lg:   13px;
+
+  --bevel-up: inset 1px 1px 0 0 var(--hi-outer), inset -1px -1px 0 0 var(--sh-outer),
+              inset 2px 2px 0 0 var(--hi-inner), inset -2px -2px 0 0 var(--sh-inner);
+  --bevel-dn: inset 1px 1px 0 0 var(--sh-outer), inset -1px -1px 0 0 var(--hi-outer),
+              inset 2px 2px 0 0 var(--sh-inner), inset -2px -2px 0 0 var(--hi-inner);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0; padding: 0; height: 100%;
+  background: var(--bg); color: var(--text);
+  font-family: var(--mono); font-size: var(--fs-md);
+  overflow: hidden; user-select: none;
+}
+
+body { display: flex; flex-direction: column; }
+
+/* -- Title bar ------------------------------------------------------------ */
+#titlebar {
+  height: 28px; flex: 0 0 28px;
+  background: linear-gradient(180deg, #3adcdc 0%, var(--accent) 35%, var(--accent-dk) 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 1px 0 var(--sh-outer);
+  display: flex; align-items: center; gap: 6px; padding: 0 2px 0 6px;
+  -webkit-app-region: drag;
+}
+#titlebar img { width: 16px; height: 16px; image-rendering: pixelated; }
+#titlebar .title { font-weight: 700; color: #06282a; letter-spacing: .3px; }
+#titlebar .subtitle {
+  flex: 1; color: #0a3a3c; font-size: var(--fs-sm); font-family: var(--mono);
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; opacity: .85;
+}
+#titlebar .win-btns { display: flex; gap: 2px; -webkit-app-region: no-drag; }
+#titlebar button {
+  width: 26px; height: 20px; background: var(--face); color: var(--text);
+  border: 0; box-shadow: var(--bevel-up); font-family: var(--mono); font-size: var(--fs-sm);
+  cursor: pointer; padding: 0;
+}
+#titlebar button:active { box-shadow: var(--bevel-dn); }
+#titlebar button.close:hover { background: #a33; color: #fff; }
+
+/* -- Toolbars ------------------------------------------------------------- */
+.toolbar {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 6px;
+  padding: 5px 6px; background: var(--face);
+  flex-wrap: wrap;
+}
+#toolbar { border-bottom: 1px solid var(--sh-inner); }
+#toolbar2 {
+  background: linear-gradient(180deg, #3f3f3f 0%, #343434 100%);
+  border-bottom: 1px solid var(--sh-outer);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
+  /* A pixel off each gap and separator buys the ~30 px of headroom that keeps
+     this row on one line at 1067 px (measured: 8 px spare without it). */
+  gap: 5px;
+}
+#toolbar2 .sep { margin: 0 2px; }
+/* Viewport controls are inert while a non-3D asset is selected. */
+.toolbar.dim { opacity: .42; pointer-events: none; }
+button.tb, select.tb {
+  background: var(--face); color: var(--text); border: 0; box-shadow: var(--bevel-up);
+  /* 8px of side padding, not 9: the toolbar has to hold the same 15 controls
+     with every label one Courier Prime advance wider. */
+  padding: 4px 8px; font-family: var(--mono); font-size: var(--fs-sm);
+  cursor: pointer; min-height: 24px;
+}
+button.tb:hover:not(:disabled) { background: #464646; }
+button.tb:active, button.tb.on { box-shadow: var(--bevel-dn); background: var(--face-dk); }
+button.tb.on { color: var(--accent); font-weight: 700; }
+button.tb:disabled { color: #666; cursor: default; }
+button.tb.primary { color: #eafeff; background: #2a5e5e; }
+button.tb.primary:hover { background: #327070; }
+/* A mode that cannot apply to the asset on screen (wireframe over the triangle
+   budget) must not look lit, or the toolbar contradicts the viewport. */
+button.tb.unavail, button.tb.unavail.on { color: #6f6f6f; font-weight: 400; }
+button.tb.unavail.on { background: #333; }
+select.tb { padding: 3px 4px; }
+/* The dropdown list is a separate widget and does not inherit the control's
+   font, so the open menu would otherwise be the one sans-serif left in the UI. */
+select.tb option { font-family: var(--mono); font-size: var(--fs-sm); background: var(--face); }
+.sep { width: 1px; align-self: stretch; background: var(--sh-outer);
+       box-shadow: 1px 0 0 var(--hi-inner); margin: 0 3px; }
+.group { display: flex; gap: 2px; }
+.lbl { color: var(--text-dim); font-size: var(--fs-sm); padding: 0 2px;
+       text-transform: uppercase; letter-spacing: .5px; }
+.spring { flex: 1 1 auto; }
+
+input.tb {
+  background: var(--well); color: var(--text); border: 0; box-shadow: var(--bevel-dn);
+  padding: 4px 7px; font-family: var(--mono); font-size: var(--fs-sm);
+  min-height: 24px; min-width: 170px;
+}
+input.tb::placeholder { color: #5f5f5f; }
+input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
+
+/* -- Main split ----------------------------------------------------------- */
+#main { flex: 1 1 auto; display: flex; min-height: 0; }
+
+#library {
+  /* 364, not 304: list mode is a table of a name plus three fixed columns, and
+     every glyph in it is now 0.6 em wide. This keeps the name column at the
+     ~20 characters it showed before the typeface changed. */
+  flex: 0 0 364px; min-width: 210px; max-width: 760px;
+  display: flex; flex-direction: column;
+  background: var(--face-dk); border-right: 1px solid var(--sh-outer);
+}
+/* The library has to be resizable: list mode is a table, and a table of names
+   plus three numeric columns does not fit in 304 px -- names were ellipsised
+   down to four characters. */
+#splitter {
+  flex: 0 0 5px; cursor: col-resize; background: var(--face);
+  box-shadow: inset 1px 0 0 var(--hi-inner), inset -1px 0 0 var(--sh-outer);
+}
+#splitter:hover, #splitter.drag { background: var(--accent-dk); }
+#libhead {
+  flex: 0 0 auto; padding: 5px 8px; color: var(--text-dim);
+  border-bottom: 1px solid var(--sh-outer); background: var(--face);
+  display: flex; justify-content: space-between; gap: 6px;
+  font-family: var(--mono); font-size: var(--fs-sm);
+}
+#libcount { color: var(--text); }
+#grid {
+  flex: 1 1 auto; overflow-y: auto; overflow-x: hidden;
+  padding: 7px; display: grid; gap: 7px;
+  /* 124, not 142: at the 294 px library the settings actually hold, 142 left
+     room for ONE column, so every card was a 260 px tile and the library
+     showed two assets at a time. 124 keeps two columns down to ~270 px. */
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  align-content: start;
+}
+#grid.list { display: block; padding: 3px; }
+
+.card {
+  background: linear-gradient(180deg, #414141 0%, #363636 100%);
+  box-shadow: var(--bevel-up); padding: 4px;
+  cursor: pointer; display: flex; flex-direction: column; gap: 4px; position: relative;
+}
+.card:hover { background: #4b4b4b; }
+.card.sel {
+  box-shadow: var(--bevel-dn), inset 0 0 0 2px var(--accent);
+  background: #0f3b3d;
+}
+.card .thumb {
+  width: 100%; aspect-ratio: 1 / 1; background: var(--well); box-shadow: var(--bevel-dn);
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+}
+.card .thumb img { width: 100%; height: 100%; object-fit: contain; image-rendering: auto; }
+.card .thumb { flex-direction: column; gap: 3px; }
+.card .thumb .glyph { font-size: 26px; color: #3d5a60; }
+/* 10px, the scale's floor: the proxy tile's dimension string is the smallest
+   text in the app, and 9px of a 0.451 em x-height stopped being readable. No
+   letter-spacing either -- a monospaced face is already evenly spaced, and the
+   extra 0.2px per glyph was enough to push it onto a second line. */
+.card .thumb .sub { font-size: var(--fs-xs); color: #6e8f96; text-align: center; }
+/* Proportion proxy for assets too heavy to render a real thumbnail for: an
+   outlined box at the asset's true width:height ratio beats an empty tile,
+   because silhouette proportion is most of what a thumbnail tells you. */
+.card .thumb .proxy {
+  border: 1px dashed #4a7078; background: rgba(70,120,130,.13); min-width: 8px; min-height: 8px;
+}
+.card.audio .thumb { background: linear-gradient(180deg, #131c20 0%, #0a0f11 100%); }
+.card.audio .thumb .glyph { color: #46838c; }
+
+/* Folder headers inside the library. Sticky so you always know which folder
+   the cards you are scrolling through belong to. */
+.ghead {
+  grid-column: 1 / -1; position: sticky; top: -7px; z-index: 2;
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  padding: 5px 3px 3px; background: var(--face-dk);
+  font-family: var(--mono); font-size: var(--fs-sm); color: var(--accent);
+  letter-spacing: .4px; border-bottom: 1px solid #1f2729;
+}
+.ghead span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ghead .n { color: #6f7f82; flex: 0 0 auto; }
+#grid.list .ghead { top: -3px; margin-bottom: 2px; }
+.card .nm {
+  /* Break at spaces first and mid-word only when one word is wider than the
+     card: break-all cut ".Elevation Lever R / ight.glb" with room to spare. */
+  font-size: var(--fs-sm); line-height: 1.3; overflow-wrap: anywhere; color: var(--text);
+  /* Two lines and then an ellipsis, not a hard cut: at a 0.6 em advance a card
+     holds about 20 characters a line, and ".Elevation Lever Righ / t.glb" read
+     as a rendering fault rather than a long name. */
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.card .meta {
+  font-size: var(--fs-xs); color: var(--text-dim); font-family: var(--mono);
+  display: flex; justify-content: space-between; gap: 4px;
+}
+.card .meta span { white-space: nowrap; }
+.card .meta .kind { color: #5e7f85; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.card .dot {
+  position: absolute; top: 6px; right: 6px; width: 8px; height: 8px;
+  box-shadow: 0 0 0 1px #000, 0 0 5px rgba(0,0,0,.8);
+}
+.dot.err { background: var(--err); }
+.dot.warn { background: var(--warn); }
+.dot.ok { background: var(--ok); }
+
+/* List mode is a TABLE, not a row of flex boxes.
+   With a flexible name column the numbers landed at a different x on every row
+   and could not be scanned down the column, and break-all wrapped names
+   mid-word ("Main Menu Mergerd.gl" / "b"). Fixed numeric columns and a
+   single-line ellipsis fix both. `display: contents` on .meta promotes its two
+   spans into the row grid so they can have their own columns. */
+#grid.list .card {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr) 84px 66px 8px;
+  align-items: center; gap: 6px; padding: 3px 6px; margin-bottom: 0;
+  border-bottom: 1px solid #262e30; background: transparent; box-shadow: none;
+}
+#grid.list .card:hover { background: #333c3e; }
+#grid.list .card.sel { background: #10454a; box-shadow: inset 0 0 0 1px var(--accent); }
+#grid.list .card .thumb { width: 22px; height: 22px; aspect-ratio: auto; }
+#grid.list .card .thumb .glyph { font-size: 13px; }
+/* The proportion proxy stays: at 22 px it is still the asset's silhouette,
+   where hiding it left the heaviest files in the library as black squares. */
+#grid.list .card .thumb .sub { display: none; }
+#grid.list .card .thumb .proxy { min-width: 4px; min-height: 4px; }
+#grid.list .card .nm {
+  display: block; max-height: none; font-size: var(--fs-md); word-break: normal;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#grid.list .card .meta { display: contents; }
+#grid.list .card .meta span { text-align: right; }
+/* A narrow library gives the NAME the room: the second figure (world size or
+   file size) is dropped before names are cut to eight characters. It is still
+   one click away in the HUD. */
+#library { container-type: inline-size; }
+@container (max-width: 420px) {
+  #grid.list .card { grid-template-columns: 22px minmax(0, 1fr) 92px 8px; }
+  #grid.list .card .meta .kind { display: none; }
+}
+#grid.list .card .dot { position: static; justify-self: center; }
+
+/* -- Preview -------------------------------------------------------------- */
+#preview { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; background: var(--bg); }
+#stage { flex: 1 1 auto; position: relative; min-height: 0; background: #0a0e11; }
+#canvas3d { width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+
+#empty {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  flex-direction: column; gap: 10px; color: var(--text-dim); text-align: center; padding: 20px;
+  background: radial-gradient(ellipse at 50% 40%, #1b2329 0%, #0a0e11 75%);
+}
+#empty .big { font-size: 44px; color: #2b4348; }
+#emptymsg { color: #b9c6c8; font-size: var(--fs-lg); }
+/* What the folder holds, before you pick anything: the same per-kind counts
+   as the folder headers, plus how many files already raised a flag. */
+#emptystats { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+#emptystats:empty { display: none; }
+#emptystats span {
+  font-size: var(--fs-sm); color: #9fb9bd; background: #121a1d; padding: 2px 8px;
+  box-shadow: inset 0 0 0 1px #1f2b2f;
+}
+#emptystats span.flag { color: var(--warn); box-shadow: inset 0 0 0 1px rgba(224,168,60,.3); }
+/* The keyboard map. Every one of these keys already worked; nothing on screen
+   said so, and hover titles are only found by people who already suspect. */
+#empty .keymap {
+  display: flex; gap: 34px; margin-top: 14px; padding: 12px 18px 10px;
+  background: rgba(6,12,14,.55); box-shadow: inset 0 0 0 1px #1a2427;
+  text-align: left; font-size: var(--fs-sm);
+}
+#empty .kcol { display: flex; flex-direction: column; gap: 4px; min-width: 210px; }
+#empty .kcol h6 {
+  margin: 6px 0 2px; font-size: var(--fs-xs); font-weight: 700; color: var(--accent);
+  letter-spacing: .8px; text-transform: uppercase;
+}
+#empty .kcol h6:first-child { margin-top: 0; }
+#empty .kcol div { display: flex; align-items: center; gap: 3px; }
+#empty .kcol span { color: #8fa3a6; margin-left: 7px; }
+#empty kbd {
+  font-family: var(--mono); font-size: var(--fs-xs); color: #d6e4e6; background: #262e31;
+  padding: 1px 5px; min-width: 18px; text-align: center; box-shadow: var(--bevel-up);
+}
+/* Short stages (a maximised HUD, a small window) drop the map before they
+   would crop the message above it. */
+@media (max-height: 700px) { #empty .keymap { display: none; } }
+
+/* Viewport overlays. All of them are non-interactive: the viewport belongs to
+   the camera and the ruler, and an overlay that eats a drag is a bug. */
+.overlay { position: absolute; pointer-events: none; }
+
+#viewbadge {
+  left: 10px; top: 10px; display: none; flex-direction: column; gap: 3px; align-items: flex-start;
+}
+#viewbadge .chip {
+  font-family: var(--mono); font-size: var(--fs-sm); color: var(--wire);
+  background: rgba(6,12,14,.72); padding: 2px 7px;
+  box-shadow: inset 0 0 0 1px rgba(143,240,240,.18);
+}
+#viewbadge .chip.alt { color: #cfe6e8; }
+#viewbadge .chip.warnchip { color: var(--warn); box-shadow: inset 0 0 0 1px rgba(224,168,60,.35); }
+#viewbadge .chip b { color: var(--accent); font-weight: 700; }
+
+#viewhelp {
+  right: 10px; bottom: 10px; font-family: var(--mono); font-size: var(--fs-sm);
+  color: #7ea1a6; background: rgba(6,12,14,.6); padding: 3px 8px; display: none;
+}
+
+#gizmo { right: 12px; top: 12px; width: 78px; height: 78px; display: none; }
+
+#scalebar {
+  left: 10px; bottom: 10px; display: none; font-family: var(--mono); font-size: var(--fs-sm);
+  color: #cfe6e8; background: rgba(6,12,14,.6); padding: 4px 8px;
+}
+#scalebar .bar {
+  height: 5px; margin-bottom: 3px; position: relative;
+  border-left: 1px solid #cfe6e8; border-right: 1px solid #cfe6e8;
+  border-bottom: 1px solid #cfe6e8;
+}
+#scalebar .bar span {
+  position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #5d8288;
+}
+
+/* Annotation layer: measure labels, endpoint dots, bbox dimensions. */
+#anno { inset: 0; overflow: hidden; }
+#anno .dot2 {
+  position: absolute; width: 7px; height: 7px; margin: -4px 0 0 -4px;
+  background: var(--rule); box-shadow: 0 0 0 1px #201a00, 0 0 6px rgba(240,200,74,.7);
+}
+#anno .dot2.pending { background: #fff3c4; }
+#anno .tag2 {
+  position: absolute; transform: translate(-50%, -50%);
+  font-family: var(--mono); font-size: var(--fs-sm); white-space: nowrap;
+  padding: 2px 6px; background: rgba(6,12,14,.85); color: var(--rule);
+  box-shadow: inset 0 0 0 1px rgba(240,200,74,.35);
+}
+#anno .tag2.dim { color: #f2c563; box-shadow: inset 0 0 0 1px rgba(224,168,60,.3); }
+#anno .tag2.ax-x { color: var(--axis-x); box-shadow: inset 0 0 0 1px rgba(217,92,92,.3); }
+#anno .tag2.ax-y { color: var(--axis-y); box-shadow: inset 0 0 0 1px rgba(110,217,122,.3); }
+#anno .tag2.ax-z { color: var(--axis-z); box-shadow: inset 0 0 0 1px rgba(92,143,224,.3); }
+
+#measurepanel {
+  /* min 240: the empty-state hint ("Click a surface point to start.") is 31
+     monospaced characters and reads as one line or not at all. */
+  left: 10px; top: 76px; display: none; min-width: 240px; max-width: 330px;
+  background: rgba(6,12,14,.85); box-shadow: inset 0 0 0 1px rgba(240,200,74,.3);
+  padding: 6px 8px; font-family: var(--mono); font-size: var(--fs-sm); color: #e8e2cf;
+}
+#measurepanel h4 {
+  margin: 0 0 5px; font-size: var(--fs-sm); letter-spacing: .6px; color: var(--rule);
+  text-transform: uppercase; font-family: var(--mono);
+}
+#measurepanel .mrow { display: flex; justify-content: space-between; gap: 10px; padding: 1px 0; }
+#measurepanel .mrow .n { color: #8d867a; }
+#measurepanel .mrow .d { color: #fff6df; }
+#measurepanel .hint { color: #8d867a; margin-top: 5px; line-height: 1.35; }
+#measurepanel .axes { display: flex; gap: 8px; margin-top: 2px; }
+#measurepanel .axes .x { color: var(--axis-x); }
+#measurepanel .axes .y { color: var(--axis-y); }
+#measurepanel .axes .z { color: var(--axis-z); }
+#measurepanel .axes .unit { color: #8d867a; margin-left: auto; }
+
+/* Audio pane */
+/* The waveform FILLS the stage. Vertically centring a fixed-height canvas left
+   ~45% of the pane as empty background, which is what made the audio half of
+   the app look like an afterthought next to the 3D half. */
+#audiopane { position: absolute; inset: 0; display: none; flex-direction: column;
+             padding: 16px 18px 14px; gap: 9px;
+             background: radial-gradient(ellipse at 50% 45%, #182024 0%, #0a0e11 80%); }
+/* The head strip is shared by the audio and texture panes: same question in
+   both cases -- what is this file, before you press play or zoom in. */
+#audiohead, #imghead { display: flex; align-items: baseline; gap: 12px; }
+#audioname, #imgname {
+  font-family: var(--mono); font-size: var(--fs-lg); color: var(--accent);
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.chips { display: flex; gap: 5px; margin-left: auto; flex: 0 0 auto; }
+.chips span {
+  font-family: var(--mono); font-size: var(--fs-sm); color: #9fb9bd;
+  background: #161d20; padding: 1px 7px; box-shadow: inset 0 0 0 1px #0a0e11;
+}
+.chips span.alphachip { color: #cbe6a0; }
+#wavewrap {
+  background: #0a0d0e; box-shadow: var(--bevel-dn); padding: 6px; position: relative;
+  flex: 1 1 auto; min-height: 120px; display: flex;
+}
+/* text cursor, not col-resize: dragging here makes a SELECTION, the way it
+   does in every editor, and col-resize promised a panel drag instead. */
+#wave { width: 100%; height: 100%; display: block; cursor: text; }
+#wave.edge { cursor: col-resize; }
+.chips span.clip { color: #ffd2d2; background: #4a1f1f; box-shadow: inset 0 0 0 1px #6d2a2a; }
+#vol { width: 110px; accent-color: var(--accent); }
+#transport { display: flex; align-items: center; gap: 8px; }
+
+/* -- Audio selection strip ------------------------------------------------
+   Its own row under the waveform. The selection is a second, independent
+   thing you can act on (play it, loop it, write it out), and hanging four
+   more controls off the transport made both rows unreadable. */
+/* NOT wrap: a flex line wraps before it shrinks, so `flex-wrap` sent "Crop to
+   WAV..." onto a line of its own the moment the readout got long. One line,
+   and the readout is the only thing allowed to give. */
+#selbar {
+  display: flex; align-items: center; gap: 6px; flex-wrap: nowrap;
+  padding: 4px 6px; background: rgba(12,18,20,.75);
+  box-shadow: inset 0 0 0 1px #162023;
+}
+#selbar .tb, #selbar .lbl { flex: 0 0 auto; }
+/* The destination is a fact you need to read before pressing Crop, so it is
+   the button itself rather than a tooltip -- but it is also the longest label
+   in the row, so it is the second thing allowed to give way. */
+#a-cropdir {
+  max-width: 260px; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; flex: 0 1 auto; min-width: 0;
+}
+#a-cropdir.set { color: var(--ok); }
+#a-selinfo {
+  font-family: var(--mono); font-size: var(--fs-md); color: var(--rule);
+  white-space: nowrap; flex: 1 1 auto; min-width: 40px;
+  overflow: hidden; text-overflow: ellipsis;
+}
+#a-selinfo.none { color: var(--text-dim); }
+#transport button {
+  background: var(--face); color: var(--text); border: 0; box-shadow: var(--bevel-up);
+  width: 34px; height: 26px; cursor: pointer; font-size: var(--fs-md);
+}
+#transport button:active { box-shadow: var(--bevel-dn); }
+#transport button.on { box-shadow: var(--bevel-dn); color: var(--accent); }
+#times { font-family: var(--mono); font-size: var(--fs-md); color: var(--text-dim); margin-left: auto; }
+
+/* -- Texture pane ---------------------------------------------------------
+   Same shape as the audio pane on purpose: head, a sunken well that fills
+   the stage, and one row of controls under it. A texture is inspected the
+   way a mesh is -- by getting close to it -- so the well is the whole pane
+   and the canvas draws its own checkerboard, zoom and texel grid. */
+#imagepane { position: absolute; inset: 0; display: none; flex-direction: column;
+             padding: 16px 18px 14px; gap: 9px;
+             background: radial-gradient(ellipse at 50% 45%, #182024 0%, #0a0e11 80%); }
+#imgwrap {
+  background: #0a0d0e; box-shadow: var(--bevel-dn); padding: 6px;
+  flex: 1 1 auto; min-height: 120px; display: flex; overflow: hidden; position: relative;
+}
+#imgcanvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+#imgcanvas.panning { cursor: grabbing; }
+#imgbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+#imgzoom {
+  font-family: var(--mono); font-size: var(--fs-md); color: var(--accent);
+  min-width: 62px; text-align: right;
+}
+/* The readout is a fixed-width row of facts that updates on every mouse move.
+   Monospaced and pre-spaced so the numbers do not dance as they change. */
+#imgreadout {
+  font-family: var(--mono); font-size: var(--fs-md); color: var(--text-dim);
+  margin-left: auto; white-space: pre;
+}
+#imgreadout b { color: var(--text); font-weight: 400; }
+#imgtext.idle { color: #5f7479; }
+#imgswatch {
+  display: inline-block; width: 11px; height: 11px; vertical-align: -1px;
+  margin-right: 5px; box-shadow: inset 0 0 0 1px #000, 0 0 0 1px #6d6d6d;
+  background: #000;
+}
+
+/* -- Font pane ------------------------------------------------------------
+   The fourth member of the family: head, a sunken well that fills the stage,
+   one row of controls. The well is DOM text set in the font itself (a
+   FontFace built from the file's bytes), so what you see is Chromium's own
+   rasteriser -- no canvas approximation of kerning or hinting. */
+#fontpane { position: absolute; inset: 0; display: none; flex-direction: column;
+            padding: 16px 18px 14px; gap: 9px;
+            background: radial-gradient(ellipse at 50% 45%, #182024 0%, #0a0e11 80%); }
+#fonthead { display: flex; align-items: baseline; gap: 12px; }
+#fontname {
+  font-family: var(--mono); font-size: var(--fs-lg); color: var(--accent);
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.chips span.varchip { color: #b8d4ff; }
+#fontwrap {
+  background: #0a0d0e; box-shadow: var(--bevel-dn); padding: 6px;
+  flex: 1 1 auto; min-height: 120px; display: flex; overflow: hidden;
+}
+#fontwell {
+  flex: 1 1 auto; overflow: auto; padding: 14px 18px 18px; color: #e8eef0;
+  background: #0d1214; user-select: text;
+}
+#fontwell.paper { background: #f1ede4; color: #1b1b1b; }
+#fontwell .err { color: var(--err); font-family: var(--mono); }
+/* Specimen */
+#fontwell .hero { line-height: 1.15; overflow-wrap: anywhere; margin-bottom: 18px; }
+#fontwell .sect {
+  font-family: var(--mono); font-size: var(--fs-xs); color: #5f7479; letter-spacing: .8px;
+  text-transform: uppercase; margin: 16px 0 6px; padding-bottom: 3px;
+  border-bottom: 1px solid #1f2a2e;
+}
+#fontwell.paper .sect { color: #8a8272; border-bottom-color: #d8d1c2; }
+#fontwell .wf { display: flex; align-items: baseline; gap: 12px; white-space: nowrap; overflow: hidden; }
+#fontwell .wf .px {
+  flex: 0 0 38px; text-align: right; font-family: var(--mono); font-size: var(--fs-xs); color: #5f7479;
+}
+#fontwell .wf .t { overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
+#fontwell .charset { font-size: 30px; line-height: 1.35; overflow-wrap: anywhere; letter-spacing: 2px; }
+#fontwell .para { font-size: 17px; line-height: 1.55; max-width: 62ch; }
+/* A character the font has no glyph for: drawn by the fallback face, so it is
+   boxed in red -- otherwise the specimen would quietly show another font's
+   letter and call it this one. */
+#fontwell .miss {
+  color: var(--err); outline: 1px dashed rgba(224,92,92,.7); outline-offset: -1px;
+  font-family: var(--mono);
+}
+/* Glyph grid */
+#fontwell .ggrid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 1px;
+  background: #1a2326;
+}
+#fontwell.paper .ggrid { background: #d8d1c2; }
+#fontwell .gc {
+  background: #0d1214; height: 70px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 2px;
+}
+#fontwell.paper .gc { background: #f1ede4; }
+#fontwell .gc:hover { background: #10363a; }
+#fontwell.paper .gc:hover { background: #e2f1f1; }
+#fontwell .gc .g { font-size: 30px; line-height: 1; }
+#fontwell .gc .u { font-family: var(--mono); font-size: 9px; color: #5f7479; }
+#fontwell .note { font-family: var(--mono); font-size: var(--fs-sm); color: #6f8a8f; margin: 0 0 10px; }
+#fontbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+#f-text { flex: 1 1 200px; min-width: 120px; }
+#f-size { width: 110px; accent-color: var(--accent); }
+#f-sizeval { font-family: var(--mono); font-size: var(--fs-md); color: var(--accent); min-width: 44px; }
+#f-axes { display: flex; gap: 10px; align-items: center; }
+#f-axes:empty { display: none; }
+#f-axes label { display: flex; align-items: center; gap: 5px; font-size: var(--fs-sm); color: var(--text-dim); }
+#f-axes input { width: 84px; accent-color: #8fb8ff; }
+#f-axes .v { color: #b8d4ff; min-width: 30px; font-size: var(--fs-sm); }
+.card.font .thumb { background: linear-gradient(180deg, #151d21 0%, #0a0f11 100%); }
+.card .thumb .glyph.aa { font-weight: 700; font-size: 30px; color: #4f7d86; }
+
+/* -- HUD ------------------------------------------------------------------ */
+#hud {
+  flex: 0 0 auto; max-height: 44%; overflow-y: auto;
+  background: var(--face-dk); border-top: 1px solid var(--hi-inner);
+  padding: 8px 10px; font-family: var(--mono); font-size: var(--fs-md);
+}
+#hudhead { display: flex; align-items: baseline; gap: 10px; }
+#hud h3 {
+  margin: 0 0 6px; font-size: var(--fs-md); font-family: var(--mono); color: var(--accent);
+  letter-spacing: .4px; text-transform: uppercase; word-break: break-all;
+}
+#hud .path { color: #6f6f6f; font-size: var(--fs-sm); margin-bottom: 8px; word-break: break-all; }
+/* 268, not 232: a key/value row is monospaced on both sides now, so the widest
+   pair ("Generator" plus a 60-character string) needs the extra column. */
+.rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(268px, 1fr)); gap: 2px 18px; }
+.row { display: flex; justify-content: space-between; gap: 10px; padding: 1px 0;
+       border-bottom: 1px dotted #333; overflow: hidden; }
+/* Values are single-line and clipped with a tooltip for the rest. A glTF
+   generator string is 60 characters of hash, and left to wrap it used to push
+   its own row into the neighbouring column and overprint it. */
+.row .k { color: var(--text-dim); flex: 0 0 auto; white-space: nowrap; }
+.row .v {
+  color: var(--text); text-align: right; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.row.wide { grid-column: span 2; }
+.row .v.good { color: var(--ok); }
+.row .v.bad { color: var(--err); }
+
+.warns { margin-top: 8px; display: flex; flex-direction: column; gap: 3px; }
+.warn-item { display: flex; gap: 6px; align-items: baseline; padding: 2px 6px; background: #242424;
+             box-shadow: inset 2px 0 0 #444; }
+.warn-item.err { box-shadow: inset 2px 0 0 var(--err); }
+.warn-item.warn { box-shadow: inset 2px 0 0 var(--warn); }
+.warn-item .tag { font-weight: 700; flex: 0 0 auto; font-size: var(--fs-sm); }
+.warn-item.err .tag { color: var(--err); }
+.warn-item.warn .tag { color: var(--warn); }
+.warn-item.info .tag { color: var(--text-dim); }
+.warn-item .msg { color: #c8c8c8; }
+
+.attrs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+.chip { padding: 1px 6px; font-size: var(--fs-sm); background: #242424; box-shadow: inset 0 0 0 1px #000; }
+.chip.yes { color: var(--ok); }
+.chip.no { color: var(--err); text-decoration: line-through; }
+
+/* -- Status bar ----------------------------------------------------------- */
+#status {
+  flex: 0 0 24px; display: flex; align-items: center; gap: 10px; padding: 0 8px;
+  background: var(--face); border-top: 1px solid var(--hi-inner);
+  color: var(--text-dim); font-size: var(--fs-md); font-family: var(--mono);
+}
+#status .spacer { flex: 1; }
+#st-left { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#st-right { color: var(--accent); }
+
+/* -- Context menu --------------------------------------------------------- */
+#ctxmenu {
+  position: fixed; z-index: 9999; display: none; min-width: 250px;
+  background: var(--face); box-shadow: var(--bevel-up); padding: 3px;
+  font-size: var(--fs-md); user-select: none;
+}
+#ctxmenu .item { padding: 5px 10px; cursor: pointer; white-space: nowrap; color: var(--text); }
+#ctxmenu .item:hover { background: var(--accent-dk); color: #fff; }
+#ctxmenu .item.disabled { color: #666; cursor: default; }
+#ctxmenu .item.disabled:hover { background: transparent; color: #666; }
+#ctxmenu .sepline { height: 1px; background: var(--sh-outer);
+                    box-shadow: 0 1px 0 var(--hi-inner); margin: 3px 2px; }
+#ctxmenu .head {
+  padding: 4px 10px 5px; color: var(--accent); font-family: var(--mono);
+  font-size: var(--fs-sm); border-bottom: 1px solid var(--sh-outer); margin-bottom: 3px;
+  max-width: 330px; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* -- Modal ---------------------------------------------------------------- */
+#modalwrap {
+  position: fixed; inset: 0; z-index: 9998; display: none;
+  /* .75, not .55: at .55 the viewport behind stayed fully legible and the
+     dialog did not read as modal. */
+  background: rgba(0,0,0,.75); align-items: center; justify-content: center;
+}
+#modalwrap.open { display: flex; }
+#exportdlg {
+  /* 648: the unit-scale row is a label, a number, a preset menu and a
+     checkbox caption on one line, all monospaced. */
+  width: 648px; max-width: calc(100vw - 40px); max-height: calc(100vh - 60px); overflow-y: auto;
+  background: var(--face); box-shadow: var(--bevel-up), 0 8px 26px rgba(0,0,0,.6);
+  padding: 0 0 12px;
+}
+#exportdlg .dlghead {
+  background: linear-gradient(180deg, var(--accent) 0%, var(--accent-dk) 100%);
+  color: #06282a; font-weight: 700; padding: 5px 10px; display: flex; align-items: center;
+  letter-spacing: .3px;
+}
+#exportdlg .dlghead .x {
+  margin-left: auto; cursor: pointer; padding: 0 4px; color: #06282a;
+}
+#exportdlg .dlghead .x:hover { color: #fff; }
+#exportdlg section { padding: 10px 14px 4px; }
+#exportdlg h5 {
+  margin: 0 0 8px; font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: .7px;
+  color: var(--accent); border-bottom: 1px solid var(--sh-outer); padding-bottom: 4px;
+}
+#exportdlg .frow { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+#exportdlg .frow > .lbl { flex: 0 0 108px; text-align: right; }
+/* One left rail for everything in the dialog: headings, controls, notes and
+   buttons all start at the same x. */
+#exportdlg .note {
+  color: #b9c6c8; font-size: var(--fs-sm); font-family: var(--mono);
+  line-height: 1.55; margin: 2px 0 9px; white-space: pre-line;
+}
+/* The result summary is the most useful text in the dialog and used to be the
+   dimmest: 10px #8f8f8f on #3a3a3a is about 3:1. */
+#exportdlg .note.strong {
+  color: var(--text); font-size: var(--fs-md); background: var(--well);
+  box-shadow: var(--bevel-dn); padding: 6px 8px;
+}
+#exportdlg .note.warnnote { color: #f0c069; }
+#exportdlg .btnrow { display: flex; gap: 6px; padding: 2px 0 0; }
+#exportdlg label.ck { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+#exportdlg input[type="checkbox"] { accent-color: var(--accent); }
+#exportdlg .grow { flex: 1 1 auto; }
+#exp-status {
+  margin: 8px 14px 0; padding: 5px 8px; background: var(--well); box-shadow: var(--bevel-dn);
+  font-family: var(--mono); font-size: var(--fs-sm); color: var(--text-dim); min-height: 22px;
+}
+
+::-webkit-scrollbar { width: 13px; height: 13px; }
+::-webkit-scrollbar-track { background: var(--face-dk); }
+::-webkit-scrollbar-thumb { background: var(--face); box-shadow: var(--bevel-up); }
+</style>
+</head>
+<body>
+
+<div id="titlebar">
+  <img src="assets/logo.png" alt="">
+  <span class="title">AssetViewer</span>
+  <span class="subtitle" id="titlepath"></span>
+  <span class="win-btns">
+    <button id="btn-min" title="Minimize">&#95;</button>
+    <button id="btn-max" title="Maximize">&#9723;</button>
+    <button id="btn-close" class="close" title="Close">&#10005;</button>
+  </span>
+</div>
+
+<div class="toolbar" id="toolbar">
+  <button class="tb" id="btn-open" title="Choose an asset folder">&#128193; Open Folder</button>
+  <button class="tb" id="btn-samples" title="Open the bundled samples folder">&#9733; Samples</button>
+  <button class="tb" id="btn-refresh" title="Rescan (F5)">&#8635; Rescan</button>
+  <div class="sep"></div>
+
+  <input class="tb" id="search" type="search" placeholder="Filter by name...">
+  <select class="tb" id="filter" title="Show one kind of asset at a time, or only the flagged ones">
+    <option value="all">All assets</option>
+    <option value="mesh">Meshes</option>
+    <option value="audio">Audio</option>
+    <option value="image">Textures</option>
+    <option value="font">Fonts</option>
+    <option value="flagged">Flagged only</option>
+  </select>
+  <button class="tb" id="btn-layout" title="Toggle grid / list">&#9776;</button>
+
+  <span class="spring"></span>
+  <button class="tb primary" id="btn-export" title="Export, capture and report (E)">&#11123; Export...</button>
+</div>
+
+<!-- One row at the 1067 px window this app is actually used at. A section
+     label is kept only where the control's own value does not say what it is
+     (a colour menu reading "Clay", a view menu reading "Iso", a bare number);
+     "Shaded / Shaded Wire / Wire" and "Grid / Bounds / Measure / Snap" name
+     themselves, and their two labels were what pushed the row onto a second
+     line. The colour options are short for the same reason -- the long form
+     is in each option's title. -->
+<div class="toolbar" id="toolbar2">
+  <div class="group" title="Shading mode">
+    <button class="tb" id="m-shaded" title="Shaded (1)">Shaded</button>
+    <button class="tb on" id="m-both" title="Shaded wireframe (2)">Shaded Wire</button>
+    <button class="tb" id="m-wire" title="Wireframe (3)">Wire</button>
+  </div>
+
+  <div class="sep"></div>
+  <span class="lbl">Color</span>
+  <select class="tb" id="colormode" title="Colour source, like Blender's Solid-mode Color setting (O flips to orientation)">
+    <option value="single" title="One neutral clay colour for every surface">Clay</option>
+    <option value="material" title="The file's own material colours">Material</option>
+    <option value="attribute" title="The COLOR_0 vertex attribute">Vertex color</option>
+    <option value="random" title="A distinct colour per mesh, to see how the asset is split">Random</option>
+    <option value="orientation" title="Face orientation: blue front, red back">Orientation</option>
+  </select>
+
+  <div class="sep"></div>
+  <div class="group" title="Viewport overlays">
+    <button class="tb on" id="t-grid" title="Ground grid, adaptive to zoom (G)">Grid</button>
+    <button class="tb" id="t-bounds" title="Bounding box with W/H/D dimensions (B)">Bounds</button>
+    <button class="tb" id="t-measure" title="Measure tool: click two surface points (M)">&#8596; Measure</button>
+    <button class="tb on" id="t-snap" title="Snap measurement points to the nearest vertex">Snap</button>
+  </div>
+
+  <div class="sep"></div>
+  <span class="lbl">View</span>
+  <select class="tb" id="viewpreset">
+    <option value="iso">Iso</option>
+    <option value="iso2">Iso rear</option>
+    <option value="front">Front</option>
+    <option value="back">Back</option>
+    <option value="left">Left</option>
+    <option value="right">Right</option>
+    <option value="top">Top</option>
+    <option value="bottom">Bottom</option>
+    <option value="low">Low angle</option>
+  </select>
+  <div class="group">
+    <button class="tb" id="t-ortho" title="Orthographic projection - measurable, no perspective (P)">Ortho</button>
+    <button class="tb" id="btn-frame" title="Frame selection (F)">Frame</button>
+    <button class="tb" id="btn-zoomout" title="Zoom out">&#8722;</button>
+    <button class="tb" id="btn-zoomin" title="Zoom in">&#43;</button>
+  </div>
+
+  <span class="spring"></span>
+  <span class="lbl">Fly m/s</span>
+  <input class="tb num" id="flyspeed" type="number" min="0.01" max="1000" step="0.1" value="3"
+         title="Constant fly speed, auto-scaled on load so crossing the model's longest dimension takes about 4s. Hold RIGHT MOUSE in the viewport: WASD moves, mouse steers, Q/E down/up, Shift x3, wheel trims speed.">
+</div>
+
+<div id="main">
+  <div id="library">
+    <div id="libhead">
+      <span id="libcount">No folder open</span>
+      <span id="thumbstat"></span>
+    </div>
+    <div id="grid"></div>
+  </div>
+
+  <div id="splitter" title="Drag to resize the library"></div>
+
+  <div id="preview">
+    <div id="stage">
+      <canvas id="canvas3d"></canvas>
+
+      <div class="overlay" id="anno"></div>
+      <div class="overlay" id="viewbadge"></div>
+      <canvas class="overlay" id="gizmo" width="156" height="156"></canvas>
+      <div class="overlay" id="scalebar">
+        <div class="bar" id="scalebar-bar"><span></span></div>
+        <div id="scalebar-txt">-</div>
+      </div>
+      <div class="overlay" id="measurepanel">
+        <h4>Measure</h4>
+        <div id="measurerows"></div>
+        <div class="hint" id="measurehint"></div>
+      </div>
+      <div class="overlay" id="viewhelp"></div>
+
+      <div id="audiopane">
+        <div id="audiohead">
+          <span id="audioname">-</span>
+          <span class="chips" id="audiochips"></span>
+        </div>
+        <div id="wavewrap"><canvas id="wave"></canvas></div>
+        <div id="selbar">
+          <span class="lbl">Selection</span>
+          <span id="a-selinfo" class="none">drag across the waveform to select</span>
+          <button class="tb on" id="a-iso"
+                  title="Isolation play: confine playback and looping to the selection (I)">Isolate</button>
+          <button class="tb" id="a-selall" title="Select the whole clip (Ctrl+A)">All</button>
+          <button class="tb" id="a-selclear" title="Clear the selection (Esc)">Clear</button>
+          <div class="sep"></div>
+          <button class="tb" id="a-cropdir"
+                  title="Where crops are written. Click to choose a folder, shift-click to go back to asking each time.">To: ask each time</button>
+          <button class="tb primary" id="a-crop"
+                  title="Write the selected range out as a 16-bit WAV (C). Shift-click to choose the file instead.">Crop</button>
+        </div>
+        <div id="transport">
+          <button id="a-play" title="Play / pause (Space)">&#9654;</button>
+          <button id="a-stop" title="Stop">&#9632;</button>
+          <button id="a-loop" title="Loop - audition the seam on looping SFX (L)">&#8635;</button>
+          <span class="lbl">Vol</span>
+          <input id="vol" type="range" min="0" max="100" value="80">
+          <span id="times">0:00.00 / 0:00.00</span>
+        </div>
+      </div>
+
+      <div id="imagepane">
+        <div id="imghead">
+          <span id="imgname">-</span>
+          <span class="chips" id="imgchips"></span>
+        </div>
+        <div id="imgwrap"><canvas id="imgcanvas"></canvas></div>
+        <div id="imgbar">
+          <div class="group">
+            <button class="tb" id="i-fit" title="Fit the texture to the pane (F)">Fit</button>
+            <button class="tb" id="i-one" title="100% - one texel per screen pixel (1)">1:1</button>
+            <button class="tb" id="i-out" title="Zoom out">&#8722;</button>
+            <button class="tb" id="i-in" title="Zoom in">&#43;</button>
+          </div>
+          <span id="imgzoom">100%</span>
+          <div class="sep"></div>
+          <span class="lbl">Channel</span>
+          <div class="group">
+            <button class="tb on" id="i-rgb" title="All channels (0)">RGB</button>
+            <button class="tb" id="i-r" title="Red channel alone (R)">R</button>
+            <button class="tb" id="i-g" title="Green channel alone (G)">G</button>
+            <button class="tb" id="i-b" title="Blue channel alone (B)">B</button>
+            <button class="tb" id="i-a" title="Alpha channel alone (A) - white is opaque">A</button>
+          </div>
+          <div class="sep"></div>
+          <button class="tb on" id="i-checker"
+                  title="Checkerboard behind transparency, so an empty area cannot be mistaken for a black one">Checker</button>
+          <span id="imgreadout"><span id="imgswatch"></span><span id="imgtext" class="idle"></span></span>
+        </div>
+      </div>
+
+      <div id="fontpane">
+        <div id="fonthead">
+          <span id="fontname">-</span>
+          <span class="chips" id="fontchips"></span>
+        </div>
+        <div id="fontwrap"><div id="fontwell"></div></div>
+        <div id="fontbar">
+          <div class="group">
+            <button class="tb on" id="f-spec" title="Specimen: sample text, size waterfall and character sets">Specimen</button>
+            <button class="tb" id="f-glyphs" title="Every code point the font maps, as a grid">Glyphs</button>
+          </div>
+          <input class="tb" id="f-text" type="text" spellcheck="false"
+                 title="Sample text. Characters the font has no glyph for are marked in red."
+                 value="The quick brown fox jumps over the lazy dog">
+          <span class="lbl">Size</span>
+          <input id="f-size" type="range" min="8" max="160" value="56" title="Sample size in CSS pixels">
+          <span id="f-sizeval">56px</span>
+          <div id="f-axes"></div>
+          <div class="sep"></div>
+          <button class="tb" id="f-paper" title="Dark text on light paper, the way most text is actually read">Paper</button>
+        </div>
+      </div>
+
+      <div id="empty">
+        <div class="big">&#9635;</div>
+        <div id="emptymsg">Open a folder of meshes, textures, audio or fonts to begin.</div>
+        <div id="emptystats"></div>
+        <div class="keymap">
+          <div class="kcol">
+            <h6>Library</h6>
+            <div><kbd>Arrows</kbd><span>browse</span></div>
+            <div><kbd>Home</kbd><kbd>End</kbd><span>first / last</span></div>
+            <div><kbd>Ctrl</kbd><kbd>F</kbd><span>filter by name</span></div>
+            <div><kbd>F5</kbd><span>rescan</span></div>
+            <div><kbd>E</kbd><span>export / capture</span></div>
+            <div><kbd>Drag</kbd><span>card out as a file</span></div>
+            <h6>Audio</h6>
+            <div><kbd>Space</kbd><span>play / pause</span></div>
+            <div><kbd>L</kbd><kbd>I</kbd><span>loop / isolate</span></div>
+            <div><kbd>C</kbd><span>crop selection</span></div>
+          </div>
+          <div class="kcol">
+            <h6>Mesh</h6>
+            <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><span>shaded / wire</span></div>
+            <div><kbd>F</kbd><span>frame</span></div>
+            <div><kbd>G</kbd><kbd>B</kbd><span>grid / bounds</span></div>
+            <div><kbd>M</kbd><span>measure</span></div>
+            <div><kbd>P</kbd><kbd>O</kbd><span>ortho / orientation</span></div>
+            <div><kbd>RMB</kbd><kbd>WASD</kbd><span>fly</span></div>
+            <h6>Texture</h6>
+            <div><kbd>F</kbd><kbd>1</kbd><span>fit / 1:1</span></div>
+            <div><kbd>R</kbd><kbd>G</kbd><kbd>B</kbd><kbd>A</kbd><span>channel</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="hud">
+      <div id="hudhead"><h3 id="hud-title">Nothing selected</h3></div>
+      <div class="path" id="hud-path"></div>
+      <div class="rows" id="hud-rows"></div>
+      <div class="attrs" id="hud-attrs"></div>
+      <div class="warns" id="hud-warns"></div>
+    </div>
+  </div>
+</div>
+
+<div id="ctxmenu">
+  <div class="head" id="ctx-name"></div>
+  <div class="item" data-act="reveal">Open in File Explorer</div>
+  <div class="item" data-act="copy">Copy full path</div>
+  <div class="sepline"></div>
+  <div class="item" data-act="export-keep">Export to Unity - keep pivot...</div>
+  <div class="item" data-act="export-center">Export to Unity - pivot at centre...</div>
+  <div class="item" data-act="export-base">Export to Unity - pivot at base...</div>
+  <div class="sepline"></div>
+  <div class="item" data-act="export-dlg">Export options...</div>
+</div>
+
+<div id="modalwrap">
+  <div id="exportdlg">
+    <div class="dlghead">
+      <span>Export</span>
+      <span class="x" id="exp-close" title="Close">&#10005;</span>
+    </div>
+
+    <section>
+      <h5>Geometry for Unity</h5>
+      <div class="frow">
+        <span class="lbl">Target</span>
+        <select class="tb grow" id="exp-target">
+          <option value="one">Selected asset</option>
+          <option value="filtered">All meshes in the current filter</option>
+        </select>
+      </div>
+      <div class="frow">
+        <span class="lbl">Format</span>
+        <select class="tb grow" id="exp-format">
+          <option value="obj">OBJ + MTL - Unity native, imports 1:1</option>
+          <option value="glb">GLB - needs glTFast / UnityGLTF</option>
+        </select>
+      </div>
+      <div class="frow">
+        <span class="lbl">Pivot</span>
+        <select class="tb grow" id="exp-pivot">
+          <option value="keep">Keep original origin</option>
+          <option value="center">Bounding-box centre</option>
+          <option value="base">Base centre - sits on the floor</option>
+        </select>
+      </div>
+      <div class="frow">
+        <span class="lbl">Unit scale</span>
+        <input class="tb num" id="exp-scale" type="number" min="0.0001" max="10000" step="0.01" value="1">
+        <select class="tb" id="exp-scale-preset">
+          <option value="">preset...</option>
+          <option value="1">1 - metres (Unity default)</option>
+          <option value="0.01">0.01 - centimetres to metres</option>
+          <option value="100">100 - metres to centimetres</option>
+          <option value="0.0254">0.0254 - inches to metres</option>
+        </select>
+        <label class="ck" title="Drop vertex channels that carry no information"><input type="checkbox" id="exp-strip" checked> Strip dead attributes</label>
+      </div>
+      <div class="note strong" id="exp-note"></div>
+      <div class="note warnnote" id="exp-warn"></div>
+      <div class="btnrow">
+        <button class="tb primary" id="exp-run">Export geometry...</button>
+      </div>
+    </section>
+
+    <section>
+      <h5>Viewport capture</h5>
+      <div class="btnrow">
+        <button class="tb" id="exp-png1">Save PNG (1x)</button>
+        <button class="tb" id="exp-png2">Save PNG (2x)</button>
+        <button class="tb" id="exp-sheet">Save 6-view contact sheet...</button>
+      </div>
+      <div class="note">Captures the shaded scene without the UI overlays. The contact sheet renders iso, front, right, top and two zoom levels into one labelled image.</div>
+    </section>
+
+    <section>
+      <h5>Library report</h5>
+      <div class="btnrow">
+        <button class="tb" id="exp-csv">Save CSV...</button>
+        <button class="tb" id="exp-json">Save JSON...</button>
+        <button class="tb" id="exp-measure" title="Measurements taken in the viewport">Save measurements CSV...</button>
+      </div>
+      <div class="note">Every diagnostic the library scan produced: dimensions, pivot offset, triangle and vertex counts, attributes and warnings.</div>
+    </section>
+
+    <div id="exp-status">Ready.</div>
+  </div>
+</div>
+
+<div id="status">
+  <span id="st-left">Ready</span>
+  <span class="spacer"></span>
+  <span id="st-right"></span>
+</div>
+
+<script src="node_modules/babylonjs/babylon.js"></script>
+<script src="node_modules/babylonjs-loaders/babylonjs.loaders.min.js"></script>
+<script src="viewer.js"></script>
+<script src="renderer.js"></script>
+</body>
+</html>

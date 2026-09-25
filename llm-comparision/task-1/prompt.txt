@@ -1,0 +1,7 @@
+Using our unity-networking skill's FishNet pattern, implement a
+server-authoritative networked interactable (e.g. a switch that
+opens a door for all players in co-op). Gameplay logic must live in
+a portable DataService; NetworkBehaviour is a thin shim. Validate
+all state changes server-side, never trust client-supplied state.
+Follow our project's csharp-conventions for naming, class roles, and
+[AddComponentMenu].

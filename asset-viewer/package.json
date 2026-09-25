@@ -1,0 +1,53 @@
+{
+  "name": "asset-viewer",
+  "version": "1.0.0",
+  "description": "Retro asset library for game-dev source assets: shaded-wireframe glTF/GLB preview with pre-import diagnostics, plus waveform audio scrubbing.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "postinstall": "node generate-icon.js && node generate-fonts.js",
+    "prebuild": "node generate-icon.js && node generate-fonts.js",
+    "build": "electron-builder --win"
+  },
+  "build": {
+    "appId": "com.assetviewer.app",
+    "productName": "AssetViewer",
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "inspect.js",
+      "glb-export.js",
+      "obj.js",
+      "fbx.js",
+      "font.js",
+      "index.html",
+      "renderer.js",
+      "viewer.js",
+      "assets/**/*",
+      "node_modules/babylonjs/babylon.js",
+      "node_modules/babylonjs-loaders/babylonjs.loaders.min.js"
+    ],
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    }
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "babylonjs": "9.26.0",
+    "babylonjs-loaders": "9.26.0",
+    "chokidar": "3.6.0"
+  },
+  "devDependencies": {
+    "electron": "43.3.0",
+    "electron-builder": "26.15.7",
+    "pngjs": "7.0.0"
+  }
+}

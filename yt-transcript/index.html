@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>YT Transcript</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&display=swap');
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: 'JetBrains Mono', 'Cascadia Code', 'Consolas', 'Courier New', monospace;
+    }
+
+    body {
+      background: linear-gradient(145deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+      color: #e0e0e0;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    .app-container {
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .title-bar {
+      padding: 16px 22px;
+      background: rgba(0, 0, 0, 0.25);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      -webkit-app-region: drag;
+    }
+
+    .title-bar h1 {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      color: #a8b4ff;
+    }
+
+    .content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding: 20px 22px;
+      overflow: hidden;
+    }
+
+    .section {
+      background: rgba(255, 255, 255, 0.04);
+      border-radius: 12px;
+      padding: 16px 18px;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: #7b8ab8;
+      margin-bottom: 12px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px;
+      padding: 11px 14px;
+      color: #e8ecff;
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.2s ease;
+    }
+
+    input[type="text"]:focus {
+      border-color: #7b8aff;
+    }
+
+    input[type="text"]::placeholder {
+      color: #5a6690;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+      transition: background 0.2s ease, transform 0.15s ease, opacity 0.15s ease;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(145deg, #7b8aff, #5a6aff);
+      color: #fff;
+      padding: 11px 22px;
+      font-size: 13px;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      transform: scale(1.02);
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.08);
+      color: #d4d9f5;
+      padding: 9px 16px;
+      font-size: 12px;
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    .status {
+      font-size: 12px;
+      padding: 2px 2px 0;
+      min-height: 16px;
+      color: #8a96bf;
+    }
+
+    .status.error {
+      color: #ff8080;
+    }
+
+    .status.success {
+      color: #7fe0a0;
+    }
+
+    .result-section {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    .result-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .video-title {
+      font-size: 13px;
+      color: #c8d0f0;
+      font-weight: 500;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+      margin-right: 12px;
+    }
+
+    .result-actions {
+      display: flex;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    textarea {
+      flex: 1;
+      width: 100%;
+      resize: none;
+      background: rgba(0, 0, 0, 0.3);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 10px;
+      padding: 14px;
+      color: #d8dcf5;
+      font-size: 12.5px;
+      line-height: 1.6;
+      outline: none;
+    }
+
+    .empty-hint {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #4a5580;
+      font-size: 13px;
+      text-align: center;
+      padding: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <div class="title-bar">
+      <h1>YT TRANSCRIPT</h1>
+    </div>
+
+    <div class="content">
+      <div class="section">
+        <div class="section-label">YouTube Link</div>
+        <div class="input-row">
+          <input type="text" id="urlInput" placeholder="Paste a YouTube video URL, e.g. https://www.youtube.com/watch?v=..." autofocus>
+          <button class="btn-primary" id="fetchBtn">Get Transcript</button>
+        </div>
+        <div class="status" id="status"></div>
+      </div>
+
+      <div class="section result-section">
+        <div class="result-header">
+          <div class="video-title" id="videoTitle"></div>
+          <div class="result-actions" id="resultActions" style="display: none;">
+            <button class="btn-secondary" id="copyBtn">Copy Markdown</button>
+            <button class="btn-secondary" id="saveBtn">Save as .md</button>
+          </div>
+        </div>
+        <div class="empty-hint" id="emptyHint">
+          Paste a YouTube link above and click "Get Transcript" to generate a Markdown transcript here.
+        </div>
+        <textarea id="output" readonly spellcheck="false" style="display: none;"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const urlInput = document.getElementById('urlInput');
+    const fetchBtn = document.getElementById('fetchBtn');
+    const statusEl = document.getElementById('status');
+    const videoTitleEl = document.getElementById('videoTitle');
+    const resultActions = document.getElementById('resultActions');
+    const emptyHint = document.getElementById('emptyHint');
+    const output = document.getElementById('output');
+    const copyBtn = document.getElementById('copyBtn');
+    const saveBtn = document.getElementById('saveBtn');
+
+    let currentMarkdown = '';
+    let currentTitle = '';
+
+    function setStatus(message, kind) {
+      statusEl.textContent = message || '';
+      statusEl.className = 'status' + (kind ? ' ' + kind : '');
+    }
+
+    function setLoading(isLoading) {
+      fetchBtn.disabled = isLoading;
+      urlInput.disabled = isLoading;
+      fetchBtn.textContent = isLoading ? 'Fetching\u2026' : 'Get Transcript';
+    }
+
+    async function handleFetch() {
+      const url = urlInput.value.trim();
+      if (!url) {
+        setStatus('Paste a YouTube link first.', 'error');
+        return;
+      }
+
+      setLoading(true);
+      setStatus('Fetching transcript\u2026');
+      resultActions.style.display = 'none';
+      emptyHint.style.display = 'flex';
+      output.style.display = 'none';
+      videoTitleEl.textContent = '';
+
+      const result = await window.ytTranscript.fetchTranscript(url);
+
+      setLoading(false);
+
+      if (!result.ok) {
+        setStatus(result.error || 'Something went wrong.', 'error');
+        return;
+      }
+
+      currentMarkdown = result.markdown;
+      currentTitle = result.title;
+
+      videoTitleEl.textContent = result.title;
+      output.value = result.markdown;
+      output.style.display = 'block';
+      emptyHint.style.display = 'none';
+      resultActions.style.display = 'flex';
+      setStatus('Transcript ready.', 'success');
+    }
+
+    async function handleCopy() {
+      if (!currentMarkdown) return;
+      await window.ytTranscript.copyToClipboard(currentMarkdown);
+      setStatus('Copied to clipboard.', 'success');
+    }
+
+    async function handleSave() {
+      if (!currentMarkdown) return;
+      const result = await window.ytTranscript.saveMarkdown({
+        suggestedName: currentTitle,
+        content: currentMarkdown,
+      });
+      if (result.ok) {
+        setStatus(`Saved to ${result.filePath}`, 'success');
+      } else if (!result.canceled) {
+        setStatus(result.error || 'Could not save the file.', 'error');
+      }
+    }
+
+    fetchBtn.addEventListener('click', handleFetch);
+    urlInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') handleFetch();
+    });
+    copyBtn.addEventListener('click', handleCopy);
+    saveBtn.addEventListener('click', handleSave);
+  </script>
+</body>
+</html>

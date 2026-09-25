@@ -1,0 +1,871 @@
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  dialog,
+  shell,
+  clipboard,
+  nativeImage,
+} = require("electron");
+const path = require("path");
+const os = require("os");
+const fs = require("fs");
+const fsp = require("fs/promises");
+const crypto = require("crypto");
+const chokidar = require("chokidar");
+
+const { inspectAsset, kindFor, GLTF_EXTS } = require("./inspect.js");
+const { exportForUnity } = require("./glb-export.js");
+const objFormat = require("./obj.js");
+const fbxFormat = require("./fbx.js");
+const fontFormat = require("./font.js");
+
+// Regenerate the binary assets on every dev launch, so a fresh copy of the
+// project (which never carries binaries through the pack.js bundle) has a
+// proper taskbar icon AND the Courier Prime the UI is typeset in the moment
+// `npx electron .` runs. Packaged builds skip this: prebuild wrote both into
+// app.asar, and assets/ there is read-only.
+if (!app.isPackaged) {
+  try {
+    fs.rmSync(path.join(__dirname, "assets"), { recursive: true, force: true });
+    require("./generate-icon.js");
+    require("./generate-fonts.js");
+  } catch (err) {
+    console.error("[AssetViewer] asset generation failed:", err.message);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Storage
+//
+// Thumbnails, waveform peaks and window state are RUNTIME data, so in a
+// packaged build they must live in the per-user folder: __dirname is inside
+// app.asar, a read-only virtual filesystem, and writing there throws. In dev
+// they sit next to the project so they travel with the source bundle.
+// ---------------------------------------------------------------------------
+
+const DATA_DIR = app.isPackaged ? app.getPath("userData") : __dirname;
+const CACHE_DIR = path.join(DATA_DIR, "cache");
+const THUMB_DIR = path.join(CACHE_DIR, "thumbs");
+const PEAK_DIR = path.join(CACHE_DIR, "peaks");
+const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
+
+// The demo corpus that ships next to the source. It is READ ONLY as far as
+// this app is concerned, so it may live under __dirname even when packaged.
+// It is also optional: samples/ is gitignored and never travels in the pack.js
+// bundle, so a fresh copy of the project has no samples at all and the app
+// must open to a useful empty state rather than an error.
+const SAMPLES_DIR = path.join(__dirname, "samples");
+
+for (const dir of [CACHE_DIR, THUMB_DIR, PEAK_DIR]) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+  } catch (err) {
+    console.error("[AssetViewer] could not create " + dir + ":", err.message);
+  }
+}
+
+// Directories that are never worth walking into when scanning an asset tree.
+const SKIP_DIRS = new Set([
+  "node_modules", ".git", ".svn", "dist", "build", "Library", "Temp", "obj",
+  ".vs", ".idea", "Logs", "UserSettings",
+]);
+
+const MAX_DEPTH = 12;
+const MAX_FILES = 20000;
+
+let mainWindow = null;
+let watcher = null;
+// The renderer may only read bytes from inside the folder the user opened.
+// Without this a compromised renderer could ask for any file on disk.
+let currentRoot = null;
+
+// -- Settings ----------------------------------------------------------------
+
+// Memory is the source of truth, NOT the file. Re-reading the file on every
+// save loses updates: window resize/move fire in bursts, and a save that read
+// the file before an earlier queued write landed would happily write the stale
+// value back on top of it. That is how an open folder gets forgotten between
+// one drag of the window edge and the next.
+let settingsCache = null;
+
+function loadSettings() {
+  if (settingsCache) return settingsCache;
+  try {
+    settingsCache = JSON.parse(fs.readFileSync(SETTINGS_FILE, "utf8")) || {};
+  } catch (_) {
+    settingsCache = {};
+  }
+  return settingsCache;
+}
+
+let settingsChain = Promise.resolve();
+function flushSettings() {
+  const snapshot = JSON.stringify(loadSettings(), null, 2);
+  settingsChain = settingsChain
+    .then(() => fsp.writeFile(SETTINGS_FILE, snapshot, "utf8"))
+    .catch((err) => console.error("[AssetViewer] settings write failed:", err.message));
+  return settingsChain;
+}
+
+function saveSettings(patch) {
+  Object.assign(loadSettings(), patch);
+  return flushSettings();
+}
+
+// Bounds change continuously while dragging; coalesce them so one resize does
+// not queue a hundred writes.
+let boundsTimer = null;
+function saveBoundsSoon(bounds) {
+  Object.assign(loadSettings(), { bounds });
+  if (boundsTimer) clearTimeout(boundsTimer);
+  boundsTimer = setTimeout(() => {
+    boundsTimer = null;
+    flushSettings();
+  }, 400);
+}
+
+// -- Scanning ----------------------------------------------------------------
+
+function isDir(target) {
+  try {
+    return fs.statSync(target).isDirectory();
+  } catch (_) {
+    return false;
+  }
+}
+
+/**
+ * Where the library opens on launch: the folder from last session if it is
+ * still there, otherwise the bundled samples. A stale lastFolder (external
+ * drive gone, project copied to another machine) must never win over a folder
+ * that does exist, or the app boots into an error for no reason.
+ */
+function defaultFolder() {
+  const last = loadSettings().lastFolder;
+  if (last && isDir(last)) return last;
+  if (isDir(SAMPLES_DIR)) return SAMPLES_DIR;
+  return null;
+}
+
+function isInsideRoot(target) {
+  if (!currentRoot) return false;
+  const rel = path.relative(currentRoot, path.resolve(target));
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
+
+async function walk(dir, depth, out) {
+  if (depth > MAX_DEPTH || out.length >= MAX_FILES) return;
+  let entries;
+  try {
+    entries = await fsp.readdir(dir, { withFileTypes: true });
+  } catch (_) {
+    return; // unreadable folder (permissions, junction loop) -- skip quietly
+  }
+  for (const entry of entries) {
+    if (out.length >= MAX_FILES) return;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (SKIP_DIRS.has(entry.name)) continue;
+      await walk(full, depth + 1, out);
+    } else if (entry.isFile() && kindFor(full)) {
+      out.push(full);
+    }
+  }
+}
+
+/** Inspect with a small concurrency pool -- header reads are IO bound. */
+async function inspectAll(files) {
+  const results = new Array(files.length);
+  let cursor = 0;
+  const workers = new Array(Math.min(8, files.length || 1)).fill(0).map(async () => {
+    for (;;) {
+      const i = cursor++;
+      if (i >= files.length) return;
+      try {
+        const stat = await fsp.stat(files[i]);
+        results[i] = await inspectAsset(files[i], stat);
+      } catch (err) {
+        results[i] = {
+          path: files[i],
+          name: path.basename(files[i]),
+          kind: kindFor(files[i]),
+          ok: false,
+          error: err.message,
+        };
+      }
+    }
+  });
+  await Promise.all(workers);
+  return results.filter(Boolean);
+}
+
+// Bumped whenever the thumbnail renderer's look changes: the cache is keyed by
+// content, so without a version in the key a folder would keep serving
+// thumbnails drawn by the previous version of the renderer forever.
+const CACHE_VERSION = "v5";
+
+function cacheKey(assetPath, mtimeMs, size) {
+  return crypto
+    .createHash("sha1")
+    .update(CACHE_VERSION + "|" + assetPath + "|" + mtimeMs + "|" + size)
+    .digest("hex");
+}
+
+// -- Watching ----------------------------------------------------------------
+
+function stopWatching() {
+  if (watcher) {
+    watcher.close().catch(() => {});
+    watcher = null;
+  }
+}
+
+function startWatching(dir) {
+  stopWatching();
+  // Only the tree shape is watched here; the renderer decides what to re-read.
+  watcher = chokidar.watch(dir, {
+    ignored: (p) => SKIP_DIRS.has(path.basename(p)),
+    ignoreInitial: true,
+    depth: MAX_DEPTH,
+    awaitWriteFinish: { stabilityThreshold: 400, pollInterval: 100 },
+  });
+
+  let pending = null;
+  const nudge = () => {
+    if (pending) clearTimeout(pending);
+    // Re-exports often land as a burst of writes; collapse them into one
+    // refresh so the grid does not thrash.
+    pending = setTimeout(() => {
+      pending = null;
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send("assets:changed");
+      }
+    }, 500);
+  };
+
+  watcher.on("add", nudge).on("unlink", nudge).on("change", nudge);
+  watcher.on("error", (err) =>
+    console.error("[AssetViewer] watcher error:", err && err.message)
+  );
+}
+
+// -- IPC: the narrow surface the renderer is allowed to use ------------------
+//
+// Everything filesystem-shaped lives behind these handlers. The renderer never
+// sees a path it did not get from listAssets, never builds a file:// URL, and
+// never touches fs -- which is what lets the same renderer run against an HTTP
+// backend later without changing a line of view code.
+
+ipcMain.handle("assets:pick-folder", async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: "Choose an asset folder",
+    properties: ["openDirectory"],
+    defaultPath: loadSettings().lastFolder || undefined,
+  });
+  if (result.canceled || !result.filePaths.length) return null;
+  return result.filePaths[0];
+});
+
+ipcMain.handle("assets:list", async (_evt, dir) => {
+  if (typeof dir !== "string" || !dir) return { ok: false, error: "no folder given" };
+  const root = path.resolve(dir);
+  let stat;
+  try {
+    stat = await fsp.stat(root);
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+  if (!stat.isDirectory()) return { ok: false, error: "not a folder" };
+
+  currentRoot = root;
+  const files = [];
+  await walk(root, 0, files);
+  const assets = await inspectAll(files);
+  for (const a of assets) {
+    a.rel = path.relative(root, a.path).split(path.sep).join("/");
+    a.key = cacheKey(a.path, a.mtimeMs || 0, a.size || 0);
+  }
+  assets.sort((a, b) => a.rel.localeCompare(b.rel, undefined, { numeric: true }));
+
+  saveSettings({ lastFolder: root });
+  startWatching(root);
+
+  return { ok: true, root, assets, truncated: files.length >= MAX_FILES };
+});
+
+ipcMain.handle("assets:read-bytes", async (_evt, assetPath) => {
+  if (typeof assetPath !== "string" || !isInsideRoot(assetPath)) {
+    throw new Error("refused: path outside the open folder");
+  }
+  const buf = await fsp.readFile(assetPath);
+  // Transferred as a Uint8Array; the renderer wraps it in a Blob so no URL is
+  // ever built from these filenames (they contain dots and spaces).
+  return new Uint8Array(buf);
+});
+
+/**
+ * Geometry for a format Babylon cannot load: .obj and .fbx, parsed here and
+ * handed over as typed arrays.
+ *
+ * Parsing in the MAIN process rather than the renderer is deliberate:
+ *
+ *   - The FBX reader needs zlib to inflate its arrays, which the renderer
+ *     only has asynchronously and awkwardly.
+ *   - An OBJ names its .mtl in its own contents, so reading materials means
+ *     opening a second file chosen by the first -- a filesystem decision, and
+ *     the renderer is never given one. The path is checked against the open
+ *     folder here, exactly like every other read.
+ *   - It is the same code the library scan already uses, so the numbers in
+ *     the HUD and the geometry on screen cannot disagree.
+ */
+ipcMain.handle("assets:read-mesh", async (_evt, assetPath) => {
+  if (typeof assetPath !== "string" || !isInsideRoot(assetPath)) {
+    throw new Error("refused: path outside the open folder");
+  }
+  const ext = path.extname(assetPath).toLowerCase();
+  if (ext === ".obj") {
+    return objFormat.read(assetPath, (mtlPath) => isInsideRoot(mtlPath));
+  }
+  if (ext === ".fbx") {
+    return fbxFormat.read(await fsp.readFile(assetPath));
+  }
+  throw new Error("refused: " + ext + " is not read as geometry here");
+});
+
+ipcMain.handle("assets:reveal", async (_evt, assetPath) => {
+  if (!isInsideRoot(assetPath)) return false;
+  shell.showItemInFolder(assetPath);
+  return true;
+});
+
+ipcMain.handle("assets:copy-path", async (_evt, assetPath) => {
+  if (!isInsideRoot(assetPath)) return false;
+  clipboard.writeText(assetPath);
+  return true;
+});
+
+/**
+ * Every table of one font, for the font you click. The scan skips the tables
+ * of a WOFF2 over font.js's budget (they sit behind one Brotli stream); this
+ * is where they are read, the way an FBX is measured on load.
+ */
+ipcMain.handle("assets:read-font", async (_evt, assetPath) => {
+  if (typeof assetPath !== "string" || !isInsideRoot(assetPath)) {
+    throw new Error("refused: path outside the open folder");
+  }
+  const stat = await fsp.stat(assetPath);
+  return fontFormat.scan(assetPath, stat.size, true);
+});
+
+// -- Drag out ------------------------------------------------------------------
+//
+// A card dragged out of the library becomes a real file drop on whatever is
+// under the cursor -- an Explorer folder, the Unity Project window, a DCC.
+// What arrives is what Unity wants, decided HERE rather than by the renderer:
+//
+//   .glb / .gltf   exported to OBJ + MTL with the default Unity settings
+//                  (pivot kept, dead attributes stripped, scale 1 -- the same
+//                  as "Export to Unity - keep pivot") into a temp folder, and
+//                  those two files are dropped
+//   .obj           the file itself, plus the .mtl it names if that is present
+//   .fbx           the file itself: Unity imports FBX natively, and the
+//                  exporter only rebuilds glTF
+//   audio, texture,
+//   font           the file itself, byte for byte
+//
+// Electron starts the OS drag with COPY | LINK only (never MOVE), so dropping
+// on an Explorer folder copies; a library file can never be moved out of the
+// folder by a drag. The exported OBJ lives under the OS temp directory -- not
+// next to the app, which is read-only once packaged -- and is keyed by the
+// source's content key, so a second drag of an unchanged asset reuses it.
+
+const DRAG_ROOT = path.join(os.tmpdir(), "AssetViewer-drag");
+// One folder per running copy, so a second window never deletes the files the
+// first one is in the middle of dropping.
+const DRAG_DIR = path.join(DRAG_ROOT, String(process.pid));
+const DRAG_ICON_MAX = 512 * 1024;
+const dragJobs = new Map();
+
+// Earlier sessions' exports, swept at start rather than at quit (a drop target
+// may still be copying when the app closes) and only once they are a day old.
+try {
+  for (const name of fs.readdirSync(DRAG_ROOT)) {
+    const dir = path.join(DRAG_ROOT, name);
+    if (Date.now() - fs.statSync(dir).mtimeMs > 24 * 3600 * 1000) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+} catch (_) {
+  /* nothing there yet, or in use -- harmless */
+}
+
+/** The .mtl an .obj names, when it exists inside the open folder. */
+async function objCompanions(objPath) {
+  const fh = await fsp.open(objPath, "r");
+  try {
+    const head = Buffer.alloc(65536);
+    const { bytesRead } = await fh.read(head, 0, head.length, 0);
+    const m = /^mtllib[ \t]+(.+?)[ \t]*$/m.exec(head.toString("utf8", 0, bytesRead));
+    if (!m) return [];
+    const mtl = path.resolve(path.dirname(objPath), m[1]);
+    return isInsideRoot(mtl) && fs.existsSync(mtl) ? [mtl] : [];
+  } finally {
+    await fh.close();
+  }
+}
+
+/** Files to drop for one asset: { files, converted }. */
+async function dragFilesFor(assetPath) {
+  const ext = path.extname(assetPath).toLowerCase();
+  if (ext === ".obj") return { files: [assetPath].concat(await objCompanions(assetPath)), converted: false };
+  if (!GLTF_EXTS.includes(ext)) return { files: [assetPath], converted: false };
+
+  const stat = await fsp.stat(assetPath);
+  const key = cacheKey(assetPath, stat.mtimeMs, stat.size);
+  const cached = dragJobs.get(key);
+  if (cached) {
+    const files = await cached.catch(() => null);
+    // A drop target that took the file away (a move into a Unity project on
+    // the same drive) leaves a stale entry; rebuild rather than drop nothing.
+    if (files && files.every((f) => fs.existsSync(f))) return { files, converted: true };
+    dragJobs.delete(key);
+  }
+  const job = (async () => {
+    const dir = path.join(DRAG_DIR, key.slice(0, 16));
+    await fsp.mkdir(dir, { recursive: true });
+    const dest = path.join(dir, safeStem(path.basename(assetPath)) + ".obj");
+    const info = await exportForUnity(assetPath, dest, { pivot: "keep", strip: true, scale: 1 });
+    return info.written;
+  })();
+  dragJobs.set(key, job);
+  job.catch(() => dragJobs.delete(key));
+  return { files: await job, converted: true };
+}
+
+function dragIcon(dataUrl) {
+  const prefix = "data:image/png;base64,";
+  if (typeof dataUrl === "string" && dataUrl.startsWith(prefix) && dataUrl.length < DRAG_ICON_MAX) {
+    const img = nativeImage.createFromDataURL(dataUrl);
+    if (!img.isEmpty()) return img.resize({ width: 72, height: 72, quality: "best" });
+  }
+  return nativeImage.createFromPath(path.join(__dirname, "assets", "icon-64.png"));
+}
+
+/** Warm the temp OBJ before the drag gesture, so the drop is instant. */
+ipcMain.handle("drag:prepare", async (_evt, assetPath) => {
+  if (typeof assetPath !== "string" || !isInsideRoot(assetPath)) {
+    throw new Error("refused: path outside the open folder");
+  }
+  const { files, converted } = await dragFilesFor(assetPath);
+  const sizes = await Promise.all(files.map((f) => fsp.stat(f).then((s) => s.size)));
+  return { files: files.map((f) => path.basename(f)), sizes, converted };
+});
+
+/**
+ * Start the OS drag. Resolves when the drop (or cancel) is over, because
+ * startDrag runs the native drag loop.
+ */
+ipcMain.handle("drag:start", async (evt, { assetPath, icon }) => {
+  if (typeof assetPath !== "string" || !isInsideRoot(assetPath)) {
+    throw new Error("refused: path outside the open folder");
+  }
+  const started = Date.now();
+  const { files, converted } = await dragFilesFor(assetPath);
+  evt.sender.startDrag(files.length === 1
+    ? { file: files[0], icon: dragIcon(icon) }
+    : { files, icon: dragIcon(icon) });
+  return { files: files.map((f) => path.basename(f)), converted, prepMs: Date.now() - started };
+});
+
+/** Strip a display name down to something safe to hand to the filesystem. */
+function safeStem(name) {
+  return String(name || "asset")
+    .replace(/^\.+/, "")
+    .replace(/\.(glb|gltf)$/i, "")
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, "_")
+    .slice(0, 96) || "asset";
+}
+
+/**
+ * The exporter bakes transforms by walking a glTF document (see
+ * glb-export.js), so it can only re-export glTF sources. An .obj or .fbx is
+ * viewable and measurable here, but exporting one would mean a second
+ * transform-baking implementation per format -- so it is refused out loud
+ * rather than half-done.
+ */
+function assertExportable(assetPath) {
+  const ext = path.extname(assetPath).toLowerCase();
+  if (!GLTF_EXTS.includes(ext)) {
+    throw new Error(
+      "Export for Unity reads glTF only. " + ext.toUpperCase().slice(1) +
+      " files can be viewed and measured, but not re-exported."
+    );
+  }
+}
+
+ipcMain.handle("assets:export-unity", async (_evt, { assetPath, pivot, strip, scale, format }) => {
+  if (typeof assetPath !== "string" || !isInsideRoot(assetPath)) {
+    throw new Error("refused: path outside the open folder");
+  }
+  assertExportable(assetPath);
+  const wantGlb = format === "glb";
+  const base = safeStem(path.basename(assetPath));
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title: "Export for Unity",
+    defaultPath: path.join(
+      loadSettings().lastExportDir || path.dirname(assetPath),
+      base + "_unity." + (wantGlb ? "glb" : "obj")
+    ),
+    // OBJ first: Unity 6 imports it natively and 1:1. GLB is offered second
+    // for projects that already have glTFast or UnityGLTF installed, since
+    // Unity has no built-in glTF importer.
+    filters: wantGlb
+      ? [
+          { name: "glTF binary - needs glTFast/UnityGLTF", extensions: ["glb"] },
+          { name: "Wavefront OBJ - Unity native", extensions: ["obj"] },
+        ]
+      : [
+          { name: "Wavefront OBJ - Unity native", extensions: ["obj"] },
+          { name: "glTF binary - needs glTFast/UnityGLTF", extensions: ["glb"] },
+        ],
+  });
+  if (result.canceled || !result.filePath) return null;
+
+  const info = await exportForUnity(assetPath, result.filePath, {
+    pivot: pivot || "keep",
+    strip: strip !== false,
+    scale: scale,
+  });
+  saveSettings({ lastExportDir: path.dirname(result.filePath) });
+  return info;
+});
+
+/**
+ * Batch export: one folder pick, then every requested mesh is written with the
+ * same options. Progress is streamed so a 40-asset run does not look hung, and
+ * a single failure never aborts the rest -- the caller gets a per-asset report.
+ */
+ipcMain.handle("assets:export-batch", async (_evt, { paths, pivot, strip, scale, format }) => {
+  if (!Array.isArray(paths) || !paths.length) return null;
+  for (const p of paths) {
+    if (typeof p !== "string" || !isInsideRoot(p)) {
+      throw new Error("refused: path outside the open folder");
+    }
+    assertExportable(p);
+  }
+
+  const picked = await dialog.showOpenDialog(mainWindow, {
+    title: "Choose a destination folder for " + paths.length + " asset(s)",
+    properties: ["openDirectory", "createDirectory"],
+    defaultPath: loadSettings().lastExportDir || undefined,
+  });
+  if (picked.canceled || !picked.filePaths.length) return null;
+  const destDir = picked.filePaths[0];
+
+  const ext = format === "glb" ? ".glb" : ".obj";
+  const results = [];
+  for (let i = 0; i < paths.length; i++) {
+    const src = paths[i];
+    const dest = path.join(destDir, safeStem(path.basename(src)) + "_unity" + ext);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("export:progress", {
+        index: i,
+        total: paths.length,
+        name: path.basename(src),
+      });
+    }
+    try {
+      const info = await exportForUnity(src, dest, {
+        pivot: pivot || "keep",
+        strip: strip !== false,
+        scale: scale,
+      });
+      results.push({ ok: true, src, destPath: info.destPath, triangles: info.triangles, outBytes: info.outBytes });
+    } catch (err) {
+      results.push({ ok: false, src, error: err.message });
+    }
+  }
+  saveSettings({ lastExportDir: destDir });
+  return { destDir, results };
+});
+
+/** Write a viewport capture or contact sheet. Only PNG data URLs are accepted. */
+ipcMain.handle("assets:save-image", async (_evt, { dataUrl, suggestName }) => {
+  const prefix = "data:image/png;base64,";
+  if (typeof dataUrl !== "string" || !dataUrl.startsWith(prefix)) {
+    throw new Error("refused: not a PNG data URL");
+  }
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title: "Save image",
+    defaultPath: path.join(
+      loadSettings().lastImageDir || app.getPath("pictures"),
+      safeStem(suggestName) + ".png"
+    ),
+    filters: [{ name: "PNG image", extensions: ["png"] }],
+  });
+  if (result.canceled || !result.filePath) return null;
+
+  const buf = Buffer.from(dataUrl.slice(prefix.length), "base64");
+  await fsp.writeFile(result.filePath, buf);
+  saveSettings({ lastImageDir: path.dirname(result.filePath) });
+  return { destPath: result.filePath, bytes: buf.length };
+});
+
+/**
+ * Write raw bytes the renderer produced -- today that is a WAV cropped out of
+ * the waveform selection.
+ *
+ * Deliberately NOT a general "write this file there": the renderer hands over
+ * bytes and a suggested name, the user picks the destination in a native
+ * dialog, and the only extension this will write is one of the formats listed
+ * below. A renderer bug therefore cannot choose a path or a file type.
+ */
+const SAVE_BYTES_KINDS = {
+  wav: { title: "Save audio", name: "WAV audio", ext: "wav", dir: "lastAudioDir", base: "music" },
+  png: { title: "Save image", name: "PNG image", ext: "png", dir: "lastImageDir", base: "pictures" },
+};
+const SAVE_BYTES_MAX = 512 * 1024 * 1024;
+
+/**
+ * The standing destination for audio crops, if the user has set one.
+ *
+ * Kept as a setting rather than asked for every time, because cropping is
+ * something you do ten times in a row into the same folder. Validated on
+ * every use: a folder on a drive that is no longer there must fall back to
+ * asking, not fail the write.
+ */
+function resolveCropDir() {
+  const dir = loadSettings().cropDir;
+  return typeof dir === "string" && dir && isDir(dir) ? dir : null;
+}
+
+/**
+ * A free filename in `dir`.
+ *
+ * Crop names carry their time range, so the same range cropped twice would
+ * otherwise overwrite the first file silently -- which is the one outcome an
+ * asset tool must never produce.
+ */
+async function freeDestination(dir, stem, ext) {
+  for (let n = 0; n < 1000; n++) {
+    const candidate = path.join(dir, stem + (n ? "_" + n : "") + "." + ext);
+    try {
+      await fsp.access(candidate);
+    } catch (_) {
+      return candidate;                       // does not exist: take it
+    }
+  }
+  throw new Error("could not find a free filename in " + dir);
+}
+
+ipcMain.handle("assets:save-bytes", async (_evt, { bytes, suggestName, kind, useStoredDir }) => {
+  const spec = SAVE_BYTES_KINDS[kind];
+  if (!spec) throw new Error("refused: unknown file kind");
+  const buf = Buffer.from(bytes || []);
+  if (!buf.length) throw new Error("refused: no bytes");
+  if (buf.length > SAVE_BYTES_MAX) throw new Error("refused: over the 512 MB write cap");
+
+  // The renderer asks to use "the stored folder"; it never names a path. Main
+  // resolves which folder that is, so the write target is always one the user
+  // chose in a native dialog (or one inside the open asset folder -- see the
+  // cropDir guard in app:set-settings).
+  const storedDir = useStoredDir && kind === "wav" ? resolveCropDir() : null;
+  if (storedDir) {
+    const destPath = await freeDestination(storedDir, safeStem(suggestName), spec.ext);
+    await fsp.writeFile(destPath, buf);
+    return { destPath, bytes: buf.length, viaDialog: false, dir: storedDir };
+  }
+
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title: spec.title,
+    defaultPath: path.join(
+      loadSettings()[spec.dir] || app.getPath(spec.base),
+      safeStem(suggestName) + "." + spec.ext
+    ),
+    filters: [{ name: spec.name, extensions: [spec.ext] }],
+  });
+  if (result.canceled || !result.filePath) return null;
+
+  await fsp.writeFile(result.filePath, buf);
+  saveSettings({ [spec.dir]: path.dirname(result.filePath) });
+  return { destPath: result.filePath, bytes: buf.length, viaDialog: true };
+});
+
+/** Choose the standing crop destination. A native picker, so any folder goes. */
+ipcMain.handle("audio:pick-crop-dir", async () => {
+  const current = resolveCropDir();
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: "Choose where audio crops are written",
+    properties: ["openDirectory", "createDirectory"],
+    defaultPath: current || currentRoot || undefined,
+  });
+  if (result.canceled || !result.filePaths.length) return { dir: current };
+  await saveSettings({ cropDir: result.filePaths[0] });
+  return { dir: result.filePaths[0] };
+});
+
+/** Back to asking every time. */
+ipcMain.handle("audio:clear-crop-dir", async () => {
+  await saveSettings({ cropDir: null });
+  return { dir: null };
+});
+
+/** Write the library report. The extension the user picks selects the writer. */
+ipcMain.handle("assets:save-text", async (_evt, { text, suggestName, kind }) => {
+  if (typeof text !== "string") throw new Error("refused: no text");
+  const isJson = kind === "json";
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title: "Save report",
+    defaultPath: path.join(
+      loadSettings().lastReportDir || app.getPath("documents"),
+      safeStem(suggestName) + (isJson ? ".json" : ".csv")
+    ),
+    filters: isJson
+      ? [{ name: "JSON", extensions: ["json"] }]
+      : [{ name: "CSV spreadsheet", extensions: ["csv"] }],
+  });
+  if (result.canceled || !result.filePath) return null;
+  await fsp.writeFile(result.filePath, text, "utf8");
+  saveSettings({ lastReportDir: path.dirname(result.filePath) });
+  return { destPath: result.filePath, bytes: Buffer.byteLength(text) };
+});
+
+ipcMain.handle("cache:get-thumb", async (_evt, key) => {
+  if (!/^[a-f0-9]{40}$/.test(String(key))) return null;
+  try {
+    return await fsp.readFile(path.join(THUMB_DIR, key + ".txt"), "utf8");
+  } catch (_) {
+    return null;
+  }
+});
+
+ipcMain.handle("cache:put-thumb", async (_evt, { key, dataUrl }) => {
+  if (!/^[a-f0-9]{40}$/.test(String(key))) return false;
+  if (typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/")) return false;
+  try {
+    await fsp.writeFile(path.join(THUMB_DIR, key + ".txt"), dataUrl, "utf8");
+    return true;
+  } catch (_) {
+    return false;
+  }
+});
+
+ipcMain.handle("cache:get-peaks", async (_evt, key) => {
+  if (!/^[a-f0-9]{40}$/.test(String(key))) return null;
+  try {
+    return JSON.parse(await fsp.readFile(path.join(PEAK_DIR, key + ".json"), "utf8"));
+  } catch (_) {
+    return null;
+  }
+});
+
+ipcMain.handle("cache:put-peaks", async (_evt, { key, peaks }) => {
+  if (!/^[a-f0-9]{40}$/.test(String(key))) return false;
+  try {
+    await fsp.writeFile(path.join(PEAK_DIR, key + ".json"), JSON.stringify(peaks), "utf8");
+    return true;
+  } catch (_) {
+    return false;
+  }
+});
+
+ipcMain.handle("app:folders", async () => ({
+  defaultFolder: defaultFolder(),
+  samplesDir: isDir(SAMPLES_DIR) ? SAMPLES_DIR : null,
+  // Validated here rather than trusted from settings.json: the folder may
+  // have been deleted, or the project copied to another machine.
+  cropDir: resolveCropDir(),
+}));
+
+ipcMain.handle("app:get-settings", async () => loadSettings());
+
+/**
+ * Settings are renderer-writable EXCEPT for the crop destination.
+ *
+ * cropDir is a write target. Every other write in this app goes to a path the
+ * user picked in a native dialog, and letting the renderer store any path it
+ * liked would quietly undo that. So a renderer-supplied cropDir is accepted
+ * only when it is inside the open asset folder -- putting a crop next to the
+ * clip it came from, which is a normal thing to want -- and anywhere else has
+ * to come from audio:pick-crop-dir, which is a native picker.
+ */
+ipcMain.handle("app:set-settings", async (_evt, patch) => {
+  const clean = Object.assign({}, patch || {});
+  if ("cropDir" in clean) {
+    const dir = clean.cropDir;
+    const allowed = dir === null ||
+      (typeof dir === "string" && isDir(dir) && isInsideRoot(dir));
+    if (!allowed) delete clean.cropDir;
+  }
+  await saveSettings(clean);
+  return true;
+});
+
+ipcMain.handle("win:is-maximized", () => !!mainWindow && mainWindow.isMaximized());
+ipcMain.on("win:minimize", () => mainWindow && mainWindow.minimize());
+ipcMain.on("win:close", () => mainWindow && mainWindow.close());
+ipcMain.on("win:toggle-maximize", () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMaximized()) mainWindow.unmaximize();
+  else mainWindow.maximize();
+});
+
+// -- Window ------------------------------------------------------------------
+
+function createWindow() {
+  const saved = loadSettings().bounds || {};
+  mainWindow = new BrowserWindow({
+    width: saved.width || 1280,
+    height: saved.height || 800,
+    x: saved.x,
+    y: saved.y,
+    minWidth: 720,
+    minHeight: 480,
+    frame: false,
+    title: "AssetViewer",
+    icon: path.join(__dirname, "assets", "icon.ico"),
+    backgroundColor: "#1c1c1c",
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+    autoHideMenuBar: true,
+  });
+
+  mainWindow.loadFile("index.html");
+  mainWindow.once("ready-to-show", () => mainWindow.show());
+
+  const persistBounds = () => {
+    if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMaximized()) return;
+    saveBoundsSoon(mainWindow.getNormalBounds());
+  };
+  mainWindow.on("resize", persistBounds);
+  mainWindow.on("move", persistBounds);
+
+  const sendMaximized = () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("win:maximized", mainWindow.isMaximized());
+    }
+  };
+  mainWindow.on("maximize", sendMaximized);
+  mainWindow.on("unmaximize", sendMaximized);
+
+  mainWindow.on("closed", () => {
+    mainWindow = null;
+    stopWatching();
+  });
+}
+
+app.whenReady().then(createWindow);
+
+app.on("window-all-closed", () => {
+  stopWatching();
+  if (process.platform !== "darwin") app.quit();
+});
+
+app.on("activate", () => {
+  if (BrowserWindow.getAllWindows().length === 0) createWindow();
+});
