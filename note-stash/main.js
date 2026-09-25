@@ -10,6 +10,7 @@ const {
 const path = require("path");
 const fs = require("fs");
 const fsp = require("fs/promises");
+const { pathToFileURL } = require("url");
 
 // Regenerate the icon assets on every dev launch. This way a fresh copy of
 // the project (e.g. without the assets/ folder) always gets the proper
@@ -76,6 +77,13 @@ const MIME_BY_EXT = {
 
 let profileRegistry = null; // { profiles: [{id, label, path}], active: id }
 
+// A profile is usable when its folder exists -- or at least its parent does,
+// so a profile picked on a drive that went away is flagged instead of being
+// silently created somewhere unexpected.
+function reachable(p) {
+  return fs.existsSync(p.path) || fs.existsSync(path.dirname(p.path));
+}
+
 function loadProfiles() {
   if (profileRegistry) return profileRegistry;
   try {
@@ -89,8 +97,16 @@ function loadProfiles() {
   if (!profileRegistry) {
     profileRegistry = { profiles: [], active: "default" };
   }
-  const hasDefault = profileRegistry.profiles.some((p) => p.id === "default");
-  if (!hasDefault) {
+  // Entries without a string id/path are registry debris, not profiles.
+  profileRegistry.profiles = profileRegistry.profiles.filter(
+    (p) => p && typeof p.id === "string" && typeof p.path === "string"
+  );
+  // The default profile always means THIS machine's history dir: the registry
+  // file travels between machines (pack.js) and absolute paths do not.
+  const defaultProfile = profileRegistry.profiles.find((p) => p.id === "default");
+  if (defaultProfile) {
+    defaultProfile.path = DEFAULT_HISTORY_DIR;
+  } else {
     profileRegistry.profiles.unshift({
       id: "default",
       label: "default",
@@ -98,6 +114,13 @@ function loadProfiles() {
     });
   }
   if (!profileRegistry.profiles.some((p) => p.id === profileRegistry.active)) {
+    profileRegistry.active = "default";
+  }
+  // Booting onto a profile whose folder is gone (e.g. a registry written on
+  // another machine) would make every list call fail -- fall back to default
+  // in memory only, without touching the file.
+  const active = profileRegistry.profiles.find((p) => p.id === profileRegistry.active);
+  if (active && !reachable(active)) {
     profileRegistry.active = "default";
   }
   return profileRegistry;
@@ -244,20 +267,44 @@ ipcMain.handle("history:undo", async () => {
   if (!entry) return { ok: false, error: "Nothing to undo." };
   try {
     if (entry.kind === "overwrite") {
-      await fsp.writeFile(fileFor(entry.name, entry.ext), entry.before || "");
+      if (entry.beforeExt && entry.beforeExt !== entry.ext) {
+        // The paste normalised to .png and deleted the original file: undo
+        // removes the .png (it may already be gone) and puts the old bytes
+        // back under their own extension.
+        try { await fsp.unlink(fileFor(entry.name, entry.ext)); } catch (err) {
+          if (err.code !== "ENOENT") throw err;
+        }
+        await fsp.writeFile(fileFor(entry.name, entry.beforeExt), entry.before || "");
+      } else {
+        await fsp.writeFile(fileFor(entry.name, entry.ext), entry.before || "");
+      }
     } else if (entry.kind === "delete") {
+      // A new note may have taken the freed name meanwhile -- restoring over
+      // it would silently overwrite its content. Restore under a free name
+      // instead, and remember it so redo deletes the right file.
+      const originalName = entry.name;
+      const notes = await listNotes();
+      entry.name = uniqueName(entry.name, notes.map((n) => n.name));
       await fsp.writeFile(fileFor(entry.name, entry.ext), entry.before || "");
       const order = await readOrder();
       if (!order.includes(entry.name)) {
         order.splice(Math.min(entry.orderIndex, order.length), 0, entry.name);
         await writeOrder(order);
       }
+      redoStack.push(entry);
+      return {
+        ok: true,
+        name: entry.name,
+        message: entry.name === originalName
+          ? `Restored "${entry.name}".`
+          : `Restored "${originalName}" as "${entry.name}".`,
+      };
     }
     redoStack.push(entry);
     return {
       ok: true,
       name: entry.name,
-      message: entry.kind === "delete" ? `Restored "${entry.name}".` : `Reverted "${entry.name}".`,
+      message: `Reverted "${entry.name}".`,
     };
   } catch (err) {
     return { ok: false, error: err.message };
@@ -269,7 +316,16 @@ ipcMain.handle("history:redo", async () => {
   if (!entry) return { ok: false, error: "Nothing to redo." };
   try {
     if (entry.kind === "overwrite") {
-      await fsp.writeFile(fileFor(entry.name, entry.ext), entry.after || "");
+      if (entry.beforeExt && entry.beforeExt !== entry.ext) {
+        // Inverse of the undo above: drop the restored original-extension
+        // file, write the .png the paste produced.
+        try { await fsp.unlink(fileFor(entry.name, entry.beforeExt)); } catch (err) {
+          if (err.code !== "ENOENT") throw err;
+        }
+        await fsp.writeFile(fileFor(entry.name, entry.ext), entry.after || "");
+      } else {
+        await fsp.writeFile(fileFor(entry.name, entry.ext), entry.after || "");
+      }
     } else if (entry.kind === "delete") {
       await fsp.unlink(fileFor(entry.name, entry.ext));
       const order = await readOrder();
@@ -290,13 +346,21 @@ ipcMain.handle("history:redo", async () => {
 
 ipcMain.handle("profiles:list", () => {
   const reg = loadProfiles();
-  return { profiles: reg.profiles, active: reg.active };
+  return {
+    profiles: reg.profiles.map((p) => ({ ...p, missing: !reachable(p) })),
+    active: reg.active,
+  };
 });
 
 ipcMain.handle("profiles:switch", async (_event, id) => {
   const reg = loadProfiles();
   const profile = reg.profiles.find((p) => p.id === id);
   if (!profile) return { ok: false, error: "Unknown profile." };
+  // A profile whose folder is gone is reported, never created and never
+  // switched to -- mkdir'ing a mistyped or moved path would split the notes.
+  if (!reachable(profile)) {
+    return { ok: false, missing: true, error: "Folder not found: " + profile.path };
+  }
   reg.active = id;
   undoStack = [];
   redoStack = [];
@@ -394,16 +458,24 @@ ipcMain.handle("notes:readText", async (_event, name) => {
   }
 });
 
-ipcMain.handle("notes:writeText", async (_event, { name, content } = {}) => {
+// Auto-save writes are serialised through one chain (like writeOrder) so two
+// writes racing the same file cannot interleave their bytes.
+let textWriteChain = Promise.resolve();
+ipcMain.handle("notes:writeText", (_event, { name, content } = {}) => {
   if (typeof content !== "string") return { ok: false, error: "Nothing to save." };
-  const note = await findNote(name);
-  if (!note) return { ok: false, error: "Note not found." };
-  try {
-    await fsp.writeFile(fileFor(note.name, note.ext), content, "utf8");
-    return { ok: true };
-  } catch (err) {
-    return { ok: false, error: err.message };
-  }
+  textWriteChain = textWriteChain
+    .then(async () => {
+      const note = await findNote(name);
+      if (!note) return { ok: false, error: "Note not found." };
+      try {
+        await fsp.writeFile(fileFor(note.name, note.ext), content, "utf8");
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err.message };
+      }
+    })
+    .catch((err) => ({ ok: false, error: err.message }));
+  return textWriteChain;
 });
 
 // The renderer hands over a data: URL built from the pasted image blob (or the
@@ -437,7 +509,9 @@ ipcMain.handle("notes:writeImage", async (_event, { name, dataUrl } = {}) => {
 
     const replaced = !!(before && before.length);
     if (replaced) {
-      pushUndo({ kind: "overwrite", name: note.name, ext, before, after: png });
+      // beforeExt records where the old bytes lived: undo must put them back
+      // under that extension and remove the .png this write produced.
+      pushUndo({ kind: "overwrite", name: note.name, ext, beforeExt: note.ext, before, after: png });
     }
     return { ok: true, replaced, ext };
   } catch (err) {
@@ -481,6 +555,10 @@ ipcMain.handle("notes:rename", async (_event, { oldName, newName } = {}) => {
     const i = order.indexOf(oldName);
     if (i >= 0) order[i] = cleaned;
     await writeOrder(order);
+    // Undo/redo entries point at file names too -- follow the rename so an
+    // undo restores (or redo deletes) the file under its new name.
+    for (const e of undoStack) { if (e.name === oldName) e.name = cleaned; }
+    for (const e of redoStack) { if (e.name === oldName) e.name = cleaned; }
     return { ok: true, name: cleaned, path: fileFor(cleaned, note.ext) };
   } catch (err) {
     return { ok: false, error: err.message };
@@ -575,6 +653,13 @@ ipcMain.handle("notes:reveal", async (_event, name) => {
 // Window
 // ---------------------------------------------------------------------------
 
+const INDEX_URL = pathToFileURL(path.join(__dirname, "index.html")).href;
+let mainWindow = null;
+
+// Set once the renderer has flushed its pending save and answered back --
+// until then the 'close' event is vetoed so no keystroke is ever lost.
+const closeAllowed = new Set();
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1060,
@@ -591,6 +676,36 @@ function createWindow() {
       nodeIntegration: false,
     },
     autoHideMenuBar: true,
+  });
+  mainWindow = win;
+
+  // A dropped file or stray link must never replace the app UI.
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.on("will-navigate", (event, targetUrl) => {
+    const target = new URL(targetUrl);
+    target.hash = "";
+    target.search = "";
+    if (target.href !== INDEX_URL) event.preventDefault();
+  });
+
+  // The renderer may hold a debounced auto-save; closing must wait for the
+  // flush, so the first 'close' is vetoed and the page is asked to flush and
+  // answer. If the answer never comes, destroy the window after 2 s rather
+  // than trapping the user.
+  let closeRequested = false;
+  win.on("close", (event) => {
+    if (closeAllowed.has(win)) return;
+    event.preventDefault();
+    if (!closeRequested) {
+      closeRequested = true;
+      win.webContents.send("app:before-close");
+      setTimeout(() => {
+        if (!win.isDestroyed()) win.destroy();
+      }, 2000);
+    }
+  });
+  win.on("closed", () => {
+    if (mainWindow === win) mainWindow = null;
   });
 
   win.loadFile("index.html");
@@ -617,9 +732,21 @@ ipcMain.on("win:minimize", (event) => {
   if (win) win.minimize();
 });
 
-ipcMain.on("win:close", (event) => {
+// The title-bar X asks for a close the same way the OS would: this goes
+// through the 'close' veto, which bounces it back to the renderer for the
+// save flush. (A renderer-side window.close() skips 'close' entirely.)
+ipcMain.on("win:request-close", (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (win) win.close();
+});
+
+ipcMain.on("win:close", (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win) return;
+  // The renderer only sends this after its save flush, so this close is
+  // allowed through the veto in the 'close' handler.
+  closeAllowed.add(win);
+  win.close();
 });
 
 ipcMain.on("win:toggle-maximize", (event) => {
@@ -633,7 +760,24 @@ ipcMain.on("win:toggle-maximize", (event) => {
 // App lifecycle
 // ---------------------------------------------------------------------------
 
+// One instance only: a second launch would share the userData profile and
+// fight over the same history folder and index.json. Focus the running
+// window and let the second copy quit.
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+}
+
 app.whenReady().then(() => {
+  if (!gotSingleInstanceLock) return;
   // A storage failure must never take the window down with it -- an
   // uncaught throw here becomes an unhandled rejection and the app dies
   // silently (that was the packaged .exe crash).

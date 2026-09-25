@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld("notestash", {
   isAlwaysOnTop:     () => ipcRenderer.invoke("win:is-always-on-top"),
   toggleAlwaysOnTop: () => ipcRenderer.invoke("win:toggle-always-on-top"),
   minimize:       () => ipcRenderer.send("win:minimize"),
+  requestClose:   () => ipcRenderer.send("win:request-close"),
   close:          () => ipcRenderer.send("win:close"),
   toggleMaximize: () => ipcRenderer.send("win:toggle-maximize"),
+  onBeforeClose:  (cb) => ipcRenderer.on("app:before-close", () => cb()),
 });

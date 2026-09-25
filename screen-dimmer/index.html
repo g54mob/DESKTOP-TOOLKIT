@@ -2,6 +2,7 @@
 <html>
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
   <title>Screen Dimmer</title>
   <style>
     /* ------------------------------------------------------------
@@ -346,51 +347,6 @@
     </div>
   </div>
 
-  <script>
-    const { ipcRenderer } = require('electron');
-
-    const opacitySlider = document.getElementById('opacitySlider');
-    const opacityText = document.getElementById('opacityText');
-    const redTintSlider = document.getElementById('redTintSlider');
-    const redTintText = document.getElementById('redTintText');
-    const toggleOverlay = document.getElementById('toggleOverlay');
-    const toggleTaskbar = document.getElementById('toggleTaskbar');
-    const quitBtn = document.getElementById('quitBtn');
-    const minimizeBtn = document.getElementById('minimizeBtn');
-    const closeBtn = document.getElementById('closeBtn');
-
-    function sendOpacity() {
-      opacityText.textContent = opacitySlider.value;
-      ipcRenderer.send('set-opacity', (opacitySlider.value / 100).toFixed(2));
-    }
-
-    function sendRedTint() {
-      redTintText.textContent = redTintSlider.value;
-      ipcRenderer.send('set-red-tint', (redTintSlider.value / 100).toFixed(2));
-    }
-
-    opacitySlider.addEventListener('input', sendOpacity);
-    redTintSlider.addEventListener('input', sendRedTint);
-
-    toggleOverlay.addEventListener('change', () => {
-      ipcRenderer.send('toggle-overlay', toggleOverlay.checked);
-    });
-
-    toggleTaskbar.addEventListener('change', () => {
-      ipcRenderer.send('toggle-taskbar-coverage', toggleTaskbar.checked);
-    });
-
-    quitBtn.addEventListener('click', () => {
-      ipcRenderer.send('quit-app');
-    });
-
-    minimizeBtn.addEventListener('click', () => {
-      ipcRenderer.send('minimize-app');
-    });
-
-    closeBtn.addEventListener('click', () => {
-      ipcRenderer.send('quit-app');
-    });
-  </script>
+  <script src="control.js"></script>
 </body>
 </html>

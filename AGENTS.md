@@ -174,28 +174,41 @@ programmatically into `assets/`:
   script so a fresh copy can build without launching first.
 - `assets/` belongs in `.gitignore` -- it is a generated artifact.
 
-### Bundled fonts (asset-viewer)
+### Theming (asset-viewer)
 
-Same rule applied to type. `asset-viewer/generate-fonts.js` carries Google
-Fonts' Courier Prime v11 subsets (latin + latin-ext, regular + bold) as base64
-and decodes them into `assets/fonts/` from the same `!app.isPackaged` block and
-the same `postinstall` / `prebuild` scripts as the icons. A checked-in `.woff2`
-would NOT travel: pack.js lists `.woff2` in `BINARY_EXTS` and skips it unless
-you pass `-b64`, so the target machine would silently fall back to Consolas.
+Same mechanism as markdown-viewer, dark palette only. Every colour, font
+family and cursor decision lives in `asset-viewer/theme.json`; the rules say
+HOW it is wired, and deviating from them re-introduces invisible literals.
 
-- The whole UI is typeset in it: `--mono` is the only family in `index.html`,
-  and the size scale (`--fs-xs` .. `--fs-lg`) exists because Courier Prime has
-  a small x-height (0.451 em) and a wide 0.600 em advance on every glyph.
-  Change type size THERE -- and remember that the fixed pixel widths (library,
-  list columns, numeric fields, dialog) were widened to pay for that advance.
-- The CSP needs `font-src 'self'`. Without it the `@font-face` load is blocked
-  and nothing in the console says which rule did it.
-- Canvas text does not inherit the page font and does not wait for a webfont:
-  name the face through the `MONO` constant in renderer.js, and keep the
-  `await fontsReady()` in `boot()` or the first gizmo/waveform frames (and an
-  early contact-sheet export) come out in the fallback face.
-- The licence travels with the font: the generator also writes
-  `assets/fonts/OFL.txt` (Courier Prime is OFL 1.1).
+- `theme.json` is the single source, `dark` only. `index.html` `<head>` loads
+  `theme-bootstrap.js` BEFORE the `<style>` block; the preload answers the
+  bootstrap's synchronous `get-theme` round trip (`ipcMain.on("get-theme")`
+  re-reads the file on every launch), so editing theme.json and re-running
+  `npx electron .` is the whole workflow -- no rebuild.
+- CSS keeps only composed values (bevels) and aliases (`var(...)`). No colour
+  literal in any selector, no `style=` colour, no rgba() shadow that skips the
+  file. Luminances, not roles, decide whether a literal collapses onto an
+  existing token.
+- JS reads the palette through ONE helper: `themeVar(name)` at the top of
+  viewer.js (it loads before renderer.js; `themeRgb` next to it gives the
+  `r,g,b` triple canvas `rgba()` concatenation needs). A missing token logs
+  `[AssetViewer] theme token missing` once and falls back to `#808080`.
+- Anything Babylon consumes goes through `Color3.FromHexString(themeVar())`,
+  so every Babylon-fed token MUST be `#rrggbb` hex. Canvas/CSS consumers may
+  take any colour string.
+- Thumbnail tile colours are part of the picture the cache keys, so bump
+  `CACHE_VERSION` in main.js whenever they change.
+- The UI is typeset in Consolas now: `--font-mono` in theme.json is the
+  family, `MONO` in renderer.js is `themeVar("--font-mono")`, and
+  `MONO_ADVANCE` is 0.55 (Consolas advance is 1126/2048 em). No webfont, no
+  `fontsReady()` -- a system face is there before first paint.
+- Semantic/data colours are deliberately NOT accent-coloured: axes, warn/err/
+  ok, the measure ruler and the face-orientation pair keep their own hues so
+  information stays legible against the red chrome.
+- `generate-fonts.js` survives only as the source of the WOFF2/OFL test
+  sample: `tools/make-sample-fonts.js` requires it on demand before copying
+  `assets/fonts/CourierPrime-Regular-latin.woff2`. It is NOT called at launch
+  or build time and must not be re-wired there.
 
 ## Asset kinds (asset-viewer)
 
@@ -277,8 +290,10 @@ Rules with teeth:
   list is explicit (main.js, preload.js, inspect.js, glb-export.js, obj.js,
   fbx.js, ...), so a module that is required at runtime but not listed makes
   the PACKAGED app die on its first require while dev runs fine. The only
-  local requires allowed to be absent are `generate-icon.js` /
-  `generate-fonts.js`, which are reached solely inside `if (!app.isPackaged)`.
+  local requires allowed to be absent are `generate-icon.js` and
+  `generate-fonts.js` -- the icon generator is reached solely inside
+  `if (!app.isPackaged)`, and the font generator only via
+  tools/make-sample-fonts.js on demand (see "Theming (asset-viewer)").
 - Verification worth keeping: `tools/make-sample-objs.js` writes .obj twins of
   the bundled .glb samples with the app's own exporter (so shots 20/21 compare
   the same mesh in two formats), and `tools/probe-winding.js` asks the
@@ -505,6 +520,33 @@ npm run render     # -> out/doppler.mp4
 - The first `remotion still`/`render` downloads a ~113 MB Chrome Headless Shell
   and frequently times out connecting on that very first launch. Just re-run it.
 - `out/` and `node_modules/` are gitignored; the MP4 is a build artifact.
+
+## screen-dimmer / note-stash
+
+Rules with teeth, learned the hard way:
+
+- **koffi takes HWNDs as BigInt/`intptr_t`, never the Buffer.**
+  `getNativeWindowHandle()` hands you the handle's bytes; a Buffer passed to
+  a `void*` param is its DATA address, not the value inside. Declare
+  `intptr_t`, read the Buffer with `readBigInt64LE`, pass the BigInt.
+- **Closing the screen-dimmer control window quits the app.** The overlays
+  keep `window-all-closed` from ever firing; without `closed -> app.quit()`
+  the screen stays dimmed with no UI.
+- **One overlay per display** (`Map` keyed by `display.id`, synced on
+  display-added/removed/metrics-changed and on cover-taskbar changes).
+- **Dimmer state lives in main** and persists to `settings.json` (opacity,
+  redTint, coverTaskbar; `enabled` always starts true, never saved). The
+  pages render it via `dimmer:get-state` + `dimmer:state` -- HTML is never
+  the source of truth.
+- **note-stash's default profile path is derived at runtime**, never read
+  from profiles.json (the file travels between machines; absolute paths do
+  not). Unreachable profiles are reported `missing`, never created.
+- **Flush pending auto-saves before any main-side mutation** (rename,
+  delete, create, profile ops, undo/redo, close): the debounce targets
+  `pendingName` captured at `input` time, never `selected` at fire time.
+- **A paste preventDefault must be synchronous.** After an `await` it is a
+  no-op, and text+image clipboards (Word/Excel) paste twice. Decide text-
+  field vs image-note before the first await.
 
 ## Transfer to Another Machine (pack.js / unpack.js)
 

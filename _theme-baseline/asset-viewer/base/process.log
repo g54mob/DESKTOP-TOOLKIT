@@ -1,0 +1,19 @@
+
+  wrote assets/icon-16.png
+  wrote assets/icon-32.png
+  wrote assets/icon-48.png
+  wrote assets/icon-64.png
+  wrote assets/icon-128.png
+  wrote assets/icon-256.png
+  wrote assets/icon.png
+  wrote assets/logo.png
+  wrote assets/icon.ico
+
+Done! Icon files are in the assets/ folder.
+  wrote assets/fonts/CourierPrime-Regular-latin.woff2  (18640 bytes)
+  wrote assets/fonts/CourierPrime-Regular-latin-ext.woff2  (12736 bytes)
+  wrote assets/fonts/CourierPrime-Bold-latin.woff2  (19348 bytes)
+  wrote assets/fonts/CourierPrime-Bold-latin-ext.woff2  (12928 bytes)
+  wrote assets/fonts/OFL.txt
+
+DevTools listening on ws://127.0.0.1:9223/devtools/browser/70133ce5-e283-4a2c-8ee3-56bae26ad117

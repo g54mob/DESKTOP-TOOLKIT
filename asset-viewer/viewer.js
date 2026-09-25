@@ -18,20 +18,46 @@
  *    the stock Windows 3D viewer rather than a game loop pinning a core.
  */
 
+/* The ONE way renderer-side code reads theme colours: the palette lives in
+   theme.json, applied to :root by theme-bootstrap.js before either script
+   runs, so getComputedStyle answers every token. A missing token is logged
+   once and falls back to neutral grey rather than silently going black. */
+const __themeMissing = new Set();
+function themeVar(name) {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  if (!v) {
+    if (!__themeMissing.has(name)) {
+      __themeMissing.add(name);
+      console.error("[AssetViewer] theme token missing: " + name);
+    }
+    return "#808080";
+  }
+  return v;
+}
+
+/* "#rrggbb" -> "r,g,b" for canvas rgba() concatenation. Babylon callers use
+   Color3.FromHexString on the raw token instead. */
+function themeRgb(name) {
+  const hex = themeVar(name);
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!m) return "128,128,128";
+  return parseInt(m[1], 16) + "," + parseInt(m[2], 16) + "," + parseInt(m[3], 16);
+}
+
 // Wrapped in an IIFE because these are classic <script> tags sharing one
 // global scope: a bare `class Viewer` here would collide with renderer.js
 // pulling the same name off window.AssetViewer3D.
 (function () {
 "use strict";
 
-const WIRE_COLOR = new BABYLON.Color3(0.56, 0.94, 0.94);
+const WIRE_COLOR = BABYLON.Color3.FromHexString(themeVar("--wire"));
 // Mid-grey rather than near-white. A bright clay blows out against the dark
 // viewport and flattens the shading that makes form readable -- roughly the
 // 0.8 neutral Blender's Workbench uses, brought down for this darker theme.
-const CLAY_COLOR = new BABYLON.Color3(0.46, 0.475, 0.49);
+const CLAY_COLOR = BABYLON.Color3.FromHexString(themeVar("--clay"));
 // Blender's Face Orientation convention: cool = front, hot = back.
-const FACE_FRONT = new BABYLON.Color3(0.35, 0.55, 0.85);
-const FACE_BACK = new BABYLON.Color3(0.88, 0.28, 0.24);
+const FACE_FRONT = BABYLON.Color3.FromHexString(themeVar("--face-front"));
+const FACE_BACK = BABYLON.Color3.FromHexString(themeVar("--face-back"));
 
 // Above this, building a wireframe twin of every mesh costs more than it is
 // worth up front, so the twins are created lazily only when a wire mode is
@@ -103,7 +129,7 @@ class Viewer {
     this.scene = new BABYLON.Scene(this.engine);
     // Left-handed on purpose -- see the header note.
     this.scene.useRightHandedSystem = false;
-    this.scene.clearColor = new BABYLON.Color4(0.07, 0.08, 0.09, 1);
+    this.scene.clearColor = BABYLON.Color4.FromHexString(themeVar("--viewport") + "ff");
     this.buildBackdrop();
 
     this.camera = new BABYLON.ArcRotateCamera(
@@ -151,7 +177,7 @@ class Viewer {
     // going black.
     this.hemi = new BABYLON.HemisphericLight("hemi", new BABYLON.Vector3(0.2, 1, 0.1), this.scene);
     this.hemi.intensity = 0.34;
-    this.hemi.groundColor = new BABYLON.Color3(0.16, 0.18, 0.21);
+    this.hemi.groundColor = BABYLON.Color3.FromHexString(themeVar("--hemi-ground"));
 
     // Three-point rig, all of it camera-relative (see updateStudioLights).
     // Key high and well off to one side so faces at different angles get
@@ -190,7 +216,7 @@ class Viewer {
     // A little more specular than a matte clay would have: a moving highlight
     // is what tells you a surface is curved rather than faceted, and on a
     // mechanical part that is half the reason to look at it in clay at all.
-    this.clayMat.specularColor = new BABYLON.Color3(0.2, 0.21, 0.22);
+    this.clayMat.specularColor = BABYLON.Color3.FromHexString(themeVar("--clay-spec"));
     this.clayMat.specularPower = 44;
     this.clayMat.backFaceCulling = false;
     this.clayMat.twoSidedLighting = true;
@@ -347,9 +373,9 @@ class Viewer {
     const grad = ctx.createLinearGradient(0, 0, 0, 256);
     // Top (sky) to bottom (floor). Cool and desaturated so asset colour, not
     // the backdrop, is what the eye grades.
-    grad.addColorStop(0, "#1d242a");
-    grad.addColorStop(0.55, "#141a1e");
-    grad.addColorStop(1, "#0a0e11");
+    grad.addColorStop(0, themeVar("--backdrop-1"));
+    grad.addColorStop(0.55, themeVar("--backdrop-2"));
+    grad.addColorStop(1, themeVar("--backdrop-3"));
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 4, 256);
     tex.update();
@@ -583,10 +609,10 @@ class Viewer {
       this.measureHelpers.push(mesh);
     };
 
-    add(legsX, new BABYLON.Color3(0.85, 0.35, 0.35), 0.55);
-    add(legsY, new BABYLON.Color3(0.45, 0.8, 0.45), 0.55);
-    add(legsZ, new BABYLON.Color3(0.4, 0.6, 0.95), 0.55);
-    add(spans, new BABYLON.Color3(0.98, 0.78, 0.25), 1);
+    add(legsX, BABYLON.Color3.FromHexString(themeVar("--measure-x")), 0.55);
+    add(legsY, BABYLON.Color3.FromHexString(themeVar("--measure-y")), 0.55);
+    add(legsZ, BABYLON.Color3.FromHexString(themeVar("--measure-z")), 0.55);
+    add(spans, BABYLON.Color3.FromHexString(themeVar("--measure-span")), 1);
 
     this.requestRender(2);
   }
@@ -1101,7 +1127,7 @@ class Viewer {
       mat.diffuseColor = color
         ? new BABYLON.Color3(color[0], color[1], color[2])
         : CLAY_COLOR.clone();
-      mat.specularColor = new BABYLON.Color3(0.1, 0.1, 0.1);
+      mat.specularColor = BABYLON.Color3.FromHexString(themeVar("--mesh-spec"));
       mat.backFaceCulling = false;
       mat.twoSidedLighting = true;
       return mat;
@@ -1211,7 +1237,7 @@ class Viewer {
     const hue = (h % 360) / 360;
     mat = new BABYLON.StandardMaterial("rnd_" + mesh.name, this.scene);
     mat.diffuseColor = BABYLON.Color3.FromHSV(hue * 360, 0.45, 0.85);
-    mat.specularColor = new BABYLON.Color3(0.1, 0.1, 0.1);
+    mat.specularColor = BABYLON.Color3.FromHexString(themeVar("--mesh-spec"));
     mat.backFaceCulling = false;
     mat.twoSidedLighting = true;
     this.randomMaterials.set(mesh, mat);
@@ -1435,8 +1461,8 @@ class Viewer {
         const bucket = i % majorEvery === 0 ? major : minor;
         bucket.push(alongX, alongZ);
       }
-      this.addFadedLines("gridMinor", minor, new BABYLON.Color3(0.30, 0.35, 0.38), 0.5, half);
-      this.addFadedLines("gridMajor", major, new BABYLON.Color3(0.44, 0.52, 0.56), 0.85, half);
+      this.addFadedLines("gridMinor", minor, BABYLON.Color3.FromHexString(themeVar("--grid-minor")), 0.5, half);
+      this.addFadedLines("gridMajor", major, BABYLON.Color3.FromHexString(themeVar("--grid-major")), 0.85, half);
     }
 
     // World origin axes. The pivot warning in the HUD is a number; this is the
@@ -1450,13 +1476,13 @@ class Viewer {
     };
     const V = BABYLON.Vector3;
     this.addFadedLines("axisX", [seg(new V(-half, 0, 0), new V(half, 0, 0), 24)],
-      new BABYLON.Color3(0.85, 0.32, 0.32), 0.95, half);
+      BABYLON.Color3.FromHexString(themeVar("--line-axis-x")), 0.95, half);
     this.addFadedLines("axisZ", [seg(new V(0, 0, -half), new V(0, 0, half), 24)],
-      new BABYLON.Color3(0.36, 0.56, 0.95), 0.95, half);
+      BABYLON.Color3.FromHexString(themeVar("--line-axis-z")), 0.95, half);
     // Y is drawn shorter and upward only: it is a plumb line off the origin,
     // not a fourth grid direction, and a full-length one clutters every view.
     this.addFadedLines("axisY", [seg(new V(0, 0, 0), new V(0, half * 0.5, 0), 16)],
-      new BABYLON.Color3(0.42, 0.85, 0.45), 0.85, half);
+      BABYLON.Color3.FromHexString(themeVar("--line-axis-y")), 0.85, half);
 
     if (this.showBounds && this.bounds) {
       const { min, max } = this.bounds;
@@ -1472,7 +1498,7 @@ class Viewer {
         [0, 4], [1, 5], [2, 6], [3, 7],
       ].map((e) => [c[e[0]], c[e[1]]]);
       const box = BABYLON.MeshBuilder.CreateLineSystem("bounds", { lines: edges }, this.scene);
-      box.color = new BABYLON.Color3(0.95, 0.72, 0.25);
+      box.color = BABYLON.Color3.FromHexString(themeVar("--bbox"));
       box.isPickable = false;
       this.helpers.push(box);
     }
@@ -1720,15 +1746,15 @@ class ThumbRenderer {
   async render(source, ext) {
     const scene = new BABYLON.Scene(this.engine);
     scene.useRightHandedSystem = false;
-    scene.clearColor = new BABYLON.Color4(0.1, 0.11, 0.12, 1);
+    scene.clearColor = BABYLON.Color4.FromHexString(themeVar("--thumb-clear") + "ff");
 
     // The same gradient backdrop the viewport uses, so a card thumbnail and
     // the big preview of the same asset are recognisably the same picture.
     const bgTex = new BABYLON.DynamicTexture("tbg", { width: 4, height: 128 }, scene, false);
     const bgCtx = bgTex.getContext();
     const grad = bgCtx.createLinearGradient(0, 0, 0, 128);
-    grad.addColorStop(0, "#232b31");
-    grad.addColorStop(1, "#0d1114");
+    grad.addColorStop(0, themeVar("--thumb-grad-1"));
+    grad.addColorStop(1, themeVar("--thumb-grad-2"));
     bgCtx.fillStyle = grad;
     bgCtx.fillRect(0, 0, 4, 128);
     bgTex.update();
@@ -1742,7 +1768,7 @@ class ThumbRenderer {
     // the big preview describe form the same way.
     const hemi = new BABYLON.HemisphericLight("themi", new BABYLON.Vector3(0.2, 1, 0.1), scene);
     hemi.intensity = 0.45;
-    hemi.groundColor = new BABYLON.Color3(0.15, 0.17, 0.19);
+    hemi.groundColor = BABYLON.Color3.FromHexString(themeVar("--thumb-hemi"));
     const key = new BABYLON.DirectionalLight("tkey", new BABYLON.Vector3(-0.55, -1, 0.45), scene);
     key.intensity = 1.2;
     const fill = new BABYLON.DirectionalLight("tfill", new BABYLON.Vector3(0.7, 0.35, 0.5), scene);
@@ -1754,7 +1780,7 @@ class ThumbRenderer {
 
     const clay = new BABYLON.StandardMaterial("tclay", scene);
     clay.diffuseColor = CLAY_COLOR;
-    clay.specularColor = new BABYLON.Color3(0.1, 0.1, 0.1);
+    clay.specularColor = BABYLON.Color3.FromHexString(themeVar("--mesh-spec"));
     clay.backFaceCulling = false;
     clay.twoSidedLighting = true;
 

@@ -1,0 +1,24 @@
+
+  wrote assets/icon-16.png
+  wrote assets/icon-32.png
+  wrote assets/icon-48.png
+  wrote assets/icon-64.png
+  wrote assets/icon-128.png
+  wrote assets/icon-256.png
+  wrote assets/icon.png
+  wrote assets/logo.png
+  wrote assets/cursor-default.png
+  wrote assets/cursor-pointer.png
+  wrote assets/cursor-text.png
+  wrote assets/cursor-resize.png
+  wrote assets/cursor-grab.png
+  wrote assets/cursor-grabbing.png
+  wrote assets/cursor-copy.png
+  wrote assets/cursor-wait.png
+  wrote assets/cursor-blocked.png
+  wrote assets/cursor-help.png
+  wrote assets/icon.ico
+
+Done! Icon files are in the assets/ folder.
+
+DevTools listening on ws://127.0.0.1:9223/devtools/browser/bc484c2b-da56-4b01-ad6f-590c7282439a

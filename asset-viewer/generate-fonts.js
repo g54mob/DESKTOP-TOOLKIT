@@ -1,24 +1,17 @@
 /**
  * generate-fonts.js
- * Decodes the Courier Prime web fonts the whole UI is typeset in into
- * assets/fonts/.
+ * Decodes Google Fonts' Courier Prime v11 subsets (latin + latin-ext, regular
+ * + bold) out of base64 into assets/fonts/, with OFL.txt beside them.
  *
- * WHY THE FONT IS A TEXT FILE
+ * WHY THIS FILE STILL EXISTS
  *
- * The project travels to another machine as one ASCII .txt bundle (pack.js),
- * and binary files do not travel in it. A .woff2 checked in beside index.html
- * would simply be absent on the target machine and every panel would silently
- * fall back to Consolas -- so the font ships as base64 (pure ASCII, survives
- * the bundle byte-for-byte) and is decoded back into assets/fonts on every dev
- * launch and before every build, exactly like the icons in generate-icon.js.
- *
- * WHAT IS EMBEDDED
- *
- * Google Fonts' Courier Prime v11 subsets -- latin and latin-ext, regular and
- * bold, which are the two weights the UI asks for (nothing in it is italic).
- * index.html declares one @font-face per subset with the matching
- * unicode-range, so a name outside those ranges (CJK, box drawing, emoji)
- * costs nothing and falls through to Consolas.
+ * The UI is typeset in Consolas now -- no webfont is bundled or loaded --
+ * so nothing calls this generator at launch or build time any more. Its one
+ * remaining job is to supply the WOFF2/OFL test sample for the FONT READER:
+ * tools/make-sample-fonts.js requires it before copying
+ * assets/fonts/CourierPrime-Regular-latin.woff2 into samples/Fonts, which is
+ * the WOFF2 fixture the font pane's tests read. Do not re-wire it into the
+ * app's startup path.
  *
  * Courier Prime, Copyright 2015 The Courier Prime Project Authors
  * (https://github.com/quoteunquoteapps/CourierPrime), licensed under the SIL

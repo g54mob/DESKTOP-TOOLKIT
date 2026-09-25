@@ -22,18 +22,28 @@ const fontFormat = require("./font.js");
 
 // Regenerate the binary assets on every dev launch, so a fresh copy of the
 // project (which never carries binaries through the pack.js bundle) has a
-// proper taskbar icon AND the Courier Prime the UI is typeset in the moment
-// `npx electron .` runs. Packaged builds skip this: prebuild wrote both into
-// app.asar, and assets/ there is read-only.
+// proper taskbar icon, logo and cursor set the moment `npx electron .` runs.
+// Packaged builds skip this: prebuild wrote them into app.asar, and assets/
+// there is read-only.
 if (!app.isPackaged) {
   try {
     fs.rmSync(path.join(__dirname, "assets"), { recursive: true, force: true });
     require("./generate-icon.js");
-    require("./generate-fonts.js");
   } catch (err) {
     console.error("[AssetViewer] asset generation failed:", err.message);
   }
 }
+
+// The palette the preloads synchronously ask for at startup (theme-bootstrap.js
+// applies it before first paint). Read from disk on every launch, so an edit
+// to theme.json plus a relaunch is the whole theming workflow -- dark only.
+ipcMain.on("get-theme", (e) => {
+  try {
+    e.returnValue = JSON.parse(fs.readFileSync(path.join(__dirname, "theme.json"), "utf8"));
+  } catch {
+    e.returnValue = { dark: {} };
+  }
+});
 
 // ---------------------------------------------------------------------------
 // Storage
@@ -203,7 +213,7 @@ async function inspectAll(files) {
 // Bumped whenever the thumbnail renderer's look changes: the cache is keyed by
 // content, so without a version in the key a folder would keep serving
 // thumbnails drawn by the previous version of the renderer forever.
-const CACHE_VERSION = "v5";
+const CACHE_VERSION = "v6";
 
 function cacheKey(assetPath, mtimeMs, size) {
   return crypto

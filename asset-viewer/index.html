@@ -5,91 +5,51 @@
 <meta http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src blob: data:; connect-src blob: data:; worker-src blob:;">
 <title>AssetViewer</title>
+<!-- Applies theme.json's palette as CSS custom properties before the first
+     style/paint -- the same bootstrap markdown-viewer runs. The app is fixed
+     to dark; edit theme.json and relaunch to re-theme. -->
+<script src="theme-bootstrap.js"></script>
 <style>
-/* -- Typeface -------------------------------------------------------------
-   Courier Prime, shipped with the app: generate-fonts.js decodes it into
-   assets/fonts on every dev launch and before every build, because binary
-   files do not travel in the pack.js bundle (see that file's header).
-
-   One @font-face per Google subset, so a filename outside latin/latin-ext
-   (CJK, box drawing, emoji) costs no download and falls through the stack to
-   Consolas. `display: block` rather than `swap`: the files are local and load
-   in single-digit milliseconds, and a flash of Consolas at startup -- at
-   metrics tuned for Courier Prime -- would reflow the whole library.       */
-@font-face {
-  font-family: "Courier Prime";
-  font-style: normal; font-weight: 400; font-display: block;
-  src: url("assets/fonts/CourierPrime-Regular-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
-                 U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122,
-                 U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "Courier Prime";
-  font-style: normal; font-weight: 400; font-display: block;
-  src: url("assets/fonts/CourierPrime-Regular-latin-ext.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
-                 U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF,
-                 U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: "Courier Prime";
-  font-style: normal; font-weight: 700; font-display: block;
-  src: url("assets/fonts/CourierPrime-Bold-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
-                 U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122,
-                 U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "Courier Prime";
-  font-style: normal; font-weight: 700; font-display: block;
-  src: url("assets/fonts/CourierPrime-Bold-latin-ext.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
-                 U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF,
-                 U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-
+/* -- Typeface --------------------------------------------------------------
+   Consolas, a system font -- nothing is bundled or waited on. Every colour,
+   font-family and cursor decision lives in theme.json; this file keeps only
+   composed values (bevels) and aliases (var(...)). */
 :root {
-  --face:      #3a3a3a;
-  --face-dk:   #2b2b2b;
-  --bg:        #1c1c1c;
-  --well:      #101416;
-  --hi-outer:  #6d6d6d;
-  --hi-inner:  #4e4e4e;
-  --sh-inner:  #1f1f1f;
-  --sh-outer:  #000000;
-  --text:      #dcdcdc;
-  --text-dim:  #8f8f8f;
-  --accent:    #2ec4c4;
-  --accent-dk: #105e5e;
-  --wire:      #8ff0f0;
-  --warn:      #e0a83c;
-  --err:       #e05c5c;
-  --ok:        #5cc47a;
-  --axis-x:    #d95c5c;
-  --axis-y:    #6ed97a;
-  --axis-z:    #5c8fe0;
-  --rule:      #f0c84a;
-  /* One typeface for the whole app. Consolas survives only as the fallback
-     for glyphs the subsets above do not carry -- the UI itself never
-     mixes faces, which is the point. */
-  --mono: "Courier Prime", Consolas, "Lucida Console", monospace;
-
-  /* Courier Prime is a typewriter face: small x-height for its em (0.451,
-     against Consolas' 0.528) and a wide 0.600 em advance on every glyph. So
-     each size steps up one notch from the Segoe/Consolas values this UI was
-     drawn at, and the fixed widths further down (library, list columns,
-     numeric fields, dialog) were widened to pay for the advance. Tune type
-     size HERE, never in the rules. */
+  /* Consolas' advance is 1126/2048 em (0.55) -- noticeably narrower than the
+     Courier Prime this UI was drawn at before (0.600). The fixed widths
+     below (library, list columns, numeric fields, dialog) were NOT shrunk
+     back: a little extra room reads fine, a clipped table does not. Tune
+     type size HERE, never in the rules. */
+  --mono: var(--font-mono);
   --fs-xs:   10px;
   --fs-sm:   11px;
   --fs-md:   12px;
   --fs-lg:   13px;
 
-  --bevel-up: inset 1px 1px 0 0 var(--hi-outer), inset -1px -1px 0 0 var(--sh-outer),
-              inset 2px 2px 0 0 var(--hi-inner), inset -2px -2px 0 0 var(--sh-inner);
-  --bevel-dn: inset 1px 1px 0 0 var(--sh-outer), inset -1px -1px 0 0 var(--hi-outer),
-              inset 2px 2px 0 0 var(--sh-inner), inset -2px -2px 0 0 var(--hi-inner);
+  /* Raised: light top-left, dark bottom-right */
+  --bevel-out:
+      inset -1px -1px 0 var(--sh-outer),
+      inset  1px  1px 0 var(--hi-outer),
+      inset -2px -2px 0 var(--sh-inner),
+      inset  2px  2px 0 var(--hi-inner);
+
+  /* Pressed: the same bevel with the light source flipped */
+  --bevel-in:
+      inset  1px  1px 0 var(--sh-outer),
+      inset -1px -1px 0 var(--hi-outer),
+      inset  2px  2px 0 var(--sh-inner),
+      inset -2px -2px 0 var(--hi-inner);
+
+  /* Sunken well for text fields and list boxes */
+  --bevel-field:
+      inset  1px  1px 0 var(--sh-outer),
+      inset -1px -1px 0 var(--hi-outer),
+      inset  2px  2px 0 var(--sh-inner);
+
+  /* Single-line groove, for separators and status panels */
+  --bevel-groove:
+      inset  1px  1px 0 var(--sh-inner),
+      inset -1px -1px 0 var(--hi-inner);
 }
 
 * { box-sizing: border-box; }
@@ -101,30 +61,55 @@ html, body {
   overflow: hidden; user-select: none;
 }
 
-body { display: flex; flex-direction: column; }
+body { display: flex; flex-direction: column; cursor: var(--cursor-default); }
 
-/* -- Title bar ------------------------------------------------------------ */
+/* Classic dotted keyboard-focus rectangle */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 1px dotted var(--text-dim);
+  outline-offset: -4px;
+}
+
+/* A translucent wash keeps the retro tint but lets text survive being
+   selected, which a solid fill would flatten to one colour. */
+::selection {
+  background: var(--sel);
+  color: inherit;
+  text-shadow: none;
+}
+
+/* -- Chunky beveled scrollbars -- */
+::-webkit-scrollbar { width: 16px; height: 16px; }
+::-webkit-scrollbar-track { background: var(--face-lo); box-shadow: var(--bevel-field); }
+::-webkit-scrollbar-thumb { background: var(--face); box-shadow: var(--bevel-out); border: 0; }
+::-webkit-scrollbar-thumb:hover { background: var(--face-hi); }
+::-webkit-scrollbar-corner { background: var(--face); }
+
+/* -- Title bar -------------------------------------------------------------
+   Flat accent-dk, no gradient, no gloss: the classic caption strip. */
 #titlebar {
   height: 28px; flex: 0 0 28px;
-  background: linear-gradient(180deg, #3adcdc 0%, var(--accent) 35%, var(--accent-dk) 100%);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 1px 0 var(--sh-outer);
+  background: var(--accent-dk);
+  box-shadow: inset 0 -1px 0 var(--sh-outer);
   display: flex; align-items: center; gap: 6px; padding: 0 2px 0 6px;
   -webkit-app-region: drag;
 }
 #titlebar img { width: 16px; height: 16px; image-rendering: pixelated; }
-#titlebar .title { font-weight: 700; color: #06282a; letter-spacing: .3px; }
+#titlebar .title { font-weight: 700; color: var(--on-accent); letter-spacing: .3px; }
 #titlebar .subtitle {
-  flex: 1; color: #0a3a3c; font-size: var(--fs-sm); font-family: var(--mono);
-  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; opacity: .85;
+  flex: 1; color: var(--title-dim); font-size: var(--fs-sm); font-family: var(--mono);
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
 #titlebar .win-btns { display: flex; gap: 2px; -webkit-app-region: no-drag; }
 #titlebar button {
   width: 26px; height: 20px; background: var(--face); color: var(--text);
-  border: 0; box-shadow: var(--bevel-up); font-family: var(--mono); font-size: var(--fs-sm);
-  cursor: pointer; padding: 0;
+  border: 0; box-shadow: var(--bevel-out); font-family: var(--mono); font-size: var(--fs-sm);
+  cursor: var(--cursor-pointer); padding: 0;
 }
-#titlebar button:active { box-shadow: var(--bevel-dn); }
-#titlebar button.close:hover { background: #a33; color: #fff; }
+#titlebar button:active { box-shadow: var(--bevel-in); }
+#titlebar button.close:hover { background: var(--accent); color: var(--on-accent); }
 
 /* -- Toolbars ------------------------------------------------------------- */
 .toolbar {
@@ -134,9 +119,9 @@ body { display: flex; flex-direction: column; }
 }
 #toolbar { border-bottom: 1px solid var(--sh-inner); }
 #toolbar2 {
-  background: linear-gradient(180deg, #3f3f3f 0%, #343434 100%);
+  background: var(--face);
   border-bottom: 1px solid var(--sh-outer);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
+  box-shadow: inset 0 1px 0 var(--hi-outer);
   /* A pixel off each gap and separator buys the ~30 px of headroom that keeps
      this row on one line at 1067 px (measured: 8 px spare without it). */
   gap: 5px;
@@ -145,22 +130,27 @@ body { display: flex; flex-direction: column; }
 /* Viewport controls are inert while a non-3D asset is selected. */
 .toolbar.dim { opacity: .42; pointer-events: none; }
 button.tb, select.tb {
-  background: var(--face); color: var(--text); border: 0; box-shadow: var(--bevel-up);
-  /* 8px of side padding, not 9: the toolbar has to hold the same 15 controls
-     with every label one Courier Prime advance wider. */
+  background: var(--face); color: var(--text); border: 0; box-shadow: var(--bevel-out);
   padding: 4px 8px; font-family: var(--mono); font-size: var(--fs-sm);
-  cursor: pointer; min-height: 24px;
+  cursor: var(--cursor-pointer); min-height: 24px;
 }
-button.tb:hover:not(:disabled) { background: #464646; }
-button.tb:active, button.tb.on { box-shadow: var(--bevel-dn); background: var(--face-dk); }
-button.tb.on { color: var(--accent); font-weight: 700; }
-button.tb:disabled { color: #666; cursor: default; }
-button.tb.primary { color: #eafeff; background: #2a5e5e; }
-button.tb.primary:hover { background: #327070; }
+button.tb:hover:not(:disabled) { background: var(--face-hi); }
+button.tb:active { box-shadow: var(--bevel-in); padding: 5px 7px 3px 9px; }
+button.tb.on { box-shadow: var(--bevel-in); background: var(--face-lo);
+               color: var(--accent); font-weight: 700; }
+button.tb.on:active { padding: 5px 7px 3px 9px; }
+button.tb:disabled {
+  opacity: var(--readonly-opacity); cursor: var(--cursor-default);
+  box-shadow: var(--bevel-field);
+}
+button.tb.primary {
+  color: var(--accent); font-weight: 700;
+  outline: 1px solid var(--sh-outer); outline-offset: 0;
+}
 /* A mode that cannot apply to the asset on screen (wireframe over the triangle
    budget) must not look lit, or the toolbar contradicts the viewport. */
-button.tb.unavail, button.tb.unavail.on { color: #6f6f6f; font-weight: 400; }
-button.tb.unavail.on { background: #333; }
+button.tb.unavail, button.tb.unavail.on { color: var(--text-muted); font-weight: 400; }
+button.tb.unavail.on { background: var(--face-lo); }
 select.tb { padding: 3px 4px; }
 /* The dropdown list is a separate widget and does not inherit the control's
    font, so the open menu would otherwise be the one sans-serif left in the UI. */
@@ -173,29 +163,28 @@ select.tb option { font-family: var(--mono); font-size: var(--fs-sm); background
 .spring { flex: 1 1 auto; }
 
 input.tb {
-  background: var(--well); color: var(--text); border: 0; box-shadow: var(--bevel-dn);
+  background: var(--field); color: var(--text); border: 0; box-shadow: var(--bevel-field);
   padding: 4px 7px; font-family: var(--mono); font-size: var(--fs-sm);
   min-height: 24px; min-width: 170px;
+  cursor: var(--cursor-text);
 }
-input.tb::placeholder { color: #5f5f5f; }
+input.tb::placeholder { color: var(--text-muted); }
 input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
 
 /* -- Main split ----------------------------------------------------------- */
 #main { flex: 1 1 auto; display: flex; min-height: 0; }
 
 #library {
-  /* 364, not 304: list mode is a table of a name plus three fixed columns, and
-     every glyph in it is now 0.6 em wide. This keeps the name column at the
-     ~20 characters it showed before the typeface changed. */
+  /* The library plays the sidebar role: the field/sunken look. It has to be
+     resizable -- list mode is a table of a name plus three numeric columns,
+     and a table does not fit in a narrow strip without ellipsising names
+     down to nothing. */
   flex: 0 0 364px; min-width: 210px; max-width: 760px;
   display: flex; flex-direction: column;
-  background: var(--face-dk); border-right: 1px solid var(--sh-outer);
+  background: var(--field); border-right: 1px solid var(--sh-outer);
 }
-/* The library has to be resizable: list mode is a table, and a table of names
-   plus three numeric columns does not fit in 304 px -- names were ellipsised
-   down to four characters. */
 #splitter {
-  flex: 0 0 5px; cursor: col-resize; background: var(--face);
+  flex: 0 0 5px; cursor: var(--cursor-resize-ew); background: var(--face);
   box-shadow: inset 1px 0 0 var(--hi-inner), inset -1px 0 0 var(--sh-outer);
 }
 #splitter:hover, #splitter.drag { background: var(--accent-dk); }
@@ -209,64 +198,61 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
 #grid {
   flex: 1 1 auto; overflow-y: auto; overflow-x: hidden;
   padding: 7px; display: grid; gap: 7px;
-  /* 124, not 142: at the 294 px library the settings actually hold, 142 left
-     room for ONE column, so every card was a 260 px tile and the library
-     showed two assets at a time. 124 keeps two columns down to ~270 px. */
+  /* 124, not 142: at the narrow end of the library the bigger tile left room
+     for ONE column, so every card was a giant tile showing two assets at a
+     time. 124 keeps two columns down to ~270 px. */
   grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
   align-content: start;
 }
 #grid.list { display: block; padding: 3px; }
 
 .card {
-  background: linear-gradient(180deg, #414141 0%, #363636 100%);
-  box-shadow: var(--bevel-up); padding: 4px;
-  cursor: pointer; display: flex; flex-direction: column; gap: 4px; position: relative;
+  background: var(--face);
+  box-shadow: var(--bevel-out); padding: 4px;
+  cursor: var(--cursor-pointer); display: flex; flex-direction: column; gap: 4px; position: relative;
 }
-.card:hover { background: #4b4b4b; }
+.card:hover { background: var(--face-hi); }
 .card.sel {
-  box-shadow: var(--bevel-dn), inset 0 0 0 2px var(--accent);
-  background: #0f3b3d;
+  box-shadow: var(--bevel-in), inset 0 0 0 2px var(--accent);
+  background: var(--accent-mid);
 }
 .card .thumb {
-  width: 100%; aspect-ratio: 1 / 1; background: var(--well); box-shadow: var(--bevel-dn);
+  width: 100%; aspect-ratio: 1 / 1; background: var(--well); box-shadow: var(--bevel-field);
   display: flex; align-items: center; justify-content: center; overflow: hidden;
 }
 .card .thumb img { width: 100%; height: 100%; object-fit: contain; image-rendering: auto; }
 .card .thumb { flex-direction: column; gap: 3px; }
-.card .thumb .glyph { font-size: 26px; color: #3d5a60; }
-/* 10px, the scale's floor: the proxy tile's dimension string is the smallest
-   text in the app, and 9px of a 0.451 em x-height stopped being readable. No
-   letter-spacing either -- a monospaced face is already evenly spaced, and the
-   extra 0.2px per glyph was enough to push it onto a second line. */
-.card .thumb .sub { font-size: var(--fs-xs); color: #6e8f96; text-align: center; }
+.card .thumb .glyph { font-size: 26px; color: var(--thumb-glyph); }
+.card .thumb .sub { font-size: var(--fs-xs); color: var(--text-muted); text-align: center; }
 /* Proportion proxy for assets too heavy to render a real thumbnail for: an
    outlined box at the asset's true width:height ratio beats an empty tile,
    because silhouette proportion is most of what a thumbnail tells you. */
 .card .thumb .proxy {
-  border: 1px dashed #4a7078; background: rgba(70,120,130,.13); min-width: 8px; min-height: 8px;
+  border: 1px dashed var(--proxy-edge); background: var(--proxy-bg); min-width: 8px; min-height: 8px;
 }
-.card.audio .thumb { background: linear-gradient(180deg, #131c20 0%, #0a0f11 100%); }
-.card.audio .thumb .glyph { color: #46838c; }
+.card.audio .thumb, .card.font .thumb {
+  background: linear-gradient(180deg, var(--thumb-hi) 0%, var(--thumb-lo) 100%);
+}
 
 /* Folder headers inside the library. Sticky so you always know which folder
    the cards you are scrolling through belong to. */
 .ghead {
   grid-column: 1 / -1; position: sticky; top: -7px; z-index: 2;
   display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
-  padding: 5px 3px 3px; background: var(--face-dk);
+  padding: 5px 3px 3px; background: var(--field);
   font-family: var(--mono); font-size: var(--fs-sm); color: var(--accent);
-  letter-spacing: .4px; border-bottom: 1px solid #1f2729;
+  letter-spacing: .4px; border-bottom: 1px solid var(--hairline);
 }
 .ghead span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ghead .n { color: #6f7f82; flex: 0 0 auto; }
+.ghead .n { color: var(--text-muted); flex: 0 0 auto; }
 #grid.list .ghead { top: -3px; margin-bottom: 2px; }
 .card .nm {
   /* Break at spaces first and mid-word only when one word is wider than the
      card: break-all cut ".Elevation Lever R / ight.glb" with room to spare. */
   font-size: var(--fs-sm); line-height: 1.3; overflow-wrap: anywhere; color: var(--text);
-  /* Two lines and then an ellipsis, not a hard cut: at a 0.6 em advance a card
-     holds about 20 characters a line, and ".Elevation Lever Righ / t.glb" read
-     as a rendering fault rather than a long name. */
+  /* Two lines and then an ellipsis, not a hard cut: a card holds about two
+     dozen characters a line, and ".Elevation Lever Righ / t.glb" read as a
+     rendering fault rather than a long name. */
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
   overflow: hidden;
 }
@@ -275,10 +261,10 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
   display: flex; justify-content: space-between; gap: 4px;
 }
 .card .meta span { white-space: nowrap; }
-.card .meta .kind { color: #5e7f85; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.card .meta .kind { color: var(--text-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .card .dot {
   position: absolute; top: 6px; right: 6px; width: 8px; height: 8px;
-  box-shadow: 0 0 0 1px #000, 0 0 5px rgba(0,0,0,.8);
+  box-shadow: 0 0 0 1px var(--sh-outer), 0 0 5px var(--shadow-lo);
 }
 .dot.err { background: var(--err); }
 .dot.warn { background: var(--warn); }
@@ -293,10 +279,11 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
 #grid.list .card {
   display: grid; grid-template-columns: 22px minmax(0, 1fr) 84px 66px 8px;
   align-items: center; gap: 6px; padding: 3px 6px; margin-bottom: 0;
-  border-bottom: 1px solid #262e30; background: transparent; box-shadow: none;
+  border-bottom: 1px solid var(--hairline); background: transparent; box-shadow: none;
 }
-#grid.list .card:hover { background: #333c3e; }
-#grid.list .card.sel { background: #10454a; box-shadow: inset 0 0 0 1px var(--accent); }
+#grid.list .card:hover { background: var(--face-lo); }
+#grid.list .card.sel { background: var(--accent-dk); color: var(--on-accent); }
+#grid.list .card.sel .nm, #grid.list .card.sel .meta { color: var(--on-accent); }
 #grid.list .card .thumb { width: 22px; height: 22px; aspect-ratio: auto; }
 #grid.list .card .thumb .glyph { font-size: 13px; }
 /* The proportion proxy stays: at 22 px it is still the asset's silhouette,
@@ -321,30 +308,30 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
 
 /* -- Preview -------------------------------------------------------------- */
 #preview { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; background: var(--bg); }
-#stage { flex: 1 1 auto; position: relative; min-height: 0; background: #0a0e11; }
+#stage { flex: 1 1 auto; position: relative; min-height: 0; background: var(--stage); }
 #canvas3d { width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
 
 #empty {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   flex-direction: column; gap: 10px; color: var(--text-dim); text-align: center; padding: 20px;
-  background: radial-gradient(ellipse at 50% 40%, #1b2329 0%, #0a0e11 75%);
+  background: radial-gradient(ellipse at 50% 40%, var(--pane-glow) 0%, var(--stage) 75%);
 }
-#empty .big { font-size: 44px; color: #2b4348; }
-#emptymsg { color: #b9c6c8; font-size: var(--fs-lg); }
+#empty .big { font-size: 44px; color: var(--thumb-glyph); }
+#emptymsg { color: var(--text-dim); font-size: var(--fs-lg); }
 /* What the folder holds, before you pick anything: the same per-kind counts
    as the folder headers, plus how many files already raised a flag. */
 #emptystats { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
 #emptystats:empty { display: none; }
 #emptystats span {
-  font-size: var(--fs-sm); color: #9fb9bd; background: #121a1d; padding: 2px 8px;
-  box-shadow: inset 0 0 0 1px #1f2b2f;
+  font-size: var(--fs-sm); color: var(--text-dim); background: var(--field); padding: 2px 8px;
+  box-shadow: inset 0 0 0 1px var(--hairline);
 }
-#emptystats span.flag { color: var(--warn); box-shadow: inset 0 0 0 1px rgba(224,168,60,.3); }
+#emptystats span.flag { color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn-ring); }
 /* The keyboard map. Every one of these keys already worked; nothing on screen
    said so, and hover titles are only found by people who already suspect. */
 #empty .keymap {
   display: flex; gap: 34px; margin-top: 14px; padding: 12px 18px 10px;
-  background: rgba(6,12,14,.55); box-shadow: inset 0 0 0 1px #1a2427;
+  background: var(--veil); box-shadow: inset 0 0 0 1px var(--hairline);
   text-align: left; font-size: var(--fs-sm);
 }
 #empty .kcol { display: flex; flex-direction: column; gap: 4px; min-width: 210px; }
@@ -354,10 +341,10 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
 }
 #empty .kcol h6:first-child { margin-top: 0; }
 #empty .kcol div { display: flex; align-items: center; gap: 3px; }
-#empty .kcol span { color: #8fa3a6; margin-left: 7px; }
+#empty .kcol span { color: var(--text-dim); margin-left: 7px; }
 #empty kbd {
-  font-family: var(--mono); font-size: var(--fs-xs); color: #d6e4e6; background: #262e31;
-  padding: 1px 5px; min-width: 18px; text-align: center; box-shadow: var(--bevel-up);
+  font-family: var(--mono); font-size: var(--fs-xs); color: var(--text); background: var(--face-lo);
+  padding: 1px 5px; min-width: 18px; text-align: center; box-shadow: var(--bevel-out);
 }
 /* Short stages (a maximised HUD, a small window) drop the map before they
    would crop the message above it. */
@@ -372,71 +359,71 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
 }
 #viewbadge .chip {
   font-family: var(--mono); font-size: var(--fs-sm); color: var(--wire);
-  background: rgba(6,12,14,.72); padding: 2px 7px;
-  box-shadow: inset 0 0 0 1px rgba(143,240,240,.18);
+  background: var(--veil-strong); padding: 2px 7px;
+  box-shadow: inset 0 0 0 1px var(--wire-ring);
 }
-#viewbadge .chip.alt { color: #cfe6e8; }
-#viewbadge .chip.warnchip { color: var(--warn); box-shadow: inset 0 0 0 1px rgba(224,168,60,.35); }
+#viewbadge .chip.alt { color: var(--veil-text); }
+#viewbadge .chip.warnchip { color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn-ring); }
 #viewbadge .chip b { color: var(--accent); font-weight: 700; }
 
 #viewhelp {
   right: 10px; bottom: 10px; font-family: var(--mono); font-size: var(--fs-sm);
-  color: #7ea1a6; background: rgba(6,12,14,.6); padding: 3px 8px; display: none;
+  color: var(--text-dim); background: var(--veil); padding: 3px 8px; display: none;
 }
 
 #gizmo { right: 12px; top: 12px; width: 78px; height: 78px; display: none; }
 
 #scalebar {
   left: 10px; bottom: 10px; display: none; font-family: var(--mono); font-size: var(--fs-sm);
-  color: #cfe6e8; background: rgba(6,12,14,.6); padding: 4px 8px;
+  color: var(--veil-text); background: var(--veil); padding: 4px 8px;
 }
 #scalebar .bar {
   height: 5px; margin-bottom: 3px; position: relative;
-  border-left: 1px solid #cfe6e8; border-right: 1px solid #cfe6e8;
-  border-bottom: 1px solid #cfe6e8;
+  border-left: 1px solid var(--veil-text); border-right: 1px solid var(--veil-text);
+  border-bottom: 1px solid var(--veil-text);
 }
 #scalebar .bar span {
-  position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: #5d8288;
+  position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--text-muted);
 }
 
 /* Annotation layer: measure labels, endpoint dots, bbox dimensions. */
 #anno { inset: 0; overflow: hidden; }
 #anno .dot2 {
   position: absolute; width: 7px; height: 7px; margin: -4px 0 0 -4px;
-  background: var(--rule); box-shadow: 0 0 0 1px #201a00, 0 0 6px rgba(240,200,74,.7);
+  background: var(--rule); box-shadow: 0 0 0 1px var(--measure-ink), 0 0 6px var(--rule-glow);
 }
-#anno .dot2.pending { background: #fff3c4; }
+#anno .dot2.pending { background: var(--rule-hi); }
 #anno .tag2 {
   position: absolute; transform: translate(-50%, -50%);
   font-family: var(--mono); font-size: var(--fs-sm); white-space: nowrap;
-  padding: 2px 6px; background: rgba(6,12,14,.85); color: var(--rule);
-  box-shadow: inset 0 0 0 1px rgba(240,200,74,.35);
+  padding: 2px 6px; background: var(--veil-deep); color: var(--rule);
+  box-shadow: inset 0 0 0 1px var(--rule-ring);
 }
-#anno .tag2.dim { color: #f2c563; box-shadow: inset 0 0 0 1px rgba(224,168,60,.3); }
-#anno .tag2.ax-x { color: var(--axis-x); box-shadow: inset 0 0 0 1px rgba(217,92,92,.3); }
-#anno .tag2.ax-y { color: var(--axis-y); box-shadow: inset 0 0 0 1px rgba(110,217,122,.3); }
-#anno .tag2.ax-z { color: var(--axis-z); box-shadow: inset 0 0 0 1px rgba(92,143,224,.3); }
+#anno .tag2.dim { color: var(--rule-dim); box-shadow: inset 0 0 0 1px var(--warn-ring); }
+#anno .tag2.ax-x { color: var(--axis-x); box-shadow: inset 0 0 0 1px var(--axis-x-ring); }
+#anno .tag2.ax-y { color: var(--axis-y); box-shadow: inset 0 0 0 1px var(--axis-y-ring); }
+#anno .tag2.ax-z { color: var(--axis-z); box-shadow: inset 0 0 0 1px var(--axis-z-ring); }
 
 #measurepanel {
   /* min 240: the empty-state hint ("Click a surface point to start.") is 31
      monospaced characters and reads as one line or not at all. */
   left: 10px; top: 76px; display: none; min-width: 240px; max-width: 330px;
-  background: rgba(6,12,14,.85); box-shadow: inset 0 0 0 1px rgba(240,200,74,.3);
-  padding: 6px 8px; font-family: var(--mono); font-size: var(--fs-sm); color: #e8e2cf;
+  background: var(--veil-deep); box-shadow: inset 0 0 0 1px var(--rule-ring);
+  padding: 6px 8px; font-family: var(--mono); font-size: var(--fs-sm); color: var(--measure-text);
 }
 #measurepanel h4 {
   margin: 0 0 5px; font-size: var(--fs-sm); letter-spacing: .6px; color: var(--rule);
   text-transform: uppercase; font-family: var(--mono);
 }
 #measurepanel .mrow { display: flex; justify-content: space-between; gap: 10px; padding: 1px 0; }
-#measurepanel .mrow .n { color: #8d867a; }
-#measurepanel .mrow .d { color: #fff6df; }
-#measurepanel .hint { color: #8d867a; margin-top: 5px; line-height: 1.35; }
+#measurepanel .mrow .n { color: var(--measure-dim); }
+#measurepanel .mrow .d { color: var(--measure-value); }
+#measurepanel .hint { color: var(--measure-dim); margin-top: 5px; line-height: 1.35; }
 #measurepanel .axes { display: flex; gap: 8px; margin-top: 2px; }
 #measurepanel .axes .x { color: var(--axis-x); }
 #measurepanel .axes .y { color: var(--axis-y); }
 #measurepanel .axes .z { color: var(--axis-z); }
-#measurepanel .axes .unit { color: #8d867a; margin-left: auto; }
+#measurepanel .axes .unit { color: var(--measure-dim); margin-left: auto; }
 
 /* Audio pane */
 /* The waveform FILLS the stage. Vertically centring a fixed-height canvas left
@@ -444,7 +431,7 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
    the app look like an afterthought next to the 3D half. */
 #audiopane { position: absolute; inset: 0; display: none; flex-direction: column;
              padding: 16px 18px 14px; gap: 9px;
-             background: radial-gradient(ellipse at 50% 45%, #182024 0%, #0a0e11 80%); }
+             background: radial-gradient(ellipse at 50% 45%, var(--pane-glow) 0%, var(--stage) 80%); }
 /* The head strip is shared by the audio and texture panes: same question in
    both cases -- what is this file, before you press play or zoom in. */
 #audiohead, #imghead { display: flex; align-items: baseline; gap: 12px; }
@@ -454,20 +441,20 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
 }
 .chips { display: flex; gap: 5px; margin-left: auto; flex: 0 0 auto; }
 .chips span {
-  font-family: var(--mono); font-size: var(--fs-sm); color: #9fb9bd;
-  background: #161d20; padding: 1px 7px; box-shadow: inset 0 0 0 1px #0a0e11;
+  font-family: var(--mono); font-size: var(--fs-sm); color: var(--text-dim);
+  background: var(--field); padding: 1px 7px; box-shadow: inset 0 0 0 1px var(--sh-outer);
 }
-.chips span.alphachip { color: #cbe6a0; }
+.chips span.alphachip { color: var(--alpha-chip); }
 #wavewrap {
-  background: #0a0d0e; box-shadow: var(--bevel-dn); padding: 6px; position: relative;
+  background: var(--well); box-shadow: var(--bevel-field); padding: 6px; position: relative;
   flex: 1 1 auto; min-height: 120px; display: flex;
 }
 /* text cursor, not col-resize: dragging here makes a SELECTION, the way it
-   does in every editor, and col-resize promised a panel drag instead. */
-#wave { width: 100%; height: 100%; display: block; cursor: text; }
-#wave.edge { cursor: col-resize; }
-.chips span.clip { color: #ffd2d2; background: #4a1f1f; box-shadow: inset 0 0 0 1px #6d2a2a; }
-#vol { width: 110px; accent-color: var(--accent); }
+   does in every editor, and a resize cursor promised a panel drag instead. */
+#wave { width: 100%; height: 100%; display: block; cursor: var(--cursor-text); }
+#wave.edge { cursor: var(--cursor-resize-ew); }
+.chips span.clip { color: var(--clip-text); background: var(--clip-bg); box-shadow: inset 0 0 0 1px var(--clip-edge); }
+#vol { width: 110px; accent-color: var(--accent); cursor: var(--cursor-pointer); }
 #transport { display: flex; align-items: center; gap: 8px; }
 
 /* -- Audio selection strip ------------------------------------------------
@@ -479,8 +466,8 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
    and the readout is the only thing allowed to give. */
 #selbar {
   display: flex; align-items: center; gap: 6px; flex-wrap: nowrap;
-  padding: 4px 6px; background: rgba(12,18,20,.75);
-  box-shadow: inset 0 0 0 1px #162023;
+  padding: 4px 6px; background: var(--veil-strong);
+  box-shadow: inset 0 0 0 1px var(--hairline);
 }
 #selbar .tb, #selbar .lbl { flex: 0 0 auto; }
 /* The destination is a fact you need to read before pressing Crop, so it is
@@ -498,11 +485,11 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
 }
 #a-selinfo.none { color: var(--text-dim); }
 #transport button {
-  background: var(--face); color: var(--text); border: 0; box-shadow: var(--bevel-up);
-  width: 34px; height: 26px; cursor: pointer; font-size: var(--fs-md);
+  background: var(--face); color: var(--text); border: 0; box-shadow: var(--bevel-out);
+  width: 34px; height: 26px; cursor: var(--cursor-pointer); font-size: var(--fs-md);
 }
-#transport button:active { box-shadow: var(--bevel-dn); }
-#transport button.on { box-shadow: var(--bevel-dn); color: var(--accent); }
+#transport button:active { box-shadow: var(--bevel-in); padding: 1px 0 0 1px; }
+#transport button.on { box-shadow: var(--bevel-in); background: var(--face-lo); color: var(--accent); }
 #times { font-family: var(--mono); font-size: var(--fs-md); color: var(--text-dim); margin-left: auto; }
 
 /* -- Texture pane ---------------------------------------------------------
@@ -512,13 +499,13 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
    and the canvas draws its own checkerboard, zoom and texel grid. */
 #imagepane { position: absolute; inset: 0; display: none; flex-direction: column;
              padding: 16px 18px 14px; gap: 9px;
-             background: radial-gradient(ellipse at 50% 45%, #182024 0%, #0a0e11 80%); }
+             background: radial-gradient(ellipse at 50% 45%, var(--pane-glow) 0%, var(--stage) 80%); }
 #imgwrap {
-  background: #0a0d0e; box-shadow: var(--bevel-dn); padding: 6px;
+  background: var(--well); box-shadow: var(--bevel-field); padding: 6px;
   flex: 1 1 auto; min-height: 120px; display: flex; overflow: hidden; position: relative;
 }
-#imgcanvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
-#imgcanvas.panning { cursor: grabbing; }
+#imgcanvas { width: 100%; height: 100%; display: block; cursor: var(--cursor-grab); touch-action: none; }
+#imgcanvas.panning { cursor: var(--cursor-grabbing); }
 #imgbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 #imgzoom {
   font-family: var(--mono); font-size: var(--fs-md); color: var(--accent);
@@ -531,11 +518,11 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
   margin-left: auto; white-space: pre;
 }
 #imgreadout b { color: var(--text); font-weight: 400; }
-#imgtext.idle { color: #5f7479; }
+#imgtext.idle { color: var(--text-muted); }
 #imgswatch {
   display: inline-block; width: 11px; height: 11px; vertical-align: -1px;
-  margin-right: 5px; box-shadow: inset 0 0 0 1px #000, 0 0 0 1px #6d6d6d;
-  background: #000;
+  margin-right: 5px; box-shadow: inset 0 0 0 1px var(--sh-outer), 0 0 0 1px var(--hi-outer);
+  background: var(--sh-outer);
 }
 
 /* -- Font pane ------------------------------------------------------------
@@ -545,34 +532,34 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
    rasteriser -- no canvas approximation of kerning or hinting. */
 #fontpane { position: absolute; inset: 0; display: none; flex-direction: column;
             padding: 16px 18px 14px; gap: 9px;
-            background: radial-gradient(ellipse at 50% 45%, #182024 0%, #0a0e11 80%); }
+            background: radial-gradient(ellipse at 50% 45%, var(--pane-glow) 0%, var(--stage) 80%); }
 #fonthead { display: flex; align-items: baseline; gap: 12px; }
 #fontname {
   font-family: var(--mono); font-size: var(--fs-lg); color: var(--accent);
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
-.chips span.varchip { color: #b8d4ff; }
+.chips span.varchip { color: var(--blue); }
 #fontwrap {
-  background: #0a0d0e; box-shadow: var(--bevel-dn); padding: 6px;
+  background: var(--well); box-shadow: var(--bevel-field); padding: 6px;
   flex: 1 1 auto; min-height: 120px; display: flex; overflow: hidden;
 }
 #fontwell {
-  flex: 1 1 auto; overflow: auto; padding: 14px 18px 18px; color: #e8eef0;
-  background: #0d1214; user-select: text;
+  flex: 1 1 auto; overflow: auto; padding: 14px 18px 18px; color: var(--specimen);
+  background: var(--fontwell); user-select: text;
 }
-#fontwell.paper { background: #f1ede4; color: #1b1b1b; }
+#fontwell.paper { background: var(--paper); color: var(--paper-ink); }
 #fontwell .err { color: var(--err); font-family: var(--mono); }
 /* Specimen */
 #fontwell .hero { line-height: 1.15; overflow-wrap: anywhere; margin-bottom: 18px; }
 #fontwell .sect {
-  font-family: var(--mono); font-size: var(--fs-xs); color: #5f7479; letter-spacing: .8px;
+  font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-muted); letter-spacing: .8px;
   text-transform: uppercase; margin: 16px 0 6px; padding-bottom: 3px;
-  border-bottom: 1px solid #1f2a2e;
+  border-bottom: 1px solid var(--hairline);
 }
-#fontwell.paper .sect { color: #8a8272; border-bottom-color: #d8d1c2; }
+#fontwell.paper .sect { color: var(--paper-dim); border-bottom-color: var(--paper-line); }
 #fontwell .wf { display: flex; align-items: baseline; gap: 12px; white-space: nowrap; overflow: hidden; }
 #fontwell .wf .px {
-  flex: 0 0 38px; text-align: right; font-family: var(--mono); font-size: var(--fs-xs); color: #5f7479;
+  flex: 0 0 38px; text-align: right; font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-muted);
 }
 #fontwell .wf .t { overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
 #fontwell .charset { font-size: 30px; line-height: 1.35; overflow-wrap: anywhere; letter-spacing: 2px; }
@@ -581,41 +568,39 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
    boxed in red -- otherwise the specimen would quietly show another font's
    letter and call it this one. */
 #fontwell .miss {
-  color: var(--err); outline: 1px dashed rgba(224,92,92,.7); outline-offset: -1px;
+  color: var(--err); outline: 1px dashed var(--err-ring); outline-offset: -1px;
   font-family: var(--mono);
 }
 /* Glyph grid */
 #fontwell .ggrid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 1px;
-  background: #1a2326;
+  background: var(--gc-gap);
 }
-#fontwell.paper .ggrid { background: #d8d1c2; }
+#fontwell.paper .ggrid { background: var(--paper-line); }
 #fontwell .gc {
-  background: #0d1214; height: 70px; display: flex; flex-direction: column;
+  background: var(--fontwell); height: 70px; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 2px;
 }
-#fontwell.paper .gc { background: #f1ede4; }
-#fontwell .gc:hover { background: #10363a; }
-#fontwell.paper .gc:hover { background: #e2f1f1; }
+#fontwell.paper .gc { background: var(--paper); }
+#fontwell .gc:hover { background: var(--face-lo); }
+#fontwell.paper .gc:hover { background: var(--paper-hover); }
 #fontwell .gc .g { font-size: 30px; line-height: 1; }
-#fontwell .gc .u { font-family: var(--mono); font-size: 9px; color: #5f7479; }
-#fontwell .note { font-family: var(--mono); font-size: var(--fs-sm); color: #6f8a8f; margin: 0 0 10px; }
+#fontwell .gc .u { font-family: var(--mono); font-size: 9px; color: var(--text-muted); }
+#fontwell .note { font-family: var(--mono); font-size: var(--fs-sm); color: var(--text-muted); margin: 0 0 10px; }
 #fontbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 #f-text { flex: 1 1 200px; min-width: 120px; }
-#f-size { width: 110px; accent-color: var(--accent); }
+#f-size { width: 110px; accent-color: var(--accent); cursor: var(--cursor-pointer); }
 #f-sizeval { font-family: var(--mono); font-size: var(--fs-md); color: var(--accent); min-width: 44px; }
 #f-axes { display: flex; gap: 10px; align-items: center; }
 #f-axes:empty { display: none; }
 #f-axes label { display: flex; align-items: center; gap: 5px; font-size: var(--fs-sm); color: var(--text-dim); }
-#f-axes input { width: 84px; accent-color: #8fb8ff; }
-#f-axes .v { color: #b8d4ff; min-width: 30px; font-size: var(--fs-sm); }
-.card.font .thumb { background: linear-gradient(180deg, #151d21 0%, #0a0f11 100%); }
-.card .thumb .glyph.aa { font-weight: 700; font-size: 30px; color: #4f7d86; }
+#f-axes input { width: 84px; accent-color: var(--blue); cursor: var(--cursor-pointer); }
+#f-axes .v { color: var(--blue); min-width: 30px; font-size: var(--fs-sm); }
 
 /* -- HUD ------------------------------------------------------------------ */
 #hud {
   flex: 0 0 auto; max-height: 44%; overflow-y: auto;
-  background: var(--face-dk); border-top: 1px solid var(--hi-inner);
+  background: var(--face-lo); border-top: 1px solid var(--hi-outer);
   padding: 8px 10px; font-family: var(--mono); font-size: var(--fs-md);
 }
 #hudhead { display: flex; align-items: baseline; gap: 10px; }
@@ -623,12 +608,12 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
   margin: 0 0 6px; font-size: var(--fs-md); font-family: var(--mono); color: var(--accent);
   letter-spacing: .4px; text-transform: uppercase; word-break: break-all;
 }
-#hud .path { color: #6f6f6f; font-size: var(--fs-sm); margin-bottom: 8px; word-break: break-all; }
-/* 268, not 232: a key/value row is monospaced on both sides now, so the widest
-   pair ("Generator" plus a 60-character string) needs the extra column. */
+#hud .path { color: var(--text-muted); font-size: var(--fs-sm); margin-bottom: 8px; word-break: break-all; }
+/* A key/value row is monospaced on both sides, so the widest pair ("Generator"
+   plus a 60-character string) needs the extra column. */
 .rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(268px, 1fr)); gap: 2px 18px; }
 .row { display: flex; justify-content: space-between; gap: 10px; padding: 1px 0;
-       border-bottom: 1px dotted #333; overflow: hidden; }
+       border-bottom: 1px dotted var(--hairline); overflow: hidden; }
 /* Values are single-line and clipped with a tooltip for the rest. A glTF
    generator string is 60 characters of hash, and left to wrap it used to push
    its own row into the neighbouring column and overprint it. */
@@ -642,41 +627,48 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
 .row .v.bad { color: var(--err); }
 
 .warns { margin-top: 8px; display: flex; flex-direction: column; gap: 3px; }
-.warn-item { display: flex; gap: 6px; align-items: baseline; padding: 2px 6px; background: #242424;
-             box-shadow: inset 2px 0 0 #444; }
+.warn-item { display: flex; gap: 6px; align-items: baseline; padding: 2px 6px; background: var(--field);
+             box-shadow: inset 2px 0 0 var(--hi-inner); }
 .warn-item.err { box-shadow: inset 2px 0 0 var(--err); }
 .warn-item.warn { box-shadow: inset 2px 0 0 var(--warn); }
 .warn-item .tag { font-weight: 700; flex: 0 0 auto; font-size: var(--fs-sm); }
 .warn-item.err .tag { color: var(--err); }
 .warn-item.warn .tag { color: var(--warn); }
 .warn-item.info .tag { color: var(--text-dim); }
-.warn-item .msg { color: #c8c8c8; }
+.warn-item .msg { color: var(--text); }
 
 .attrs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
-.chip { padding: 1px 6px; font-size: var(--fs-sm); background: #242424; box-shadow: inset 0 0 0 1px #000; }
+.chip { padding: 1px 6px; font-size: var(--fs-sm); background: var(--field); box-shadow: inset 0 0 0 1px var(--sh-outer); }
 .chip.yes { color: var(--ok); }
 .chip.no { color: var(--err); text-decoration: line-through; }
 
-/* -- Status bar ----------------------------------------------------------- */
+/* -- Status bar -----------------------------------------------------------
+   markdown-viewer's #sb look: a raised strip whose readings each sit in
+   their own sunken groove panel. */
 #status {
-  flex: 0 0 24px; display: flex; align-items: center; gap: 10px; padding: 0 8px;
-  background: var(--face); border-top: 1px solid var(--hi-inner);
+  flex: 0 0 24px; display: flex; align-items: center; gap: 2px; padding: 2px;
+  background: var(--face); box-shadow: inset 0 1px 0 var(--hi-outer);
   color: var(--text-dim); font-size: var(--fs-md); font-family: var(--mono);
 }
 #status .spacer { flex: 1; }
-#st-left { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-#st-right { color: var(--accent); }
+#st-left, #st-right {
+  display: flex; align-items: center; gap: 5px; height: 100%;
+  padding: 0 8px; background: var(--face-lo); box-shadow: var(--bevel-groove);
+  white-space: nowrap;
+}
+#st-left { overflow: hidden; text-overflow: ellipsis; }
+#st-right { color: var(--accent); font-weight: 700; }
 
 /* -- Context menu --------------------------------------------------------- */
 #ctxmenu {
   position: fixed; z-index: 9999; display: none; min-width: 250px;
-  background: var(--face); box-shadow: var(--bevel-up); padding: 3px;
+  background: var(--face); box-shadow: var(--bevel-out); padding: 3px;
   font-size: var(--fs-md); user-select: none;
 }
-#ctxmenu .item { padding: 5px 10px; cursor: pointer; white-space: nowrap; color: var(--text); }
-#ctxmenu .item:hover { background: var(--accent-dk); color: #fff; }
-#ctxmenu .item.disabled { color: #666; cursor: default; }
-#ctxmenu .item.disabled:hover { background: transparent; color: #666; }
+#ctxmenu .item { padding: 5px 10px; cursor: var(--cursor-pointer); white-space: nowrap; color: var(--text); }
+#ctxmenu .item:hover { background: var(--accent-dk); color: var(--on-accent); }
+#ctxmenu .item.disabled { color: var(--text-muted); cursor: var(--cursor-default); }
+#ctxmenu .item.disabled:hover { background: transparent; color: var(--text-muted); }
 #ctxmenu .sepline { height: 1px; background: var(--sh-outer);
                     box-shadow: 0 1px 0 var(--hi-inner); margin: 3px 2px; }
 #ctxmenu .head {
@@ -688,27 +680,28 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
 /* -- Modal ---------------------------------------------------------------- */
 #modalwrap {
   position: fixed; inset: 0; z-index: 9998; display: none;
-  /* .75, not .55: at .55 the viewport behind stayed fully legible and the
-     dialog did not read as modal. */
-  background: rgba(0,0,0,.75); align-items: center; justify-content: center;
+  background: var(--dialog-backdrop); align-items: center; justify-content: center;
 }
 #modalwrap.open { display: flex; }
 #exportdlg {
   /* 648: the unit-scale row is a label, a number, a preset menu and a
      checkbox caption on one line, all monospaced. */
   width: 648px; max-width: calc(100vw - 40px); max-height: calc(100vh - 60px); overflow-y: auto;
-  background: var(--face); box-shadow: var(--bevel-up), 0 8px 26px rgba(0,0,0,.6);
-  padding: 0 0 12px;
+  background: var(--face); box-shadow: var(--bevel-out), 0 8px 26px var(--shadow-drop);
+  padding: 3px;
 }
 #exportdlg .dlghead {
-  background: linear-gradient(180deg, var(--accent) 0%, var(--accent-dk) 100%);
-  color: #06282a; font-weight: 700; padding: 5px 10px; display: flex; align-items: center;
+  background: var(--accent-dk);
+  color: var(--on-accent); font-weight: 700; padding: 4px 4px 4px 7px; display: flex; align-items: center;
   letter-spacing: .3px;
 }
 #exportdlg .dlghead .x {
-  margin-left: auto; cursor: pointer; padding: 0 4px; color: #06282a;
+  margin-left: auto; cursor: var(--cursor-pointer); width: 18px; height: 16px; padding: 0;
+  background: var(--face); color: var(--text); border: 0; box-shadow: var(--bevel-out);
+  font-family: var(--mono); font-size: 10px; line-height: 1;
 }
-#exportdlg .dlghead .x:hover { color: #fff; }
+#exportdlg .dlghead .x:hover { background: var(--accent); color: var(--on-accent); }
+#exportdlg .dlghead .x:active { box-shadow: var(--bevel-in); }
 #exportdlg section { padding: 10px 14px 4px; }
 #exportdlg h5 {
   margin: 0 0 8px; font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: .7px;
@@ -719,28 +712,22 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
 /* One left rail for everything in the dialog: headings, controls, notes and
    buttons all start at the same x. */
 #exportdlg .note {
-  color: #b9c6c8; font-size: var(--fs-sm); font-family: var(--mono);
+  color: var(--text-dim); font-size: var(--fs-sm); font-family: var(--mono);
   line-height: 1.55; margin: 2px 0 9px; white-space: pre-line;
 }
-/* The result summary is the most useful text in the dialog and used to be the
-   dimmest: 10px #8f8f8f on #3a3a3a is about 3:1. */
 #exportdlg .note.strong {
-  color: var(--text); font-size: var(--fs-md); background: var(--well);
-  box-shadow: var(--bevel-dn); padding: 6px 8px;
+  color: var(--text); font-size: var(--fs-md); background: var(--field);
+  box-shadow: var(--bevel-field); padding: 6px 8px;
 }
-#exportdlg .note.warnnote { color: #f0c069; }
+#exportdlg .note.warnnote { color: var(--warn); }
 #exportdlg .btnrow { display: flex; gap: 6px; padding: 2px 0 0; }
-#exportdlg label.ck { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+#exportdlg label.ck { display: flex; align-items: center; gap: 5px; cursor: var(--cursor-pointer); }
 #exportdlg input[type="checkbox"] { accent-color: var(--accent); }
 #exportdlg .grow { flex: 1 1 auto; }
 #exp-status {
-  margin: 8px 14px 0; padding: 5px 8px; background: var(--well); box-shadow: var(--bevel-dn);
+  margin: 8px 14px 0; padding: 5px 8px; background: var(--field); box-shadow: var(--bevel-field);
   font-family: var(--mono); font-size: var(--fs-sm); color: var(--text-dim); min-height: 22px;
 }
-
-::-webkit-scrollbar { width: 13px; height: 13px; }
-::-webkit-scrollbar-track { background: var(--face-dk); }
-::-webkit-scrollbar-thumb { background: var(--face); box-shadow: var(--bevel-up); }
 </style>
 </head>
 <body>
@@ -1006,7 +993,7 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
   <div id="exportdlg">
     <div class="dlghead">
       <span>Export</span>
-      <span class="x" id="exp-close" title="Close">&#10005;</span>
+      <button class="x" id="exp-close" title="Close">&#10005;</button>
     </div>
 
     <section>

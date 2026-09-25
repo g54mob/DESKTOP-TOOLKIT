@@ -1,5 +1,9 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
+// The palette, read synchronously so theme-bootstrap.js can apply it before
+// first paint -- the same get-theme round trip markdown-viewer uses.
+contextBridge.exposeInMainWorld("appTheme", ipcRenderer.sendSync("get-theme"));
+
 // The renderer's entire view of the outside world. Keeping it this small is
 // deliberate: nothing here leaks a filesystem primitive, so the same renderer
 // can be pointed at an HTTP backend by swapping this object for one whose

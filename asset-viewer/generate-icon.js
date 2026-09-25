@@ -19,21 +19,22 @@ const { PNG } = require("pngjs");
 const fs = require("fs");
 const path = require("path");
 
-// -- Colour palette (mirrors the CSS custom properties in index.html) --------
+// -- Colour palette (mirrors the tokens in theme.json) ------------------------
 const FACE      = { r: 0x3a, g: 0x3a, b: 0x3a };
 const HI_OUTER  = { r: 0x8c, g: 0x8c, b: 0x8c };
 const HI_INNER  = { r: 0x5e, g: 0x5e, b: 0x5e };
 const SH_INNER  = { r: 0x1f, g: 0x1f, b: 0x1f };
 const SH_OUTER  = { r: 0x00, g: 0x00, b: 0x00 };
-const SCREEN    = { r: 0x10, g: 0x14, b: 0x16 };
-const ACCENT    = { r: 0x2e, g: 0xc4, b: 0xc4 };
-const ACCENT_DK = { r: 0x10, g: 0x5e, b: 0x5e };
+const SCREEN    = { r: 0x10, g: 0x10, b: 0x10 };
+const ACCENT    = { r: 0xff, g: 0x44, b: 0x44 };
+const ACCENT_DK = { r: 0x7a, g: 0x14, b: 0x14 };
 
-// Cube shading: top lit, then the two side faces falling away.
-const CUBE_TOP   = { r: 0x47, g: 0x7a, b: 0x86 };
-const CUBE_LEFT  = { r: 0x27, g: 0x47, b: 0x50 };
-const CUBE_RIGHT = { r: 0x33, g: 0x5e, b: 0x69 };
-const WIRE       = { r: 0x8f, g: 0xf0, b: 0xf0 };
+// Cube shading: neutral greys now, top lit, then the two side faces falling
+// away -- the teal faces went neutral with the rest of the chrome.
+const CUBE_TOP   = { r: 0x70, g: 0x70, b: 0x70 };
+const CUBE_LEFT  = { r: 0x41, g: 0x41, b: 0x41 };
+const CUBE_RIGHT = { r: 0x55, g: 0x55, b: 0x55 };
+const WIRE       = { r: 0xff, g: 0x44, b: 0x44 };
 const WAVE       = { r: 0xe0, g: 0xa8, b: 0x3c };
 
 // -- Canvas ------------------------------------------------------------------
@@ -232,6 +233,164 @@ function createIconPng(size) {
   return PNG.sync.write(cv.png);
 }
 
+/**
+ * The ten pixel cursors, ported verbatim from markdown-viewer's
+ * generate-icon.js so the whole toolkit shares one cursor set: the same
+ * shapes, the same hotspots the --cursor-* tokens name.
+ */
+function createCursorIcon(type, size) {
+  const cv = makeCanvas(size);
+  const black = SH_OUTER;
+  const white = { r: 0xf2, g: 0xf2, b: 0xf2 };
+  const red = ACCENT;
+  const fillRect = (x1, y1, x2, y2, color) => {
+    for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) cv.set(x, y, color, 1);
+  };
+  const outlinedRect = (x1, y1, x2, y2, fill = white) => {
+    fillRect(x1, y1, x2, y2, black);
+    if (x2 - x1 > 1 && y2 - y1 > 1) fillRect(x1 + 1, y1 + 1, x2 - 1, y2 - 1, fill);
+  };
+  const cursorLine = (x1, y1, x2, y2, color, width = 1) => {
+    let x = x1, y = y1;
+    const dx = Math.abs(x2 - x1), sx = x1 < x2 ? 1 : -1;
+    const dy = -Math.abs(y2 - y1), sy = y1 < y2 ? 1 : -1;
+    let error = dx + dy;
+    while (true) {
+      const half = Math.floor(width / 2);
+      fillRect(x - half, y - half, x + half, y + half, color);
+      if (x === x2 && y === y2) break;
+      const twice = 2 * error;
+      if (twice >= dy) { error += dy; x += sx; }
+      if (twice <= dx) { error += dx; y += sy; }
+    }
+  };
+  const fillPolyC = (points, color) => {
+    const minX = Math.max(0, Math.min(...points.map(point => point[0])));
+    const maxX = Math.min(size - 1, Math.max(...points.map(point => point[0])));
+    const minY = Math.max(0, Math.min(...points.map(point => point[1])));
+    const maxY = Math.min(size - 1, Math.max(...points.map(point => point[1])));
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        let inside = false;
+        for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+          const [xi, yi] = points[i], [xj, yj] = points[j];
+          if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+        }
+        if (inside) cv.set(x, y, color, 1);
+      }
+    }
+  };
+  const polygon = (points, fill) => {
+    fillPolyC(points, fill);
+    for (let i = 0; i < points.length; i++) cursorLine(points[i][0], points[i][1], points[(i + 1) % points.length][0], points[(i + 1) % points.length][1], black);
+  };
+
+  if (type === 'default' || type === 'copy' || type === 'help') {
+    polygon([[1, 1], [1, 24], [7, 18], [12, 29], [16, 27], [11, 17], [20, 17]], black);
+    fillPolyC([[3, 4], [3, 20], [7, 15], [12, 26], [13, 25], [9, 15], [16, 15]], white);
+    cursorLine(4, 5, 4, 16, white);
+    if (type === 'copy') {
+      outlinedRect(17, 15, 29, 29, white);
+      outlinedRect(14, 12, 26, 25, white);
+      cursorLine(18, 17, 22, 17, red, 2);
+      cursorLine(20, 15, 20, 19, red, 2);
+    }
+    if (type === 'help') {
+      outlinedRect(19, 3, 24, 7, white);
+      outlinedRect(23, 5, 27, 11, white);
+      outlinedRect(20, 10, 25, 15, white);
+      fillRect(21, 11, 24, 14, red);
+      outlinedRect(21, 18, 24, 21, red);
+    }
+    if (type === 'default') fillRect(10, 24, 12, 26, red);
+    return cv.png;
+  }
+
+  if (type === 'pointer') {
+    outlinedRect(10, 1, 15, 17);
+    outlinedRect(15, 8, 20, 18);
+    outlinedRect(20, 10, 25, 19);
+    outlinedRect(24, 13, 29, 21);
+    polygon([[10, 13], [7, 10], [3, 10], [2, 13], [8, 21], [11, 24]], white);
+    polygon([[7, 14], [28, 14], [28, 22], [24, 29], [11, 29], [7, 23]], white);
+    cursorLine(15, 10, 15, 16, black);
+    cursorLine(20, 12, 20, 17, black);
+    cursorLine(24, 15, 24, 19, black);
+    fillRect(11, 27, 23, 29, red);
+    return cv.png;
+  }
+
+  if (type === 'text') {
+    outlinedRect(6, 2, 25, 6, white);
+    outlinedRect(14, 5, 18, 26, white);
+    outlinedRect(6, 25, 25, 29, white);
+    fillRect(15, 6, 17, 25, red);
+    return cv.png;
+  }
+
+  if (type === 'resize') {
+    polygon([[1, 16], [9, 8], [9, 13], [14, 13], [14, 19], [9, 19], [9, 24]], white);
+    polygon([[30, 16], [22, 8], [22, 13], [17, 13], [17, 19], [22, 19], [22, 24]], white);
+    fillRect(10, 15, 21, 17, red);
+    cursorLine(10, 14, 21, 14, black);
+    cursorLine(10, 18, 21, 18, black);
+    return cv.png;
+  }
+
+  if (type === 'grab') {
+    outlinedRect(5, 7, 9, 20);
+    outlinedRect(9, 3, 13, 18);
+    outlinedRect(13, 1, 17, 18);
+    outlinedRect(17, 4, 21, 19);
+    outlinedRect(21, 8, 25, 20);
+    polygon([[5, 15], [25, 15], [27, 20], [24, 29], [10, 29], [5, 22]], white);
+    cursorLine(9, 16, 9, 20, black);
+    cursorLine(13, 16, 13, 20, black);
+    cursorLine(17, 16, 17, 20, black);
+    cursorLine(21, 16, 21, 20, black);
+    fillRect(10, 27, 23, 29, red);
+    return cv.png;
+  }
+
+  if (type === 'grabbing') {
+    outlinedRect(6, 5, 11, 13);
+    outlinedRect(11, 3, 16, 13);
+    outlinedRect(16, 4, 21, 13);
+    outlinedRect(21, 7, 26, 14);
+    polygon([[5, 11], [26, 11], [28, 18], [24, 28], [10, 28], [5, 20]], white);
+    outlinedRect(4, 12, 9, 21, white);
+    polygon([[7, 13], [22, 17], [21, 22], [8, 19]], red);
+    fillRect(11, 26, 23, 28, red);
+    return cv.png;
+  }
+
+  if (type === 'wait') {
+    outlinedRect(7, 2, 24, 6, white);
+    outlinedRect(7, 25, 24, 29, white);
+    polygon([[9, 6], [22, 6], [20, 13], [17, 16], [20, 19], [22, 25], [9, 25], [11, 19], [14, 16], [11, 13]], white);
+    fillPolyC([[11, 7], [20, 7], [18, 12], [16, 14], [14, 12]], red);
+    fillPolyC([[16, 18], [20, 23], [11, 23]], red);
+    fillRect(15, 14, 17, 18, red);
+    return cv.png;
+  }
+
+  if (type === 'blocked') {
+    const cx = 16, cy = 16;
+    for (let y = 1; y < 31; y++) {
+      for (let x = 1; x < 31; x++) {
+        const distance = Math.sqrt((x - cx) ** 2 + (y - cy) ** 2);
+        if (distance >= 12 && distance <= 15) cv.set(x, y, black, 1);
+        else if (distance >= 9 && distance < 12) cv.set(x, y, red, 1);
+      }
+    }
+    cursorLine(7, 7, 25, 25, black, 6);
+    cursorLine(7, 7, 25, 25, red, 3);
+    return cv.png;
+  }
+
+  return cv.png;
+}
+
 // -- ICO container -----------------------------------------------------------
 
 function buildIco(pngBuffers) {
@@ -292,6 +451,13 @@ console.log("  wrote assets/icon.png");
 // Title-bar logo (referenced from index.html as assets/logo.png)
 fs.copyFileSync(path.join(assetsDir, "icon-32.png"), path.join(assetsDir, "logo.png"));
 console.log("  wrote assets/logo.png");
+
+// The ten pixel cursors theme.json's --cursor-* tokens point at.
+for (const name of ["default", "pointer", "text", "resize", "grab", "grabbing", "copy", "wait", "blocked", "help"]) {
+  const cursor = createCursorIcon(name, 32);
+  fs.writeFileSync(path.join(assetsDir, "cursor-" + name + ".png"), PNG.sync.write(cursor));
+  console.log("  wrote assets/cursor-" + name + ".png");
+}
 
 fs.writeFileSync(path.join(assetsDir, "icon.ico"), buildIco(pngBuffers));
 console.log("  wrote assets/icon.ico");

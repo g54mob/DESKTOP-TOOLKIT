@@ -84,6 +84,12 @@ function main() {
     return true;
   };
 
+  // The app's own WOFF2 lives only in assets/fonts/, and nothing decodes it
+  // there at launch or build time any more -- generate it on demand before
+  // copying, so a fresh checkout still gets the test sample.
+  if (!fs.existsSync(path.join(APP_DIR, "assets", "fonts", "CourierPrime-Regular-latin.woff2"))) {
+    require("../generate-fonts.js");
+  }
   copy(path.join(APP_DIR, "assets", "fonts", "CourierPrime-Regular-latin.woff2"),
     "CourierPrime-Regular-latin.woff2");
 

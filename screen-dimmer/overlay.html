@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html>
 <head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
   <style>
     * { margin: 0; padding: 0; }
     html, body {
@@ -25,31 +27,6 @@
 <body>
   <div id="dimmer"></div>
   <div id="redTint"></div>
-  <script>
-    const { ipcRenderer } = require('electron');
-    const dimmer = document.getElementById('dimmer');
-    const redTint = document.getElementById('redTint');
-
-    // Defaults must match the control window's initial slider values.
-    let currentOpacity = 0.25;
-    let currentRedTint = 0;
-
-    function render() {
-      dimmer.style.backgroundColor = `rgba(0, 0, 0, ${currentOpacity})`;
-      redTint.style.backgroundColor = `rgba(255, 40, 0, ${currentRedTint})`;
-    }
-
-    ipcRenderer.on('update-opacity', (event, opacity) => {
-      currentOpacity = opacity;
-      render();
-    });
-
-    ipcRenderer.on('update-red-tint', (event, tint) => {
-      currentRedTint = tint;
-      render();
-    });
-
-    render();
-  </script>
+  <script src="overlay.js"></script>
 </body>
 </html>

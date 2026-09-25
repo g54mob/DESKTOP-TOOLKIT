@@ -18,6 +18,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "renderer.js",
       "index.html",
       "assets/**/*"
     ],
@@ -31,7 +32,7 @@
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
-    "electron": "^35.1.2",
+    "electron": "44.3.0",
     "electron-builder": "^26.15.3",
     "pngjs": "^7.0.0"
   }

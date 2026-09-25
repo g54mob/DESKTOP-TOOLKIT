@@ -25,23 +25,11 @@ const GLTF_EXTS = [".glb", ".gltf"];
 
 // -- Type --------------------------------------------------------------------
 // A 2D canvas context does not inherit the page's font, so the gizmo, the
-// waveform and the contact sheet have to name the face themselves. Same stack
-// as --mono in index.html, and the same one-notch step up from the Consolas
-// sizes these canvases were drawn at, so DOM and canvas text match.
-const MONO_FAMILY = '"Courier Prime"';
-const MONO = MONO_FAMILY + ", Consolas, monospace";
-// Courier Prime advances every glyph by 0.600 em; used to size label boxes.
-const MONO_ADVANCE = 0.6;
-
-/** Canvas text drawn before the woff2 is parsed would come out in the fallback
- *  face, so boot waits for the two weights the canvases use. */
-function fontsReady() {
-  if (!document.fonts || !document.fonts.load) return Promise.resolve();
-  return Promise.all([
-    document.fonts.load("12px " + MONO_FAMILY),
-    document.fonts.load("bold 13px " + MONO_FAMILY),
-  ]).catch(() => undefined);
-}
+// waveform and the contact sheet have to name the face themselves. The stack
+// comes from the theme (--font-mono), so DOM and canvas text always match.
+const MONO = themeVar("--font-mono");
+// Consolas advances every glyph by 1126/2048 em; used to size label boxes.
+const MONO_ADVANCE = 0.55;
 
 const el = {
   grid: $("grid"),
@@ -715,8 +703,8 @@ async function renderFontThumb(bytes, info, size) {
     c.height = size;
     const ctx = c.getContext("2d");
     const grad = ctx.createLinearGradient(0, 0, 0, size);
-    grad.addColorStop(0, "#1b2328");
-    grad.addColorStop(1, "#0b0f11");
+    grad.addColorStop(0, themeVar("--thumb-grad-1"));
+    grad.addColorStop(1, themeVar("--thumb-grad-2"));
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
     ctx.textAlign = "center";
@@ -729,10 +717,10 @@ async function renderFontThumb(bytes, info, size) {
     const w = ctx.measureText(hero).width;
     if (w > size * 0.82) px = Math.max(12, Math.floor(px * (size * 0.82) / w));
     ctx.font = px + "px " + family;
-    ctx.fillStyle = "#e6eef0";
+    ctx.fillStyle = themeVar("--specimen");
     ctx.fillText(hero, size / 2, size * 0.6);
     ctx.font = Math.round(size * 0.12) + "px " + family;
-    ctx.fillStyle = "#6f9aa1";
+    ctx.fillStyle = themeVar("--text-muted");
     ctx.fillText(sub, size / 2, size * 0.84);
     return c.toDataURL("image/png");
   } finally {
@@ -1220,16 +1208,16 @@ function drawGizmo() {
   const len = c.width * 0.33;
   ctx.clearRect(0, 0, c.width, c.height);
 
-  ctx.fillStyle = "rgba(6,12,14,0.45)";
+  ctx.fillStyle = themeVar("--veil-soft");
   ctx.beginPath();
   ctx.arc(cx, cy, c.width * 0.46, 0, Math.PI * 2);
   ctx.fill();
 
   const axes = viewer.gizmoAxes();
   const defs = [
-    { key: "x", label: "X", color: "217,92,92" },
-    { key: "y", label: "Y", color: "110,217,122" },
-    { key: "z", label: "Z", color: "92,143,224" },
+    { key: "x", label: "X", color: themeRgb("--axis-x") },
+    { key: "y", label: "Y", color: themeRgb("--axis-y") },
+    { key: "z", label: "Z", color: themeRgb("--axis-z") },
   ];
   const pts = [];
   for (const d of defs) {
@@ -1244,8 +1232,8 @@ function drawGizmo() {
   pts.sort((p, q) => q.depth - p.depth);
 
   ctx.lineCap = "round";
-  // 0.145 of the canvas, not 0.13: Courier Prime's caps are 0.580 em against
-  // Consolas' 0.644, so the axis letters needed the extra size to fill the dot.
+  // 0.145 of the canvas: Consolas' caps are 0.644 em, so at this size the axis
+  // letters fill their dot without spilling over its edge.
   ctx.font = "bold " + Math.round(c.width * 0.145) + "px " + MONO;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -1264,10 +1252,10 @@ function drawGizmo() {
       ctx.beginPath();
       ctx.arc(p.x, p.y, c.width * 0.085, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "#090f12";
+      ctx.fillStyle = themeVar("--gizmo-ink");
       ctx.fillText(p.label, p.x, p.y + 1);
     } else {
-      ctx.fillStyle = "rgba(10,16,19,0.85)";
+      ctx.fillStyle = themeVar("--veil-deep");
       ctx.strokeStyle = "rgba(" + p.color + ",0.55)";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -1383,8 +1371,8 @@ function annoTag(world, text, cls, dy) {
   if (!p) return null;
   const n = annoNode("tag2" + (cls ? " " + cls : ""));
   n.textContent = text;
-  // .tag2 is var(--fs-sm) = 11px, and every Courier Prime glyph is 0.6 em
-  // wide, so the box is 6.6 px per character plus the 12px of padding.
+  // .tag2 is var(--fs-sm) = 11px, and every Consolas glyph is 0.55 em
+  // wide, so the box is about 6 px per character plus the 12px of padding.
   const spot = placeLabel(p.x, p.y + (dy || 0), text.length * 11 * MONO_ADVANCE + 12, 18);
   n.style.left = spot.x + "px";
   n.style.top = spot.y + "px";
@@ -2077,9 +2065,9 @@ function makeChecker(ctx) {
   c.width = 16;
   c.height = 16;
   const g = c.getContext("2d");
-  g.fillStyle = "#23292b";
+  g.fillStyle = themeVar("--checker-a");
   g.fillRect(0, 0, 16, 16);
-  g.fillStyle = "#171c1e";
+  g.fillStyle = themeVar("--checker-b");
   g.fillRect(0, 0, 8, 8);
   g.fillRect(8, 8, 8, 8);
   checkerPattern = ctx.createPattern(c, "repeat");
@@ -2122,11 +2110,11 @@ function drawTexture() {
   ctx.save();
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, cssW, cssH);
-  ctx.fillStyle = "#0a0d0e";
+  ctx.fillStyle = themeVar("--well");
   ctx.fillRect(0, 0, cssW, cssH);
 
   if (!imgBitmap) {
-    ctx.fillStyle = imgError ? "#e05c5c" : "#4a5a5c";
+    ctx.fillStyle = imgError ? themeVar("--err") : themeVar("--text-muted");
     ctx.font = "12px " + MONO;
     ctx.textAlign = "center";
     ctx.fillText(imgError ? "cannot decode: " + imgError : "decoding...", cssW / 2, cssH / 2);
@@ -2157,13 +2145,13 @@ function drawTexture() {
 
   // A dark texture on a dark well needs an edge, or you cannot tell where the
   // image stops and the background starts.
-  ctx.strokeStyle = "#3d4a4e";
+  ctx.strokeStyle = themeVar("--img-edge");
   ctx.lineWidth = 1;
   ctx.strokeRect(x - 0.5, y - 0.5, w + 1, h + 1);
 
   // Texel grid, once a texel is big enough to own a cell.
   if (imgZoom >= 8) {
-    ctx.strokeStyle = "rgba(143,240,240,.14)";
+    ctx.strokeStyle = themeVar("--texel-grid");
     ctx.beginPath();
     const x0 = Math.max(x, 0);
     const x1 = Math.min(x + w, cssW);
@@ -2190,7 +2178,7 @@ function drawTexture() {
 
   // The texel under the cursor, so the readout and the picture agree.
   if (imgHover && imgZoom >= 3) {
-    ctx.strokeStyle = "#f0c84a";
+    ctx.strokeStyle = themeVar("--rule");
     ctx.lineWidth = 1;
     ctx.strokeRect(
       Math.round(x + imgHover.x * imgZoom) - 0.5,
@@ -2930,11 +2918,11 @@ function drawWave() {
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, cssW, cssH);
 
-  ctx.fillStyle = "#0a0d0e";
+  ctx.fillStyle = themeVar("--well");
   ctx.fillRect(0, 0, cssW, cssH);
 
   const mid = cssH / 2;
-  ctx.strokeStyle = "#1e2a2c";
+  ctx.strokeStyle = themeVar("--wave-grid");
   ctx.beginPath();
   ctx.moveTo(0, mid);
   ctx.lineTo(cssW, mid);
@@ -2946,8 +2934,8 @@ function drawWave() {
   if (audioBuffer && audioBuffer.duration > 0) {
     const dur = audioBuffer.duration;
     const step = niceStep(dur / 8);
-    ctx.strokeStyle = "#1b2426";
-    ctx.fillStyle = "#4f6d72";
+    ctx.strokeStyle = themeVar("--wave-grid");
+    ctx.fillStyle = themeVar("--wave-label-hi");
     ctx.font = "10px " + MONO;
     ctx.textAlign = "left";
     for (let t = 0; t <= dur + 1e-6; t += step) {
@@ -2969,18 +2957,18 @@ function drawWave() {
   for (const g of [{ a: 1, label: "0" }, { a: 0.5, label: "-6" }]) {
     for (const sign of [-1, 1]) {
       const y = Math.round(mid - sign * g.a * mid * 0.95) + 0.5;
-      ctx.strokeStyle = g.a === 1 ? "#26312f" : "#1b2426";
+      ctx.strokeStyle = themeVar("--wave-grid");
       ctx.beginPath();
       ctx.moveTo(26, y);
       ctx.lineTo(cssW, y);
       ctx.stroke();
-      ctx.fillStyle = "#3c5155";
+      ctx.fillStyle = themeVar("--wave-label");
       ctx.fillText(g.label + " dB", 3, y + (sign > 0 ? 9 : -3));
     }
   }
 
   if (!audioPeaks) {
-    ctx.fillStyle = "#4a5a5c";
+    ctx.fillStyle = themeVar("--text-muted");
     ctx.font = "12px " + MONO;
     ctx.fillText(audioBuffer ? "no peaks" : "decoding...", 34, mid - 6);
     ctx.restore();
@@ -2998,7 +2986,7 @@ function drawWave() {
     const played = x / cssW <= progress;
     const y0 = mid - audioPeaks.max[b] * mid * 0.95;
     const y1 = mid - audioPeaks.min[b] * mid * 0.95;
-    ctx.strokeStyle = played ? "#2a8f95" : "#2f5458";
+    ctx.strokeStyle = played ? themeVar("--accent-dk") : themeVar("--wave-fill");
     ctx.beginPath();
     ctx.moveTo(x + 0.5, y0);
     ctx.lineTo(x + 0.5, Math.max(y1, y0 + 0.5));
@@ -3006,7 +2994,7 @@ function drawWave() {
 
     if (rms) {
       const r = rms[b] * mid * 0.95;
-      ctx.strokeStyle = played ? "#5fe6e6" : "#79b7bd";
+      ctx.strokeStyle = played ? themeVar("--accent") : themeVar("--wave-line");
       ctx.beginPath();
       ctx.moveTo(x + 0.5, mid - r);
       ctx.lineTo(x + 0.5, mid + r + 0.5);
@@ -3015,7 +3003,7 @@ function drawWave() {
   }
 
   // Zero line on top of the envelope, so silence is unmistakable.
-  ctx.strokeStyle = "#3a5155";
+  ctx.strokeStyle = themeVar("--wave-axis");
   ctx.beginPath();
   ctx.moveTo(26, mid + 0.5);
   ctx.lineTo(cssW, mid + 0.5);
@@ -3026,7 +3014,7 @@ function drawWave() {
   // Playhead
   if (audioBuffer) {
     const px = progress * cssW;
-    ctx.strokeStyle = "#e0a83c";
+    ctx.strokeStyle = themeVar("--warn");
     ctx.beginPath();
     ctx.moveTo(px + 0.5, 0);
     ctx.lineTo(px + 0.5, cssH);
@@ -3050,13 +3038,13 @@ function drawSelection(ctx, cssW, cssH) {
   const x1 = Math.max(0, Math.min(cssW, (audioSel.end / dur) * cssW));
   const armed = !!activeRegion();
 
-  ctx.fillStyle = "rgba(5,9,10,.6)";
+  ctx.fillStyle = themeVar("--veil");
   ctx.fillRect(0, 0, x0, cssH);
   ctx.fillRect(x1, 0, cssW - x1, cssH);
 
   // Amber when isolation is armed (this is what will play), grey when the
   // selection is only a crop range.
-  const edge = armed ? "#f0c84a" : "#8d9a9c";
+  const edge = armed ? themeVar("--rule") : themeVar("--text-dim");
   ctx.strokeStyle = edge;
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -3078,9 +3066,9 @@ function drawSelection(ctx, cssW, cssH) {
   ctx.font = "10px " + MONO;
   const wide = ctx.measureText(label).width + 10;
   if (x1 - x0 > wide + 4) {
-    ctx.fillStyle = "rgba(6,12,14,.85)";
+    ctx.fillStyle = themeVar("--veil-deep");
     ctx.fillRect(x0 + 4, 4, wide, 15);
-    ctx.fillStyle = armed ? "#f0c84a" : "#c8d2d4";
+    ctx.fillStyle = armed ? themeVar("--rule") : themeVar("--text-dim");
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
     ctx.fillText(label, x0 + 9, 15);
@@ -3749,7 +3737,7 @@ async function buildContactSheet(onProgress) {
   sheet.width = cols * cellW + (cols + 1) * pad;
   sheet.height = rows * (cellH + head) + (rows + 1) * pad + footer;
   const ctx = sheet.getContext("2d");
-  ctx.fillStyle = "#15191c";
+  ctx.fillStyle = themeVar("--sheet-bg");
   ctx.fillRect(0, 0, sheet.width, sheet.height);
 
   try {
@@ -3765,14 +3753,14 @@ async function buildContactSheet(onProgress) {
 
       const cx = pad + (i % cols) * (cellW + pad);
       const cy = pad + Math.floor(i / cols) * (cellH + head + pad);
-      ctx.fillStyle = "#0a0e11";
+      ctx.fillStyle = themeVar("--stage");
       ctx.fillRect(cx, cy + head, cellW, cellH);
       ctx.drawImage(img, cx, cy + head, cellW, cellH);
-      ctx.strokeStyle = "#2f3a3f";
+      ctx.strokeStyle = themeVar("--hairline");
       ctx.lineWidth = 1;
       ctx.strokeRect(cx + 0.5, cy + head + 0.5, cellW - 1, cellH - 1);
 
-      ctx.fillStyle = "#2ec4c4";
+      ctx.fillStyle = themeVar("--accent");
       ctx.font = "bold 13px " + MONO;
       ctx.textAlign = "left";
       ctx.textBaseline = "alphabetic";
@@ -3782,10 +3770,10 @@ async function buildContactSheet(onProgress) {
     // Footer: the numbers that make the sheet reviewable on its own.
     const m = selected.mesh || {};
     const dims = (m.size || [0, 0, 0]).map((v) => fmtLen(v)).join(" \u00D7 ");
-    ctx.fillStyle = "#dcdcdc";
+    ctx.fillStyle = themeVar("--text");
     ctx.font = "bold 14px " + MONO;
     ctx.fillText(selected.name, pad + 2, sheet.height - 22);
-    ctx.fillStyle = "#8f8f8f";
+    ctx.fillStyle = themeVar("--text-dim");
     ctx.font = "12px " + MONO;
     ctx.fillText(
       dims + "   " + fmtCount(m.triangles) + " tris   " + fmtCount(m.vertices) + " verts   " +
@@ -3793,7 +3781,7 @@ async function buildContactSheet(onProgress) {
       pad + 2, sheet.height - 7
     );
     ctx.textAlign = "right";
-    ctx.fillStyle = "#5e7f85";
+    ctx.fillStyle = themeVar("--text-muted");
     ctx.fillText("AssetViewer contact sheet", sheet.width - pad - 2, sheet.height - 7);
 
     return sheet.toDataURL("image/png");
@@ -4283,7 +4271,6 @@ function wire() {
 
 async function boot() {
   wire();
-  await fontsReady();
   const settings = await host.getSettings();
   const folders = await host.getFolders();
   samplesDir = folders.samplesDir;

@@ -18,6 +18,9 @@
     },
     "files": [
       "main.js",
+      "preload.js",
+      "control.js",
+      "overlay.js",
       "index.html",
       "overlay.html",
       "assets/**/*"
@@ -28,7 +31,7 @@
     }
   },
   "devDependencies": {
-    "electron": "^34.5.8",
+    "electron": "44.3.0",
     "electron-builder": "^26.15.3"
   },
   "dependencies": {

@@ -5,8 +5,8 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "postinstall": "node generate-icon.js && node generate-fonts.js",
-    "prebuild": "node generate-icon.js && node generate-fonts.js",
+    "postinstall": "node generate-icon.js",
+    "prebuild": "node generate-icon.js",
     "build": "electron-builder --win"
   },
   "build": {
@@ -25,6 +25,8 @@
       "fbx.js",
       "font.js",
       "index.html",
+      "theme.json",
+      "theme-bootstrap.js",
       "renderer.js",
       "viewer.js",
       "assets/**/*",
