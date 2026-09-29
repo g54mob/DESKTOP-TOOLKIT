@@ -35,8 +35,43 @@
  *   -quiet          suppress the human-readable block (use with -json)
  *   -port <n>       CDP port for the render pass (default 9333)
  *
+ * HIERARCHY (-tree)
+ *
+ *   -tree           print the node tree: each node's local position, rotation
+ *                   and scale, its own mesh (triangles, materials) and its own
+ *                   world-space size. glTF only has a real tree; OBJ/FBX list
+ *                   their draw parts flat.
+ *   -depth <n>      deepest level printed (default 8)
+ *   -max-nodes <n>  lines printed per asset (default 300)
+ *   -no-collapse    keep repeated siblings ("Label x33" is the default)
+ *
+ * FOLDER MODE: -i <folder>
+ *
+ * Every asset under the folder (same walk and skip list as the app's library),
+ * numbers only unless -sheet. One summary line per file on stdout, plus the
+ * tree under each with -tree. Rows come from library-rows.js, the same code as
+ * the app's Export > report, so the columns match it exactly.
+ *
+ *   -json           write JSONL, one row per file   (<folder>_assets.jsonl)
+ *                   -- empty columns are dropped from JSONL rows
+ *   -csv            write CSV                        (<folder>_assets.csv)
+ *   -o <file>       the extension picks the format: .jsonl .csv .json (the
+ *                   app's report shape) or .txt (the stdout text); "-" streams
+ *                   JSONL (CSV with -csv) to stdout instead
+ *   -kind <list>    only these kinds: mesh,image,audio,font
+ *   -sheet          texture contact sheet(s): every image as a labelled tile,
+ *                   -per-sheet <n> (default 100) per PNG, -cell <px> (128).
+ *                   Drawn by the app, so it launches Electron.
+ *
+ * PNG textures with an alpha channel are decoded (png-pixels.js) to say
+ * whether the alpha is actually used: unused / cutout / blended.
+ *
+ * From WSL, anything that needs the app re-runs itself on the Windows side
+ * (see "WSL bridge"); printed paths are then Windows paths.
+ *
  * EXIT CODE is 1 when the asset could not be read, so a script can branch on
- * it; a render failure alone still prints the numbers and exits 0.
+ * it; a render failure alone still prints the numbers and exits 0. Folder mode
+ * exits 0 even when some files are unreadable -- their rows say readable: no.
  */
 
 const fs = require("fs");
@@ -44,12 +79,16 @@ const fsp = require("fs/promises");
 const os = require("os");
 const path = require("path");
 const http = require("http");
-const { spawn } = require("child_process");
+const { spawn, spawnSync, execFileSync } = require("child_process");
 
 const APP_DIR = __dirname;
-const { inspectAsset, kindFor, GLTF_EXTS } = require("./inspect.js");
+const {
+  inspectAsset, inspectAll, walk, kindFor, readGltfJson, gltfNodeTree, GLTF_EXTS, MAX_FILES,
+} = require("./inspect.js");
 const objFormat = require("./obj.js");
 const fbxFormat = require("./fbx.js");
+const LibraryRows = require("./library-rows.js");
+const { pngAlpha } = require("./png-pixels.js");
 
 const DEFAULT_VIEWS = ["iso", "front", "right", "top"];
 const ALL_VIEWS = [
@@ -76,6 +115,14 @@ function parseArgs(argv) {
     render: true,
     quiet: false,
     port: 9333,
+    csv: false,
+    tree: false,
+    depth: 8,
+    maxNodes: 300,
+    collapse: true,
+    kinds: null,
+    perSheet: 100,
+    cell: 128,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -93,6 +140,14 @@ function parseArgs(argv) {
       case "-no-render": case "-norender": out.render = false; break;
       case "-quiet": out.quiet = true; break;
       case "-port": out.port = parseInt(next(), 10) || out.port; break;
+      case "-csv": out.csv = true; break;
+      case "-tree": out.tree = true; break;
+      case "-depth": out.depth = Math.max(1, parseInt(next(), 10) || out.depth); break;
+      case "-max-nodes": case "-maxnodes": out.maxNodes = Math.max(1, parseInt(next(), 10) || out.maxNodes); break;
+      case "-no-collapse": case "-nocollapse": out.collapse = false; break;
+      case "-kind": case "-kinds": out.kinds = parseKinds(next()); break;
+      case "-per-sheet": out.perSheet = Math.max(1, parseInt(next(), 10) || out.perSheet); break;
+      case "-cell": out.cell = Math.max(48, parseInt(next(), 10) || out.cell); break;
       case "-h": case "-help": out.help = true; break;
       default:
         // A bare path is the input, so `node asset-report.js model.glb` works.
@@ -115,6 +170,16 @@ function parseViews(value) {
     );
   }
   return list;
+}
+
+const KINDS = ["mesh", "image", "audio", "font"];
+
+function parseKinds(value) {
+  const list = String(value || "").toLowerCase().split(",").map((v) => v.trim()).filter(Boolean)
+    .map((v) => ({ meshes: "mesh", images: "image", textures: "image", texture: "image", sound: "audio" }[v] || v));
+  const bad = list.filter((v) => KINDS.indexOf(v) === -1);
+  if (bad.length || !list.length) throw new Error("-kind takes " + KINDS.join(",") + " (got " + value + ")");
+  return new Set(list);
 }
 
 function parseMode(value) {
@@ -149,6 +214,16 @@ function usage() {
     "  -no-render     numbers only, no Electron",
     "  -quiet         no human-readable block",
     "",
+    "  -tree          node tree: local pos/rot/scale, mesh, materials, size",
+    "  -depth <n>     tree depth limit (default 8)",
+    "  -max-nodes <n> tree lines per asset (default 300)",
+    "  -no-collapse   do not fold repeated siblings into \"Name xN\"",
+    "",
+    "  node asset-report.js -i \"folder\" [-json | -csv | -o out.jsonl|.csv|.json|.txt|-] [-tree]",
+    "                 folder mode: every asset below, one row each",
+    "  -kind <list>   only mesh,image,audio,font",
+    "  -sheet         texture contact sheet PNG(s) (-per-sheet 100, -cell 128)",
+    "",
   ].join("\n") + "\n");
 }
 
@@ -161,28 +236,92 @@ function usage() {
  * come from reading the geometry (an FBX's exact triangle count, the bounding
  * box of a format whose scan does not measure one).
  */
-async function describe(file) {
-  const stat = await fsp.stat(file);
-  const asset = await inspectAsset(file, stat);
+async function describe(file, stat, withTree) {
+  const asset = await inspectAsset(file, stat || (await fsp.stat(file)));
   const ext = path.extname(file).toLowerCase();
-
-  if (asset.kind === "mesh" && asset.ok && !GLTF_EXTS.includes(ext)) {
-    // The scan is header-only for these; the geometry read is what measures
-    // them, and it is the same call the app makes when you click the asset.
+  if (asset.kind === "image" && asset.ok && ext === ".png" && asset.image.alpha) {
+    // The header says the channel exists; the pixels say whether it is used.
     try {
-      const geometry = ext === ".obj"
-        ? await objFormat.read(file, () => true)
-        : fbxFormat.read(await fsp.readFile(file));
-      applyGeometry(asset.mesh, geometry);
+      const facts = pngAlpha(await fsp.readFile(file));
+      if (facts) {
+        Object.assign(asset.image, facts);
+        LibraryRows.mergeDerivedWarnings(asset.image);
+      }
     } catch (err) {
-      asset.mesh.readError = err.message;
-      (asset.mesh.warnings = asset.mesh.warnings || []).unshift({
-        level: "err",
-        text: "Geometry could not be read: " + err.message,
-      });
+      asset.image.warnings.unshift({ level: "err", text: "Pixel data does not decode: " + err.message });
     }
   }
+  if (asset.kind !== "mesh" || !asset.ok) return asset;
+
+  if (GLTF_EXTS.includes(ext)) {
+    if (withTree) {
+      // A second header read: inspectAsset keeps the numbers, not the document.
+      try {
+        asset.tree = { nodes: gltfNodeTree((await readGltfJson(file)).json) };
+      } catch (err) {
+        asset.tree = { nodes: [], note: "hierarchy unreadable: " + err.message };
+      }
+    }
+    return asset;
+  }
+
+  // The scan is header-only for these; the geometry read is what measures
+  // them, and it is the same call the app makes when you click the asset.
+  try {
+    const geometry = ext === ".obj"
+      ? await objFormat.read(file, () => true)
+      : fbxFormat.read(await fsp.readFile(file));
+    applyGeometry(asset.mesh, geometry);
+    if (withTree) {
+      asset.tree = {
+        nodes: geometry.parts.map(partNode),
+        note: ext === ".obj"
+          ? "flat: OBJ has no hierarchy -- one part per group x material, world metres"
+          : "flat: FBX mesh parts, baked to world metres, Y up",
+      };
+    }
+  } catch (err) {
+    asset.mesh.readError = err.message;
+    (asset.mesh.warnings = asset.mesh.warnings || []).unshift({
+      level: "err",
+      text: "Geometry could not be read: " + err.message,
+    });
+    if (withTree) asset.tree = { nodes: [], note: "geometry unreadable" };
+  }
   return asset;
+}
+
+/** AABB over one or more flat xyz arrays, or null when there are no points. */
+function boundsOf(arrays) {
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  for (const p of arrays) {
+    for (let i = 0; i < p.length; i += 3) {
+      for (let k = 0; k < 3; k++) {
+        if (p[i + k] < min[k]) min[k] = p[i + k];
+        if (p[i + k] > max[k]) max[k] = p[i + k];
+      }
+    }
+  }
+  if (min[0] === Infinity) return null;
+  return {
+    bboxMin: min,
+    bboxMax: max,
+    size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]],
+    center: [(max[0] + min[0]) / 2, (max[1] + min[1]) / 2, (max[2] + min[2]) / 2],
+  };
+}
+
+/** An OBJ/FBX draw part in the same shape gltfNodeTree() gives a node. */
+function partNode(part, index) {
+  const name = part.name || "part#" + index;
+  const mesh = {
+    name,
+    triangles: part.triangles !== undefined ? part.triangles : Math.floor(part.vertexCount / 3),
+    vertices: part.vertexCount,
+    materials: part.material && part.material.name ? [part.material.name] : [],
+  };
+  return { name, index, mesh: Object.assign(mesh, boundsOf([part.positions]) || {}), children: [] };
 }
 
 /** Fold a geometry read into the mesh summary: exact counts and a real box. */
@@ -193,26 +332,11 @@ function applyGeometry(mesh, geometry) {
   if (geometry.converted) mesh.converted = geometry.converted;
   if (geometry.mtlFound !== undefined) mesh.mtlFound = geometry.mtlFound;
 
-  const min = [Infinity, Infinity, Infinity];
-  const max = [-Infinity, -Infinity, -Infinity];
-  let vertices = 0;
-  for (const part of geometry.parts) {
-    vertices += part.vertexCount;
-    const p = part.positions;
-    for (let i = 0; i < p.length; i += 3) {
-      for (let k = 0; k < 3; k++) {
-        if (p[i + k] < min[k]) min[k] = p[i + k];
-        if (p[i + k] > max[k]) max[k] = p[i + k];
-      }
-    }
-  }
-  if (min[0] === Infinity) return;
+  const box = boundsOf(geometry.parts.map((p) => p.positions));
+  if (!box) return;
 
-  mesh.drawVertices = vertices;
-  mesh.bboxMin = min;
-  mesh.bboxMax = max;
-  mesh.size = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
-  mesh.center = [(max[0] + min[0]) / 2, (max[1] + min[1]) / 2, (max[2] + min[2]) / 2];
+  mesh.drawVertices = geometry.parts.reduce((n, p) => n + p.vertexCount, 0);
+  Object.assign(mesh, box);
   mesh.maxDim = Math.max(mesh.size[0], mesh.size[1], mesh.size[2]);
   mesh.pivotDist = Math.sqrt(
     mesh.center[0] ** 2 + mesh.center[1] ** 2 + mesh.center[2] ** 2
@@ -241,6 +365,16 @@ function fmtBytes(n) {
   if (n < 1024) return n + " B";
   if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
   return (n / 1048576).toFixed(2) + " MB";
+}
+
+/** Same wording as the HUD's alpha row (renderer.js alphaSummary). */
+function alphaText(m) {
+  if (!m.alpha) return "none (opaque format)";
+  if (m.alphaUsed === undefined) return "present (pixels not measured)";
+  if (!m.alphaUsed) return "present but unused (all 255)";
+  const bits = [Math.round(m.transparentPct) + "% clear"];
+  bits.push(m.partialPct >= 0.5 ? Math.round(m.partialPct) + "% partial" : "hard edges");
+  return "in use (" + (m.alphaBinary ? "cutout" : "blended") + ") - " + bits.join(", ");
 }
 
 function fmtTime(s) {
@@ -304,7 +438,7 @@ function reportLines(asset) {
     add("format", image.format + " " + (image.colorName || ""));
     add("dimensions", image.width + " x " + image.height + " px");
     add("bit depth", image.bitDepth + " bit/channel");
-    add("alpha", image.alpha ? "present" : "none");
+    add("alpha", alphaText(image));
     add("power of two", image.pot ? "yes" : "no");
     add("block compression", image.blockAligned ? "usable" : "blocked (not x4)");
     add("VRAM RGBA32 + mips", fmtBytes(image.vramMipBytes));
@@ -338,7 +472,7 @@ function reportLines(asset) {
   return rows;
 }
 
-function printReport(asset, renders) {
+function printReport(asset, renders, shapedTree) {
   const rows = reportLines(asset);
   const width = rows.reduce((a, r) => Math.max(a, r[0].length), 0);
   const out = [""];
@@ -346,15 +480,19 @@ function printReport(asset, renders) {
   out.push("=== " + asset.name + " " + "=".repeat(rule));
   for (const [k, v] of rows) out.push("  " + k.padEnd(width) + " : " + v);
 
-  const warnings = (asset.mesh && asset.mesh.warnings) ||
-    (asset.image && asset.image.warnings) || (asset.font && asset.font.warnings) ||
-    asset.warnings || [];
+  const warnings = LibraryRows.warningsOf(asset);
   if (warnings.length) {
     out.push("");
     out.push("  import checklist (" + warnings.length + ")");
     for (const w of warnings) {
       out.push("    [" + w.level.toUpperCase().padEnd(4) + "] " + w.text);
     }
+  }
+  if (shapedTree) {
+    out.push("");
+    out.push("  hierarchy  " + treeHeadline(shapedTree));
+    out.push("    " + TREE_LEGEND);
+    for (const line of treeLines(shapedTree.nodes, 4)) out.push(line);
   }
   if (renders && renders.length) {
     out.push("");
@@ -363,6 +501,173 @@ function printReport(asset, renders) {
   }
   out.push("");
   process.stdout.write(out.join("\n") + "\n");
+}
+
+// ---------------------------------------------------------------------------
+// The hierarchy (-tree)
+// ---------------------------------------------------------------------------
+
+const TREE_LEGEND =
+  "local TRS in the file's space (glTF: metres, right-handed, +Y up); " +
+  "rot = Euler deg in Unity order (Z, X, Y); identity parts omitted; " +
+  "[...] = the node's own mesh, size = its world AABB";
+
+/** Unity's "Name (3)" and Blender's "Name.003" are the same thing repeated. */
+function baseName(name) {
+  return String(name).replace(/\s*\(\d+\)$/, "").replace(/\.\d{3}$/, "") || String(name);
+}
+
+const round6 = (v) => (typeof v === "number" ? Math.round(v * 1e6) / 1e6 : v);
+const round3v = (a) => (Array.isArray(a) ? a.map(round6) : a);
+
+/**
+ * Apply the depth and node-count limits and fold repeated siblings.
+ *
+ * Siblings with the same base name and the same mesh-or-not become ONE entry
+ * with `count`, showing the first member's values and the range its members'
+ * positions span -- a scene's 33 UI labels are one line, not 33. What is cut
+ * is counted, never silently dropped.
+ */
+function shapeTree(roots, opts) {
+  const sizes = new Map();
+  const countAll = (n) => {
+    if (!sizes.has(n)) sizes.set(n, 1 + n.children.reduce((s, c) => s + countAll(c), 0));
+    return sizes.get(n);
+  };
+  let budget = opts.maxNodes;
+  let hidden = 0;
+  let limitHit = false;
+
+  const groups = (list) => {
+    if (!opts.collapse) return list.map((n) => [n]);
+    const byKey = new Map();
+    for (const n of list) {
+      const key = baseName(n.name) + "\u0000" + (n.mesh ? "m" : "");
+      if (!byKey.has(key)) byKey.set(key, []);
+      byKey.get(key).push(n);
+    }
+    return Array.from(byKey.values());
+  };
+
+  const shape = (list, depth) => {
+    const out = [];
+    for (const members of groups(list)) {
+      if (budget <= 0) {
+        hidden += members.reduce((s, n) => s + countAll(n), 0);
+        limitHit = true;
+        continue;
+      }
+      budget--;
+      const n = members[0];
+      const item = { name: members.length > 1 ? baseName(n.name) : n.name, index: n.index };
+      if (members.length > 1) {
+        item.count = members.length;
+        hidden += members.slice(1).reduce((s, m) => s + countAll(m), 0);
+        if (members.every((m) => m.translation)) {
+          const lo = members[0].translation.slice();
+          const hi = members[0].translation.slice();
+          for (const m of members) {
+            for (let k = 0; k < 3; k++) {
+              lo[k] = Math.min(lo[k], m.translation[k]);
+              hi[k] = Math.max(hi[k], m.translation[k]);
+            }
+          }
+          item.posRange = [round3v(lo), round3v(hi)];
+        }
+      }
+      for (const key of ["translation", "euler", "rotation", "scale"]) {
+        if (n[key]) item[key] = round3v(n[key]);
+      }
+      if (n.worldScale && n.scale && !isAll(n.worldScale.map((v, k) => v - n.scale[k]), 0)) {
+        item.worldScale = round3v(n.worldScale);
+      }
+      for (const key of ["matrix", "camera", "skin", "extras", "extensions"]) {
+        if (n[key] !== undefined) item[key] = n[key];
+      }
+      if (n.mesh) {
+        const m = Object.assign({}, n.mesh);
+        for (const key of ["bboxMin", "bboxMax", "size", "center"]) if (m[key]) m[key] = round3v(m[key]);
+        item.mesh = m;
+      }
+      if (n.children.length) {
+        if (depth + 1 >= opts.depth) {
+          item.belowDepth = countAll(n) - 1;
+          hidden += item.belowDepth;
+        } else {
+          item.children = shape(n.children, depth + 1);
+        }
+      }
+      out.push(item);
+    }
+    return out;
+  };
+
+  const nodes = shape(roots, 0);
+  const total = roots.reduce((s, n) => s + countAll(n), 0);
+  return { total, hidden, limitHit, nodes };
+}
+
+function fmtNum(v) {
+  let s = (Math.round(v * 1e4) / 1e4).toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
+  if (s === "-0") s = "0";
+  return s;
+}
+const fmtVec = (a) => "(" + a.map(fmtNum).join(", ") + ")";
+const isAll = (a, v) => !a || a.every((x) => Math.abs(x - v) < 1e-6);
+
+function treeHeadline(shaped) {
+  return shaped.total + " node(s)" +
+    (shaped.hidden ? ", " + shaped.hidden + " folded or cut" : "") +
+    (shaped.note ? "  -- " + shaped.note : "");
+}
+
+/** One indented line per shaped node. */
+function treeLines(nodes, indent) {
+  const lines = [];
+  const walkLines = (list, depth) => {
+    for (const n of list) {
+      const bits = [n.name + (n.count ? " x" + n.count : "")];
+      const tags = ["camera", "skin", "matrix"].filter((k) => n[k]);
+      if (tags.length) bits.push("<" + tags.join(" ") + ">");
+      if (n.translation && !isAll(n.translation, 0)) {
+        bits.push("pos " + fmtVec(n.translation) + (n.count ? " (first)" : ""));
+      }
+      if (n.posRange && !isAll(n.posRange[0].map((v, k) => v - n.posRange[1][k]), 0)) {
+        bits.push("pos range " + fmtVec(n.posRange[0]) + ".." + fmtVec(n.posRange[1]));
+      }
+      if (n.euler && !isAll(n.euler, 0)) bits.push("rot " + fmtVec(n.euler));
+      if (n.scale && !isAll(n.scale, 1)) bits.push("scl " + fmtVec(n.scale));
+      // A mesh-less node's world scale is the only size hint a collider gets.
+      if (!n.mesh && n.worldScale) bits.push("world scl " + fmtVec(n.worldScale));
+      if (n.mesh) {
+        const m = n.mesh;
+        const inner = [];
+        if (m.name !== n.name) inner.push("mesh " + m.name);
+        inner.push(fmtCount(m.triangles) + " tris");
+        if (m.materials.length) inner.push("mat " + m.materials.join(", "));
+        if (m.size) inner.push("size " + m.size.map(fmtLen).join(" x ") + " at " + fmtVec(m.center));
+        bits.push("[" + inner.join("  ") + "]");
+      }
+      if (n.extras && Object.keys(n.extras).length) bits.push("extras{" + Object.keys(n.extras).join(",") + "}");
+      if (n.extensions && n.extensions.length) bits.push("ext{" + n.extensions.join(",") + "}");
+      lines.push(" ".repeat(indent + depth * 2) + bits.join("  "));
+      if (n.children) walkLines(n.children, depth + 1);
+      if (n.belowDepth) lines.push(" ".repeat(indent + (depth + 1) * 2) + "... " + n.belowDepth + " below depth limit");
+    }
+  };
+  walkLines(nodes, 0);
+  return lines;
+}
+
+/** The tree payload a report carries: shaped, with the reader's note. */
+function treeFor(asset, args) {
+  if (!asset.tree) return null;
+  const shaped = shapeTree(asset.tree.nodes, args);
+  if (asset.tree.note) shaped.note = asset.tree.note;
+  if (shaped.limitHit) {
+    shaped.note = (shaped.note ? shaped.note + "; " : "") + "node limit " + args.maxNodes + " reached (-max-nodes)";
+  }
+  return shaped;
 }
 
 // ---------------------------------------------------------------------------
@@ -403,7 +708,8 @@ class CDP {
       this.ws.onmessage = (ev) => {
         const msg = JSON.parse(ev.data);
         if (!msg.id || !this.pending.has(msg.id)) return;
-        const { resolve: ok, reject: no } = this.pending.get(msg.id);
+        const { resolve: ok, reject: no, timer } = this.pending.get(msg.id);
+        clearTimeout(timer);
         this.pending.delete(msg.id);
         msg.error ? no(new Error(msg.error.message)) : ok(msg.result);
       };
@@ -413,13 +719,15 @@ class CDP {
     const id = this.nextId++;
     this.ws.send(JSON.stringify({ id, method, params: params || {} }));
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-      setTimeout(() => {
+      // Cleared on reply: a live 180 s timer per call would hold the process
+      // open for three minutes after the last one (folder mode does not exit()).
+      const timer = setTimeout(() => {
         if (this.pending.has(id)) {
           this.pending.delete(id);
           reject(new Error("CDP timeout on " + method));
         }
       }, 180000);
+      this.pending.set(id, { resolve, reject, timer });
     });
   }
   async eval(expression) {
@@ -452,27 +760,29 @@ function electronBinary() {
 }
 
 /**
- * Render the requested views of one asset.
+ * Start the app, hand `work(cdp)` a scriptable page, and always clean up.
  *
- * The app is started on its own temp profile, pointed at the asset's folder,
- * and told to select that one file. Its settings.json is saved and put back
- * afterwards: a report is a read-only operation as far as the user's window
- * layout and last-opened folder are concerned.
+ * The app is started on its own temp profile. Its settings.json is saved and
+ * put back afterwards: a report is a read-only operation as far as the user's
+ * window layout and last-opened folder are concerned.
  */
-async function renderViews(file, args, writePng) {
+async function withApp(args, work) {
   const settingsFile = path.join(APP_DIR, "settings.json");
   const savedSettings = await fsp.readFile(settingsFile, "utf8").catch(() => null);
   const userDataDir = await fsp.mkdtemp(path.join(os.tmpdir(), "assetreport-"));
+  // When the WSL bridge runs this file under electron.exe-as-Node, the flag
+  // must not reach the app, or it too would start as plain Node.
+  const env = Object.assign({}, process.env);
+  delete env.ELECTRON_RUN_AS_NODE;
   const child = spawn(
     electronBinary(),
     [APP_DIR, "--remote-debugging-port=" + args.port, "--user-data-dir=" + userDataDir],
-    { cwd: APP_DIR, stdio: ["ignore", "pipe", "pipe"] }
+    { cwd: APP_DIR, stdio: ["ignore", "pipe", "pipe"], env }
   );
   const noise = [];
   child.stdout.on("data", (d) => noise.push(String(d)));
   child.stderr.on("data", (d) => noise.push(String(d)));
 
-  const written = [];
   let cdp = null;
   try {
     const deadline = Date.now() + 40000;
@@ -496,7 +806,26 @@ async function renderViews(file, args, writePng) {
       if (Date.now() > deadline) throw new Error("the app never became scriptable");
       await sleep(200);
     }
+    return await work(cdp);
+  } finally {
+    if (cdp) cdp.close();
+    child.kill();
+    await sleep(500);
+    await fsp.rm(userDataDir, { recursive: true, force: true }).catch(() => {});
+    // Put the user's settings back exactly as they were.
+    if (savedSettings !== null) {
+      await fsp.writeFile(settingsFile, savedSettings, "utf8").catch(() => {});
+    }
+    if (process.env.ASSET_REPORT_DEBUG && noise.length) {
+      process.stderr.write(noise.join(""));
+    }
+  }
+}
 
+/** Render the requested views of one asset: open its folder, select it. */
+function renderViews(file, args, writePng) {
+  return withApp(args, async (cdp) => {
+    const written = [];
     const folder = path.dirname(path.resolve(file));
     const base = path.basename(file);
     await cdp.eval(
@@ -531,20 +860,42 @@ async function renderViews(file, args, writePng) {
       const sheet = await cdp.eval("window.__assetViewer.captureSheet()");
       if (sheet) written.push({ view: "sheet", file: await writePng("sheet", sheet) });
     }
-  } finally {
-    if (cdp) cdp.close();
-    child.kill();
-    await sleep(500);
-    await fsp.rm(userDataDir, { recursive: true, force: true }).catch(() => {});
-    // Put the user's settings back exactly as they were.
-    if (savedSettings !== null) {
-      await fsp.writeFile(settingsFile, savedSettings, "utf8").catch(() => {});
+    return written;
+  });
+}
+
+/**
+ * Folder contact sheets: every image, `perSheet` to a page, each tile
+ * labelled with its name and the numbers this run measured. The app draws
+ * (Chromium decodes every listed format); this decides pages and labels.
+ */
+function renderImageSheets(root, images, args, base) {
+  return withApp(args, async (cdp) => {
+    await cdp.eval("window.__assetViewer.openFolder(" + JSON.stringify(root) + ")");
+    const pages = Math.ceil(images.length / args.perSheet);
+    const cols = Math.ceil(Math.sqrt(Math.min(args.perSheet, images.length)));
+    const written = [];
+    for (let p = 0; p < pages; p++) {
+      const slice = images.slice(p * args.perSheet, (p + 1) * args.perSheet);
+      const items = slice.map((a) => ({
+        rel: a.rel,
+        label: a.name.replace(/\.[^.]+$/, ""),
+        note: !a.ok ? "unreadable" : a.image.width + "x" + a.image.height + " " + a.ext.slice(1) +
+          (a.image.alpha ? " " + (LibraryRows.alphaUse(a.image) || "alpha") : ""),
+      }));
+      const title = path.basename(root) + "   " + (p * args.perSheet + 1) + "-" +
+        (p * args.perSheet + slice.length) + " of " + images.length +
+        (pages > 1 ? "   sheet " + (p + 1) + "/" + pages : "");
+      const dataUrl = await cdp.eval("window.__assetViewer.imageSheet(" +
+        JSON.stringify({ items, cols, cell: args.cell, title }) + ")");
+      if (!dataUrl) throw new Error("the app returned no sheet for page " + (p + 1));
+      const file = base + "_sheet" + (pages > 1 ? "_" + String(p + 1).padStart(2, "0") : "") + ".png";
+      await fsp.mkdir(path.dirname(file), { recursive: true });
+      await fsp.writeFile(file, Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64"));
+      written.push(file);
     }
-    if (process.env.ASSET_REPORT_DEBUG && noise.length) {
-      process.stderr.write(noise.join(""));
-    }
-  }
-  return written;
+    return written;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -575,6 +926,203 @@ function planOutput(args, asset) {
 }
 
 // ---------------------------------------------------------------------------
+// Folder mode
+// ---------------------------------------------------------------------------
+
+/** One line per asset: the numbers you would scan a whole project for. */
+function summaryLine(a) {
+  const bits = [a.rel];
+  if (!a.ok) {
+    bits.push("UNREADABLE -- " + (a.error || "unknown"));
+  } else if (a.mesh) {
+    const m = a.mesh;
+    if (m.size) bits.push(m.size.map(fmtLen).join(" x "));
+    bits.push((m.exactTriangles === false ? "~" : "") + fmtCount(m.triangles) + " tris");
+    if (m.pivotDist !== undefined) bits.push("pivot " + fmtLen(m.pivotDist) + " off-centre");
+  } else if (a.image) {
+    bits.push(a.image.width + " x " + a.image.height + " px", (a.image.format + " " + (a.image.colorName || "")).trim(),
+      "alpha " + (!a.image.alpha ? "none" : LibraryRows.alphaUse(a.image) || "present (not measured)"));
+  } else if (a.audio) {
+    bits.push(a.audio.codec || "-", fmtTime(a.audio.duration), (a.audio.sampleRate || "-") + " Hz",
+      (a.audio.channels || "-") + " ch");
+  } else if (a.font) {
+    bits.push((a.font.family || "-") + " / " + (a.font.subfamily || "-"), fmtCount(a.font.glyphs) + " glyphs");
+  }
+  const warnings = LibraryRows.warningsOf(a);
+  const worst = LibraryRows.worstLevel(warnings);
+  if (worst !== "ok") {
+    const first = warnings.find((w) => w.level === worst);
+    bits.push("[" + worst.toUpperCase() + ": " + first.text +
+      (warnings.length > 1 ? " +" + (warnings.length - 1) : "") + "]");
+  }
+  return bits.join("   ");
+}
+
+/**
+ * Where folder-mode rows go: { format, target } with target null for stdout,
+ * or null when only the stdout text was asked for.
+ */
+function planFolderOutput(root, args) {
+  if (args.output === "-") return { format: args.csv ? "csv" : "jsonl", target: null };
+  if (args.output) {
+    const target = path.resolve(args.output);
+    const format = {
+      ".csv": "csv", ".jsonl": "jsonl", ".ndjson": "jsonl", ".json": "json", ".txt": "txt",
+    }[path.extname(target).toLowerCase()];
+    if (!format) throw new Error("-o in folder mode needs .jsonl .csv .json or .txt (or - for stdout)");
+    return { format, target };
+  }
+  if (!args.csv && !args.json) return null;
+  const format = args.csv ? "csv" : "jsonl";
+  return { format, target: path.join(path.dirname(root), path.basename(root) + "_assets." + format) };
+}
+
+async function reportFolder(root, args) {
+  let plan;
+  try {
+    plan = planFolderOutput(root, args);
+  } catch (err) {
+    process.stderr.write("asset-report: " + err.message + "\n");
+    return 2;
+  }
+
+  const found = [];
+  await walk(root, 0, found);
+  const files = args.kinds ? found.filter((f) => args.kinds.has(kindFor(f))) : found;
+  const assets = await inspectAll(files, (f, stat) => describe(f, stat, args.tree));
+  for (const a of assets) a.rel = path.relative(root, a.path).split(path.sep).join("/");
+  assets.sort((a, b) => a.rel.localeCompare(b.rel, undefined, { numeric: true }));
+  const truncated = found.length >= MAX_FILES;
+
+  const trees = assets.map((a) => treeFor(a, args));
+  const counts = {};
+  for (const a of assets) counts[a.kind] = (counts[a.kind] || 0) + 1;
+  const unreadable = assets.filter((a) => !a.ok).length;
+
+  const text = [
+    "=== " + root,
+    "  " + assets.length + " asset(s): " +
+      Object.keys(counts).map((k) => counts[k] + " " + k).join(" / ") +
+      (unreadable ? "   " + unreadable + " unreadable" : "") +
+      (truncated ? "   (TRUNCATED at " + MAX_FILES + " files)" : ""),
+  ];
+  if (args.tree) text.push("  tree: " + TREE_LEGEND);
+  text.push("");
+  assets.forEach((a, i) => {
+    text.push(summaryLine(a));
+    if (trees[i]) {
+      text.push("  hierarchy  " + treeHeadline(trees[i]));
+      text.push(...treeLines(trees[i].nodes, 4));
+    }
+  });
+  const textOut = text.join("\n") + "\n";
+
+  const rowsOf = () => assets.map((a, i) => {
+    const row = LibraryRows.rowFor(a);
+    if (trees[i]) row.tree = trees[i];
+    return row;
+  });
+  let body = null;
+  if (plan && plan.format === "txt") body = textOut;
+  else if (plan && plan.format === "csv") body = LibraryRows.toCsv(assets.map(LibraryRows.rowFor));
+  else if (plan && plan.format === "jsonl") {
+    // Empty columns dropped: an audio row should not carry 30 blank mesh and
+    // texture fields. CSV and .json keep every column (the app's shape).
+    const compact = (r) => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== ""));
+    body = rowsOf().map((r) => JSON.stringify(compact(r)) + "\n").join("");
+  }
+  else if (plan && plan.format === "json") {
+    body = JSON.stringify({ root, generated: new Date().toISOString(), assets: rowsOf() }, null, 2);
+  }
+
+  // Sheets sit next to the rows file when there is one, else beside the folder.
+  let sheets = [];
+  const images = assets.filter((a) => a.kind === "image");
+  if (args.sheet && !images.length) process.stderr.write("asset-report: -sheet: no images in this folder\n");
+  if (args.sheet && images.length) {
+    const base = plan && plan.target
+      ? plan.target.replace(/\.[^.\\/]+$/, "")
+      : path.join(path.dirname(root), path.basename(root));
+    try {
+      sheets = await renderImageSheets(root, images, args, base);
+    } catch (err) {
+      process.stderr.write("asset-report: contact sheet failed: " + err.message + "\n");
+    }
+  }
+
+  if (plan && !plan.target) {
+    process.stdout.write(body);
+    return 0;
+  }
+  if (!args.quiet && !(plan && plan.format === "txt")) process.stdout.write(textOut);
+  if (plan) {
+    await fsp.mkdir(path.dirname(plan.target), { recursive: true });
+    await fsp.writeFile(plan.target, body, "utf8");
+    if (!args.quiet) {
+      process.stdout.write("\n  " + plan.format + "  " + plan.target + "  (" + assets.length + " rows)\n");
+    }
+  }
+  if (!args.quiet) for (const s of sheets) process.stdout.write("  sheet  " + s + "\n");
+  return 0;
+}
+
+// ---------------------------------------------------------------------------
+// WSL bridge
+//
+// From WSL the app is a Windows electron.exe: it cannot open /mnt/... paths,
+// its CDP port on the Windows loopback is unreachable under NAT networking,
+// and killing it from Linux orphans its process tree. So a run that needs the
+// app re-runs THIS file on the Windows side, with electron.exe acting as
+// Node, and path arguments translated by wslpath. Numbers-only runs never
+// bridge. Set ASSET_REPORT_NO_BRIDGE=1 to opt out.
+// ---------------------------------------------------------------------------
+
+const VALUE_FLAGS = new Set([
+  "-i", "-in", "-input", "-o", "-out", "-output", "-views", "-view", "-mode", "-size", "-port",
+  "-depth", "-max-nodes", "-maxnodes", "-kind", "-kinds", "-per-sheet", "-cell",
+]);
+const PATH_FLAGS = new Set(["-i", "-in", "-input", "-o", "-out", "-output"]);
+
+function windowsElectronFromWsl() {
+  if (process.platform !== "linux" || !/microsoft/i.test(os.release()) || process.env.ASSET_REPORT_NO_BRIDGE) {
+    return null;
+  }
+  const exe = path.join(APP_DIR, "node_modules", "electron", "dist", "electron.exe");
+  return fs.existsSync(exe) ? exe : null;
+}
+
+function bridgeToWindows(exe, argv) {
+  const toWin = (p) => execFileSync("wslpath", ["-w", path.resolve(p)]).toString().trim();
+  const out = [];
+  let bare = false;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    const flag = a.replace(/^--/, "-");
+    if (VALUE_FLAGS.has(flag) && i + 1 < argv.length) {
+      const v = argv[++i];
+      out.push(a, PATH_FLAGS.has(flag) && v !== "-" ? toWin(v) : v);
+    } else if (!a.startsWith("-") && !bare) {
+      bare = true;
+      out.push(toWin(a));
+    } else {
+      out.push(a);
+    }
+  }
+  const res = spawnSync(exe, [toWin(__filename)].concat(out), {
+    stdio: "inherit",
+    env: Object.assign({}, process.env, {
+      ELECTRON_RUN_AS_NODE: "1",
+      WSLENV: [process.env.WSLENV, "ELECTRON_RUN_AS_NODE"].filter(Boolean).join(":"),
+    }),
+  });
+  if (res.error) {
+    process.stderr.write("asset-report: could not start Windows electron from WSL: " + res.error.message + "\n");
+    return 1;
+  }
+  return res.status === null ? 1 : res.status;
+}
+
+// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
@@ -592,6 +1140,21 @@ async function main() {
   }
 
   const file = path.resolve(args.input);
+  const isFolder = fs.existsSync(file) && fs.statSync(file).isDirectory();
+  const needsApp = isFolder
+    ? args.sheet
+    : args.render && kindFor(file) === "mesh" && args.views.length > 0 && !/\.json$/i.test(args.output || "");
+  const winElectron = needsApp && windowsElectronFromWsl();
+  if (winElectron) {
+    process.exitCode = bridgeToWindows(winElectron, process.argv.slice(2));
+    return;
+  }
+  if (isFolder) {
+    // exitCode, not exit(): a Windows pipe is async, and exit() would cut off
+    // a large JSONL stream mid-write.
+    process.exitCode = await reportFolder(file, args);
+    return;
+  }
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
     process.stderr.write("asset-report: no such file: " + file + "\n");
     process.exit(1);
@@ -605,7 +1168,8 @@ async function main() {
     process.exit(1);
   }
 
-  const asset = await describe(file);
+  const asset = await describe(file, null, args.tree);
+  const tree = treeFor(asset, args);
   const plan = planOutput(args, asset);
 
   // Renders need a mesh with geometry; anything else is a numbers-only report.
@@ -633,7 +1197,7 @@ async function main() {
     }
   }
 
-  if (!args.quiet) printReport(asset, renders);
+  if (!args.quiet) printReport(asset, renders, tree);
 
   if (plan.json) {
     await fsp.mkdir(path.dirname(plan.json), { recursive: true });
@@ -648,10 +1212,10 @@ async function main() {
       mesh: asset.mesh,
       image: asset.image,
       audio: asset.audio,
-      warnings: (asset.mesh && asset.mesh.warnings) ||
-        (asset.image && asset.image.warnings) || asset.warnings || [],
+      warnings: LibraryRows.warningsOf(asset),
       renders: renders.map((r) => ({ view: r.view, file: r.file })),
     };
+    if (tree) payload.tree = tree;
     await fsp.writeFile(plan.json, JSON.stringify(payload, null, 2), "utf8");
     if (!args.quiet) process.stdout.write("  json     " + plan.json + "\n\n");
   }

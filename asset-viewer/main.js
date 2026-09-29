@@ -14,7 +14,9 @@ const fsp = require("fs/promises");
 const crypto = require("crypto");
 const chokidar = require("chokidar");
 
-const { inspectAsset, kindFor, GLTF_EXTS } = require("./inspect.js");
+const {
+  inspectAsset, kindFor, GLTF_EXTS, walk, inspectAll, SKIP_DIRS, MAX_DEPTH, MAX_FILES,
+} = require("./inspect.js");
 const { exportForUnity } = require("./glb-export.js");
 const objFormat = require("./obj.js");
 const fbxFormat = require("./fbx.js");
@@ -75,14 +77,8 @@ for (const dir of [CACHE_DIR, THUMB_DIR, PEAK_DIR]) {
   }
 }
 
-// Directories that are never worth walking into when scanning an asset tree.
-const SKIP_DIRS = new Set([
-  "node_modules", ".git", ".svn", "dist", "build", "Library", "Temp", "obj",
-  ".vs", ".idea", "Logs", "UserSettings",
-]);
-
-const MAX_DEPTH = 12;
-const MAX_FILES = 20000;
+// SKIP_DIRS / MAX_DEPTH / MAX_FILES, walk() and inspectAll() live in
+// inspect.js so the asset-report.js batch mode scans exactly like the library.
 
 let mainWindow = null;
 let watcher = null;
@@ -162,52 +158,6 @@ function isInsideRoot(target) {
   if (!currentRoot) return false;
   const rel = path.relative(currentRoot, path.resolve(target));
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
-}
-
-async function walk(dir, depth, out) {
-  if (depth > MAX_DEPTH || out.length >= MAX_FILES) return;
-  let entries;
-  try {
-    entries = await fsp.readdir(dir, { withFileTypes: true });
-  } catch (_) {
-    return; // unreadable folder (permissions, junction loop) -- skip quietly
-  }
-  for (const entry of entries) {
-    if (out.length >= MAX_FILES) return;
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (SKIP_DIRS.has(entry.name)) continue;
-      await walk(full, depth + 1, out);
-    } else if (entry.isFile() && kindFor(full)) {
-      out.push(full);
-    }
-  }
-}
-
-/** Inspect with a small concurrency pool -- header reads are IO bound. */
-async function inspectAll(files) {
-  const results = new Array(files.length);
-  let cursor = 0;
-  const workers = new Array(Math.min(8, files.length || 1)).fill(0).map(async () => {
-    for (;;) {
-      const i = cursor++;
-      if (i >= files.length) return;
-      try {
-        const stat = await fsp.stat(files[i]);
-        results[i] = await inspectAsset(files[i], stat);
-      } catch (err) {
-        results[i] = {
-          path: files[i],
-          name: path.basename(files[i]),
-          kind: kindFor(files[i]),
-          ok: false,
-          error: err.message,
-        };
-      }
-    }
-  });
-  await Promise.all(workers);
-  return results.filter(Boolean);
 }
 
 // Bumped whenever the thumbnail renderer's look changes: the cache is keyed by

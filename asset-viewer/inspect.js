@@ -313,6 +313,140 @@ function buildMeshWarnings(info, ctx) {
   return w;
 }
 
+// -- glTF node hierarchy -----------------------------------------------------
+
+/**
+ * Euler degrees from a row-major 3x3 rotation, in Unity's order: R = Ry*Rx*Rz
+ * (Z applied first, then X, then Y). Unity's order is chosen so that a file
+ * exported with the usual X mirror reads (x, -y, -z) in Unity's Inspector.
+ */
+function eulerZXY(m) {
+  const deg = 180 / Math.PI;
+  const tidy = (v) => {
+    const d = Math.round(v * deg * 1e4) / 1e4;
+    return d === 0 || d === -180 ? Math.abs(d) : d;
+  };
+  const sx = Math.max(-1, Math.min(1, -m[1][2]));
+  const x = Math.asin(sx);
+  if (Math.abs(sx) > 0.999999) {
+    return [tidy(x), tidy(Math.atan2(-m[2][0], m[0][0])), 0];
+  }
+  return [tidy(x), tidy(Math.atan2(m[0][2], m[2][2])), tidy(Math.atan2(m[1][0], m[1][1]))];
+}
+
+function quatToRows(q) {
+  const [x, y, z, w] = q;
+  return [
+    [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+    [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+    [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
+  ];
+}
+
+/** Column-major 4x4 -> { t, s, rows } (scale sign carried on X when mirrored). */
+function decomposeMatrix(m) {
+  const col = (c) => [m[c * 4], m[c * 4 + 1], m[c * 4 + 2]];
+  const cols = [col(0), col(1), col(2)];
+  const s = cols.map((c) => Math.hypot(c[0], c[1], c[2]));
+  const det =
+    cols[0][0] * (cols[1][1] * cols[2][2] - cols[2][1] * cols[1][2]) -
+    cols[1][0] * (cols[0][1] * cols[2][2] - cols[2][1] * cols[0][2]) +
+    cols[2][0] * (cols[0][1] * cols[1][2] - cols[1][1] * cols[0][2]);
+  if (det < 0) s[0] = -s[0];
+  const rows = [0, 1, 2].map((r) => [0, 1, 2].map((c) => (s[c] ? cols[c][r] / s[c] : 0)));
+  return { t: [m[12], m[13], m[14]], s, rows };
+}
+
+/**
+ * The scene's node tree with each node's LOCAL transform plus the facts that
+ * are free in the JSON chunk: the node's own mesh (triangles, materials) and
+ * its own world-space AABB from accessor min/max -- no buffer is read. Nodes
+ * reachable twice (a malformed DAG) or deeper than 256 are dropped.
+ */
+function gltfNodeTree(g) {
+  const nodes = g.nodes || [];
+  const meshes = g.meshes || [];
+  const accessors = g.accessors || [];
+  const materials = g.materials || [];
+  const scene = (g.scenes || [])[g.scene || 0] || { nodes: nodes.map((_, i) => i) };
+  const seen = new Set();
+
+  const visit = (index, parentWorld, depth) => {
+    const node = nodes[index];
+    if (!node || seen.has(index) || depth > 256) return null;
+    seen.add(index);
+
+    const localM = nodeLocalMatrix(node);
+    const world = localM ? mat4Multiply(parentWorld, localM) : parentWorld;
+    let t = node.translation || [0, 0, 0];
+    let s = node.scale || [1, 1, 1];
+    let rows = quatToRows(node.rotation || [0, 0, 0, 1]);
+    if (node.matrix) ({ t, s, rows } = decomposeMatrix(node.matrix));
+
+    const out = {
+      name: node.name || "node#" + index,
+      index,
+      translation: t.slice(),
+      rotation: node.rotation ? node.rotation.slice() : null,
+      euler: eulerZXY(rows),
+      scale: s.slice(),
+      worldScale: decomposeMatrix(world).s,
+      mesh: null,
+      children: [],
+    };
+    if (node.matrix) out.matrix = true;
+    if (node.camera !== undefined) out.camera = true;
+    if (node.skin !== undefined) out.skin = true;
+    if (node.extras && typeof node.extras === "object") out.extras = node.extras;
+    if (node.extensions) out.extensions = Object.keys(node.extensions);
+
+    const mesh = node.mesh === undefined ? null : meshes[node.mesh];
+    if (mesh) {
+      const info = { name: mesh.name || "mesh#" + node.mesh, triangles: 0, vertices: 0, materials: [] };
+      const min = [Infinity, Infinity, Infinity];
+      const max = [-Infinity, -Infinity, -Infinity];
+      for (const prim of mesh.primitives || []) {
+        const pos = accessors[(prim.attributes || {}).POSITION];
+        if (prim.material !== undefined) {
+          const mname = (materials[prim.material] || {}).name || "material#" + prim.material;
+          if (info.materials.indexOf(mname) === -1) info.materials.push(mname);
+        }
+        if (!pos) continue;
+        info.vertices += pos.count || 0;
+        const idx = prim.indices === undefined ? null : accessors[prim.indices];
+        info.triangles += Math.floor(((idx || pos).count || 0) / 3);
+        if (!Array.isArray(pos.min) || !Array.isArray(pos.max) || pos.min.length < 3) continue;
+        for (let corner = 0; corner < 8; corner++) {
+          const w = transformPoint(world, [
+            corner & 1 ? pos.max[0] : pos.min[0],
+            corner & 2 ? pos.max[1] : pos.min[1],
+            corner & 4 ? pos.max[2] : pos.min[2],
+          ]);
+          for (let i = 0; i < 3; i++) {
+            if (w[i] < min[i]) min[i] = w[i];
+            if (w[i] > max[i]) max[i] = w[i];
+          }
+        }
+      }
+      if (min[0] !== Infinity) {
+        info.bboxMin = min;
+        info.bboxMax = max;
+        info.size = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
+        info.center = [(max[0] + min[0]) / 2, (max[1] + min[1]) / 2, (max[2] + min[2]) / 2];
+      }
+      out.mesh = info;
+    }
+
+    for (const child of node.children || []) {
+      const c = visit(child, world, depth + 1);
+      if (c) out.children.push(c);
+    }
+    return out;
+  };
+
+  return (scene.nodes || []).map((i) => visit(i, mat4Identity(), 0)).filter(Boolean);
+}
+
 /**
  * Must stay byte-identical in behaviour to renderer.js's fmtLen: this one
  * writes the warning text, that one writes the HUD row immediately above it,
@@ -382,35 +516,77 @@ async function inspectOgg(filePath, fileSize) {
   }
 }
 
-/** WAV: duration straight out of the fmt + data chunk headers. */
+const WAV_FORMATS = { 1: "PCM", 2: "MS ADPCM", 3: "IEEE float", 6: "A-law", 7: "mu-law", 0x11: "IMA ADPCM", 0x55: "MP3" };
+
+/**
+ * WAV: duration straight out of the fmt + data chunk headers.
+ *
+ * The chunk walk seeks rather than reading a fixed prefix, so a big LIST/bext
+ * chunk in front of `data` does not hide it. A `data` size of 0, or one that
+ * runs past the end of the file, is a streaming writer that never went back
+ * to patch the header (AssetRipper exports do this): the audio runs to the
+ * end of the file, so the size is taken from there and flagged.
+ */
 async function inspectWav(filePath, fileSize) {
   const fh = await fsp.open(filePath, "r");
   try {
-    const buf = Buffer.alloc(Math.min(4096, fileSize));
-    await fh.read(buf, 0, buf.length, 0);
-    if (buf.toString("ascii", 0, 4) !== "RIFF" || buf.toString("ascii", 8, 12) !== "WAVE") {
+    const hdr = Buffer.alloc(12);
+    await fh.read(hdr, 0, 12, 0);
+    if (hdr.toString("ascii", 0, 4) !== "RIFF" || hdr.toString("ascii", 8, 12) !== "WAVE") {
       return null;
     }
 
     let offset = 12;
-    let sampleRate = 0, channels = 0, bits = 0, byteRate = 0, dataBytes = 0;
-    while (offset + 8 <= buf.length) {
-      const id = buf.toString("ascii", offset, offset + 4);
-      const size = buf.readUInt32LE(offset + 4);
+    let tag = 0, sampleRate = 0, channels = 0, bits = 0, byteRate = 0, blockAlign = 0;
+    let dataOffset = -1, dataBytes = 0;
+    for (let guard = 0; offset + 8 <= fileSize && guard < 4096; guard++) {
+      await fh.read(hdr, 0, 8, offset);
+      const id = hdr.toString("ascii", 0, 4);
+      const size = hdr.readUInt32LE(4);
       if (id === "fmt ") {
-        channels = buf.readUInt16LE(offset + 10);
-        sampleRate = buf.readUInt32LE(offset + 12);
-        byteRate = buf.readUInt32LE(offset + 16);
-        bits = buf.readUInt16LE(offset + 22);
+        const fmt = Buffer.alloc(Math.min(Math.max(size, 16), 40));
+        await fh.read(fmt, 0, fmt.length, offset + 8);
+        tag = fmt.readUInt16LE(0);
+        channels = fmt.readUInt16LE(2);
+        sampleRate = fmt.readUInt32LE(4);
+        byteRate = fmt.readUInt32LE(8);
+        blockAlign = fmt.readUInt16LE(12);
+        bits = fmt.readUInt16LE(14);
+        // WAVE_FORMAT_EXTENSIBLE: the real format is the sub-format GUID's
+        // first two bytes.
+        if (tag === 0xfffe && fmt.length >= 26) tag = fmt.readUInt16LE(24);
       } else if (id === "data") {
+        dataOffset = offset;
         dataBytes = size;
         break;
       }
       offset += 8 + size + (size % 2);
     }
 
-    const duration = byteRate ? dataBytes / byteRate : null;
-    return { codec: "PCM " + bits + "-bit", sampleRate, channels, duration };
+    const available = dataOffset < 0 ? 0 : Math.max(0, fileSize - (dataOffset + 8));
+    const repaired = available > 0 && (dataBytes === 0 || dataBytes > available);
+    if (repaired) {
+      dataBytes = available;
+      if (blockAlign > 0) dataBytes -= dataBytes % blockAlign;
+    }
+    if (!byteRate && tag === 1) byteRate = (sampleRate * channels * bits) / 8;
+
+    const name = WAV_FORMATS[tag] || "format 0x" + tag.toString(16);
+    const info = {
+      codec: name + (bits && tag !== 2 && tag !== 0x11 && tag !== 0x55 ? " " + bits + "-bit" : ""),
+      sampleRate,
+      channels,
+      duration: byteRate && dataOffset >= 0 ? dataBytes / byteRate : null,
+    };
+    if (repaired) {
+      info.headerRepaired = true;
+      info.warnings = [{
+        level: "warn",
+        text: "WAV header gives the data size as 0 or past the end of the file - duration taken " +
+          "from the file size; a tool that trusts the header sees an empty or cut clip",
+      }];
+    }
+    return info;
   } finally {
     await fh.close();
   }
@@ -1007,8 +1183,77 @@ async function inspectAsset(filePath, stat) {
   return Object.assign(base, { ok: true });
 }
 
+// -- Folder scan (shared by main.js and asset-report.js) ----------------------
+
+// Directories that are never worth walking into when scanning an asset tree.
+const SKIP_DIRS = new Set([
+  "node_modules", ".git", ".svn", "dist", "build", "Library", "Temp", "obj",
+  ".vs", ".idea", "Logs", "UserSettings",
+]);
+
+const MAX_DEPTH = 12;
+const MAX_FILES = 20000;
+
+async function walk(dir, depth, out) {
+  if (depth > MAX_DEPTH || out.length >= MAX_FILES) return;
+  let entries;
+  try {
+    entries = await fsp.readdir(dir, { withFileTypes: true });
+  } catch (_) {
+    return; // unreadable folder (permissions, junction loop) -- skip quietly
+  }
+  for (const entry of entries) {
+    if (out.length >= MAX_FILES) return;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (SKIP_DIRS.has(entry.name)) continue;
+      await walk(full, depth + 1, out);
+    } else if (entry.isFile() && kindFor(full)) {
+      out.push(full);
+    }
+  }
+}
+
+/**
+ * Inspect with a small concurrency pool -- header reads are IO bound.
+ * `inspect(file, stat)` defaults to inspectAsset; the CLI passes its own
+ * so OBJ/FBX rows carry the measured geometry.
+ */
+async function inspectAll(files, inspect = inspectAsset) {
+  const results = new Array(files.length);
+  let cursor = 0;
+  const workers = new Array(Math.min(8, files.length || 1)).fill(0).map(async () => {
+    for (;;) {
+      const i = cursor++;
+      if (i >= files.length) return;
+      try {
+        const stat = await fsp.stat(files[i]);
+        results[i] = await inspect(files[i], stat);
+      } catch (err) {
+        results[i] = {
+          path: files[i],
+          name: path.basename(files[i]),
+          kind: kindFor(files[i]),
+          ok: false,
+          error: err.message,
+        };
+      }
+    }
+  });
+  await Promise.all(workers);
+  return results.filter(Boolean);
+}
+
 module.exports = {
   inspectAsset,
+  inspectAll,
+  walk,
+  SKIP_DIRS,
+  MAX_DEPTH,
+  MAX_FILES,
+  gltfNodeTree,
+  eulerZXY,
+  quatToRows,
   inspectGltfDoc,
   inspectImage,
   readGltfJson,

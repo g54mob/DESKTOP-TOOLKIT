@@ -186,10 +186,7 @@ function fmtSpeed(v) {
 }
 
 function worstLevel(warnings) {
-  if (!warnings || !warnings.length) return "ok";
-  if (warnings.some((w) => w.level === "err")) return "err";
-  if (warnings.some((w) => w.level === "warn")) return "warn";
-  return "ok";
+  return LibraryRows.worstLevel(warnings);
 }
 
 function setStatus(left, right) {
@@ -295,8 +292,7 @@ function renderEmptySummary(counts, truncated) {
 
 /** Every warning list in the app, whichever kind produced it. */
 function warningsOf(a) {
-  return (a.mesh && a.mesh.warnings) || (a.image && a.image.warnings) ||
-    (a.font && a.font.warnings) || a.warnings || [];
+  return LibraryRows.warningsOf(a);
 }
 
 function applyFilter() {
@@ -1822,30 +1818,9 @@ function renderImageHud(m, a) {
  * what the panel says. A texture nobody has opened keeps its header-only
  * verdict -- decoding a whole folder to find out would defeat the scan.
  */
-function derivedImageWarnings(m) {
-  const out = [];
-  if (m.alpha && m.alphaUsed === false) {
-    out.push({
-      level: "warn",
-      derived: true,
-      text: "Alpha channel is fully opaque - it costs a quarter of the memory and carries nothing; re-export without it",
-    });
-  }
-  if (m.alphaBinary) {
-    out.push({
-      level: "info",
-      derived: true,
-      text: "Alpha is fully on or off - an alpha-test / cutout material is enough, no blending needed",
-    });
-  }
-  return out;
-}
-
 function mergeDerivedWarnings(m) {
-  const order = { err: 0, warn: 1, info: 2 };
-  const kept = (m.warnings || []).filter((w) => !w.derived);
-  m.warnings = kept.concat(derivedImageWarnings(m))
-    .sort((a, b) => order[a.level] - order[b.level]);
+  // library-rows.js, so asset-report.js words the same findings identically.
+  LibraryRows.mergeDerivedWarnings(m);
 }
 
 /** Repaint one card's flag dot in place, without rebuilding the whole grid. */
@@ -2825,6 +2800,7 @@ async function loadAudio(a) {
     // number you must not get wrong when deciding how to import it.
     const header = a.audio || {};
     a.audio = {
+      ...header,
       codec: header.codec,
       sampleRate: header.sampleRate || null,
       channels: header.channels || audioBuffer.numberOfChannels,
@@ -3800,64 +3776,125 @@ async function buildContactSheet(onProgress) {
   }
 }
 
-function csvCell(v) {
-  const s = v === undefined || v === null ? "" : String(v);
-  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+/** Shorten from the middle, so a name keeps both its prefix and its _Suffix. */
+function fitMiddle(ctx, text, maxW) {
+  if (ctx.measureText(text).width <= maxW) return text;
+  let keep = text.length;
+  let s = text;
+  while (keep > 3 && ctx.measureText(s).width > maxW) {
+    keep--;
+    const head = Math.ceil(keep / 2);
+    s = text.slice(0, head) + "\u2026" + text.slice(text.length - (keep - head));
+  }
+  return s;
 }
 
+/**
+ * One page of a folder contact sheet: textures as labelled tiles on a
+ * checkerboard (so transparency reads as transparency), as a PNG data URL.
+ *
+ * Driven by asset-report.js (`-i <folder> -sheet`), which decides the page
+ * split and the label text; this only draws. Tiles are decoded from the real
+ * files -- the browser decoder, same as the texture pane -- downscaled at
+ * decode time, and a small texture is magnified by a WHOLE multiple with
+ * smoothing off, like the pane, so no tile shows texels that do not exist.
+ */
+async function buildImageSheet(opts) {
+  const o = opts || {};
+  const items = o.items || [];
+  const cell = o.cell || 128;
+  const cols = Math.max(1, o.cols || Math.ceil(Math.sqrt(items.length)));
+  const rows = Math.max(1, Math.ceil(items.length / cols));
+  const pad = 8;
+  const label = 30;
+  const head = 28;
+  const sheet = document.createElement("canvas");
+  sheet.width = cols * (cell + pad) + pad;
+  sheet.height = head + rows * (cell + label + pad) + pad;
+  const ctx = sheet.getContext("2d");
+  ctx.fillStyle = themeVar("--sheet-bg");
+  ctx.fillRect(0, 0, sheet.width, sheet.height);
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left";
+  ctx.fillStyle = themeVar("--accent");
+  ctx.font = "bold 13px " + MONO;
+  ctx.fillText(fitMiddle(ctx, o.title || "", sheet.width - 2 * pad), pad, 19);
+
+  const tile = document.createElement("canvas");
+  tile.width = 16;
+  tile.height = 16;
+  const tg = tile.getContext("2d");
+  tg.fillStyle = themeVar("--checker-a");
+  tg.fillRect(0, 0, 16, 16);
+  tg.fillStyle = themeVar("--checker-b");
+  tg.fillRect(0, 0, 8, 8);
+  tg.fillRect(8, 8, 8, 8);
+  const checker = ctx.createPattern(tile, "repeat");
+
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    const cx = pad + (i % cols) * (cell + pad);
+    const cy = head + Math.floor(i / cols) * (cell + label + pad);
+    ctx.fillStyle = checker;
+    ctx.fillRect(cx, cy, cell, cell);
+
+    const a = assets.find((x) => x.rel === it.rel);
+    let failure = a ? null : "not in library";
+    if (a) {
+      try {
+        const bytes = await host.readAssetBytes(a.path);
+        const blob = new Blob([bytes], { type: mimeFor(a.ext) });
+        const w0 = (a.image && a.image.width) || 0;
+        const h0 = (a.image && a.image.height) || 0;
+        const fit = w0 && h0 ? Math.min(cell / w0, cell / h0) : 1;
+        const bmp = w0 && h0 && fit < 1
+          ? await createImageBitmap(blob, {
+              resizeWidth: Math.max(1, Math.round(w0 * fit)),
+              resizeHeight: Math.max(1, Math.round(h0 * fit)),
+              resizeQuality: "high",
+            })
+          : await createImageBitmap(blob);
+        try {
+          const up = Math.max(1, Math.floor(Math.min(cell / bmp.width, cell / bmp.height)));
+          const dw = bmp.width * up;
+          const dh = bmp.height * up;
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(bmp, cx + Math.floor((cell - dw) / 2), cy + Math.floor((cell - dh) / 2), dw, dh);
+          ctx.imageSmoothingEnabled = true;
+        } finally {
+          bmp.close();
+        }
+      } catch (err) {
+        failure = "decode failed";
+      }
+    }
+    if (failure) {
+      ctx.fillStyle = themeVar("--err");
+      ctx.font = "11px " + MONO;
+      ctx.textAlign = "center";
+      ctx.fillText(failure, cx + cell / 2, cy + cell / 2);
+      ctx.textAlign = "left";
+    }
+    ctx.strokeStyle = themeVar("--hairline");
+    ctx.lineWidth = 1;
+    ctx.strokeRect(cx + 0.5, cy + 0.5, cell - 1, cell - 1);
+
+    ctx.font = "11px " + MONO;
+    ctx.fillStyle = themeVar("--text");
+    ctx.fillText(fitMiddle(ctx, it.label || it.rel, cell), cx, cy + cell + 12);
+    ctx.fillStyle = themeVar("--text-muted");
+    ctx.fillText(fitMiddle(ctx, it.note || "", cell), cx, cy + cell + 25);
+  }
+  return sheet.toDataURL("image/png");
+}
+
+function csvCell(v) {
+  return LibraryRows.csvCell(v);
+}
+
+/** Built by library-rows.js, which asset-report.js's folder mode also uses. */
 function libraryRows() {
-  return assets.map((a) => {
-    const m = a.mesh || {};
-    const t = a.image || {};
-    const f = a.font || {};
-    const warnings = warningsOf(a);
-    return {
-      file: a.rel,
-      kind: a.kind,
-      format: m.format || (a.image && a.image.format) || (a.audio && a.audio.codec) || f.container || "",
-      readable: a.ok ? "yes" : "no",
-      bytes: a.size,
-      triangles: m.triangles || "",
-      vertices: m.vertices || "",
-      meshes: m.meshes || "",
-      primitives: m.primitives || "",
-      materials: m.materials || "",
-      textures: m.textures || "",
-      images: m.images || "",
-      animations: m.animations || "",
-      skins: m.skins || "",
-      width_m: m.size ? m.size[0] : "",
-      height_m: m.size ? m.size[1] : "",
-      depth_m: m.size ? m.size[2] : "",
-      max_dim_m: m.maxDim || "",
-      pivot_offset_m: m.pivotDist === undefined ? "" : m.pivotDist,
-      unbaked_transforms: m.unbakedTransforms === undefined ? "" : m.unbakedTransforms,
-      gltf_version: m.gltfVersion || "",
-      generator: m.generator || "",
-      attributes: (m.attributes || []).join(" "),
-      duration_s: a.audio && a.audio.duration ? a.audio.duration : "",
-      sample_rate: a.audio && a.audio.sampleRate ? a.audio.sampleRate : "",
-      channels: a.audio && a.audio.channels ? a.audio.channels : "",
-      image_format: t.format || "",
-      image_width: t.width || "",
-      image_height: t.height || "",
-      image_bit_depth: t.bitDepth || "",
-      image_alpha: t.alpha === undefined ? "" : t.alpha ? "yes" : "no",
-      image_power_of_two: t.pot === undefined ? "" : t.pot ? "yes" : "no",
-      image_block_aligned: t.blockAligned === undefined ? "" : t.blockAligned ? "yes" : "no",
-      image_vram_mips_bytes: t.vramMipBytes || "",
-      font_family: f.family || "",
-      font_style: f.subfamily || "",
-      font_glyphs: f.glyphs || "",
-      font_codepoints: f.codepoints === undefined ? "" : f.codepoints,
-      font_ascii_missing: f.asciiMissing === undefined ? "" : f.asciiMissing,
-      font_outlines: f.outlines || "",
-      font_variable: f.variable === undefined ? "" : f.variable ? "yes" : "no",
-      font_embedding: f.embedding || "",
-      worst: worstLevel(warnings),
-      warnings: warnings.map((w) => w.level.toUpperCase() + ": " + w.text).join(" | "),
-    };
-  });
+  return assets.map(LibraryRows.rowFor);
 }
 
 async function saveReport(kind) {
@@ -3870,10 +3907,7 @@ async function saveReport(kind) {
   if (kind === "json") {
     text = JSON.stringify({ root, generated: new Date().toISOString(), assets: rows }, null, 2);
   } else {
-    const cols = Object.keys(rows[0]);
-    text = [cols.join(",")]
-      .concat(rows.map((r) => cols.map((c) => csvCell(r[c])).join(",")))
-      .join("\r\n") + "\r\n";
+    text = LibraryRows.toCsv(rows);
   }
   const name = (root || "library").split(/[\\/]/).filter(Boolean).pop() || "library";
   const res = await host.saveText(text, name + "_assets", kind);
@@ -4379,6 +4413,10 @@ function installAutomationHook() {
   window.__assetViewer = {
     version: 2,
 
+    // The Export > report rows (library-rows.js), so a harness can diff them
+    // against `asset-report.js -i <folder>`.
+    reportRows: () => libraryRows(),
+
     state: () => ({
       root,
       samplesDir,
@@ -4604,6 +4642,9 @@ function installAutomationHook() {
 
     /** The six-view labelled contact sheet, as a PNG data URL. */
     captureSheet: () => buildContactSheet(null),
+
+    /** One page of a folder texture sheet: { items: [{ rel, label, note }], cols, cell, title }. */
+    imageSheet: (opts) => buildImageSheet(opts),
 
     /**
      * Raw vertex data of what is on screen, for format checks that a

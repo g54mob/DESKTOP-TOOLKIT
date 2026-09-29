@@ -548,6 +548,27 @@ Rules with teeth, learned the hard way:
   no-op, and text+image clipboards (Word/Excel) paste twice. Decide text-
   field vs image-note before the first await.
 
+## power.js (root CLI: close-all / sleep / hibernate / shutdown / restart)
+
+Standalone, dependency-free CommonJS script like pack.js. `node power.js --help`.
+
+- Actions chain left to right (`close-all shutdown`); the chain STOPS on the
+  first failure, so an app still showing a "Save?" prompt blocks the shutdown
+  queued behind it. `--force` is the only thing that kills or forces.
+- close-all posts WM_CLOSE to the Alt+Tab window set (user32 via Add-Type) --
+  it never kills by default. It skips the shell (by class, not explorer.exe,
+  so File Explorer windows still close) and every ancestor of the script
+  (the terminal/editor running it).
+- PowerShell scripts are constants sent via `-EncodedCommand`; inputs go
+  through env vars validated as integers. Never splice user input into them.
+- Every sleep/hibernate/shutdown/restart first appends a row to
+  `power-log.md` next to the script (`--log <file>` overrides), fsynced
+  BEFORE the power call. If that write fails the action is refused -- the log
+  is the guarantee, so never make it best-effort. `--dry-run` only prints the
+  row it would write.
+- Test only with `--dry-run` -- a real run closes the machine's apps.
+  From WSL: `./power-toolkit.sh <args>` (runs the Windows node.exe).
+
 ## Transfer to Another Machine (pack.js / unpack.js)
 
 Projects travel as a single ASCII `.txt` bundle:
@@ -579,6 +600,51 @@ node pack.js -i "clear-view, yt-transcript, markdown-viewer, screen-dimmer, CLAU
   must not move the user's window or last-opened folder. Renders default to
   `shaded`, not the app's shaded-wireframe, since a dense wireframe covers the
   surface it is drawn on.
+- `asset-report.js -i <folder>` is folder mode (numbers only, never renders;
+  `-json` JSONL / `-csv` / `-o .jsonl|.csv|.json|.txt|-`), and `-tree` dumps
+  the glTF node tree (local TRS, own mesh + materials + world AABB, repeated
+  siblings folded to `Name xN`, `-depth` / `-max-nodes` limits). Usage lives
+  in `asset-viewer/README.md`. Rules with teeth:
+  - Report rows have ONE definition: `library-rows.js` (UMD: a `<script>` in
+    index.html before viewer.js, `require` in the CLI, listed in `files`).
+    Never re-grow a copy of the columns in renderer.js.
+  - `walk()` / `inspectAll()` / `SKIP_DIRS` live in inspect.js so folder mode
+    scans exactly like the library; main.js imports them.
+  - `gltfNodeTree()` (inspect.js) is header-only like the rest of the scan --
+    per-node bounds come from accessor min/max, never from buffers.
+  - Euler output is Unity order (Z, X, Y) on purpose: an X-mirrored export then
+    reads (x, -y, -z) in Unity's Inspector. Recomposition was checked on 20k
+    random quaternions; keep it that way if the maths is touched.
+  - Folder mode sets `process.exitCode` instead of calling `process.exit()`:
+    Windows pipes are async and exit() truncates a large `-o -` stream.
+  - `window.__assetViewer.reportRows()` returns the app's report rows so a CDP
+    harness can diff them against `asset-report.js -i <folder> -o -` (last
+    check: 0 column diffs).
+- From WSL (NAT networking) the Windows app's CDP port on 127.0.0.1 is NOT
+  reachable, and killing a spawned `electron.exe` from WSL orphans its process
+  tree. Run CDP harnesses on the Windows side with
+  `ELECTRON_RUN_AS_NODE=1 WSLENV=ELECTRON_RUN_AS_NODE electron.exe script.js`.
+  asset-report.js does exactly this by itself ("WSL bridge"): any run that
+  needs the app re-execs through electron.exe with wslpath-translated paths,
+  and `withApp()` strips ELECTRON_RUN_AS_NODE before spawning the app (without
+  that the app starts as plain Node and "did not start").
+- Audio/texture facts in folder mode (`-kind`, `-sheet`), rules with teeth:
+  - `inspectWav` walks chunks by seeking and treats a `data` size of 0 or past
+    EOF as "runs to end of file" (AssetRipper writes those) with a WARN in
+    `audio.warnings` (which `warningsOf` includes). Chromium's decoder ignores
+    the zero header too -- verified: such clips decode full length and play,
+    so the renderer needs no repair. `loadAudio` keeps the header fields
+    (`...header`) so the warning survives the decode.
+  - `png-pixels.js` (CLI-only, NOT in `files`) decodes PNG with zlib to fill
+    alphaUsed/alphaBinary/... with the same stride sampling as renderer.js
+    `analyseAlpha`. Last check: 14 synthetic PNGs (every colour type, 1-16 bit,
+    tRNS, Adam7, all filters) matched the expected values, and the CLI rows
+    matched the app's own rows on every column after selecting each texture.
+    The derived warning text lives in library-rows.js for both.
+  - The contact sheet is drawn by the renderer (`__assetViewer.imageSheet`,
+    `buildImageSheet`) from the real files; the CLI only pages and labels.
+  - `CDP.send` clears its 180 s timer on reply. A live timer per call kept
+    folder mode (which uses exitCode, not exit()) alive for three minutes.
 - asset-viewer has a repeatable review harness:
   `node tools/shoot.js --tag <pass> --port <free port>` launches the app on its
   own temp profile, walks every state it has (viewpoints, zoom, modes, the

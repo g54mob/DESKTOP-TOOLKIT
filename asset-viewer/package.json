@@ -24,6 +24,7 @@
       "obj.js",
       "fbx.js",
       "font.js",
+      "library-rows.js",
       "index.html",
       "theme.json",
       "theme-bootstrap.js",
