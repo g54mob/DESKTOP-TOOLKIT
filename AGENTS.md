@@ -30,9 +30,62 @@ Consequences that are NOT optional:
 
 ## Node.js Runtime
 
-### Single source of truth: `node-paths.cmd`
+### Agent shell: WSL bash, bare `node` works
 
-The absolute Node paths live in **one** file at the repo root: `node-paths.cmd`. To move or upgrade Node, edit the single `NODE_HOME` line in that file -- nothing else.
+The coding agent runs in a **bash shell inside WSL2 on Windows 10**. The repo
+is `/mnt/u/DESKTOP-TOOLKIT` there (`U:\DESKTOP-TOOLKIT` on the Windows side).
+Two Node installs are reachable from that shell:
+
+| Invoke as | Resolves to | Last checked |
+|-----------|-------------|--------------|
+| `node`, `npm`, `npx` | Linux Node via nvm (`~/.nvm/versions/node/<ver>/bin/`) | node v26.10.0, npm 12.1.0 |
+| `cmd.exe /c "npm ..."`, `"/mnt/c/Program Files/nodejs/node.exe"` | Windows Node, `C:\Program Files\nodejs\` | node v24.13.1, npm 11.8.0 |
+
+Rules:
+
+- **Call bare `node` directly** for anything that is plain Node: `node --check`,
+  `node pack.js`, `node unpack.js`, `node asset-report.js ... -no-render`,
+  generators, one-off scripts. No full path and no PowerShell `&` needed.
+- Paths in the agent shell are POSIX (`/mnt/u/...`, forward slashes). When a
+  Windows program needs a path argument, convert it with `wslpath -w <path>`.
+  The PowerShell snippets elsewhere in this file are for a human at a Windows
+  prompt.
+- **Search before you call.** Check that a script exists and what it offers
+  with bash (`ls`, `cat <app>/package.json`, `which node`, a file search)
+  instead of guessing. Some files this document names are not always in the
+  tree (see the `node-paths.cmd` warning below).
+- **Never run the Linux `npm install` / `npx electron` / `npm run build` inside
+  an Electron app folder.** Each app's `node_modules` is a Windows install
+  (`node_modules/electron/dist/electron.exe`; koffi, esbuild and friends ship
+  per-platform native binaries). A Linux install swaps those for Linux builds,
+  and then the `.cmd` launchers and the Windows `npm run build` break. Install,
+  launch and build through the Windows toolchain from the app folder:
+
+  ```bash
+  cd /mnt/u/DESKTOP-TOOLKIT/asset-viewer
+  cmd.exe /c "npm install"
+  cmd.exe /c "npm run build"
+  cmd.exe /c "npx electron ."
+  ```
+
+  `cmd.exe` starts in the matching `U:\...` folder and has the Windows Node
+  directory on its PATH, so postinstall scripts that call bare `node`
+  (esbuild's `node install.js`) resolve too.
+- Scripts that have to drive Windows (power.js via PowerShell, CDP harnesses)
+  run under the Windows `node.exe`: `./power-toolkit.sh` and asset-report.js's
+  "WSL bridge" already do this. For a new one, copy the pattern:
+  `"/mnt/c/Program Files/nodejs/node.exe" "$(wslpath -w script.js)"`.
+- In `package.json` scripts, bare `node`/`npm`/`npx` is always fine.
+
+### Windows launchers: `node-paths.cmd`
+
+> **WARNING (last checked):** `node-paths.cmd` is currently **missing** from the
+> repo root, but every `<app>/<app>.cmd` launcher still `call`s it, so
+> double-click launches fail until it is recreated. The
+> `C:\Users\PAVANK1\Documents\nodeJs\node-v24` path it used also does not
+> exist on this machine; Windows Node is at `C:\Program Files\nodejs`.
+
+The absolute Windows Node paths live in **one** file at the repo root: `node-paths.cmd`. To move or upgrade Node, edit the single `NODE_HOME` line in that file -- nothing else.
 
 `.cmd` launchers must **never** hardcode a Node path. Call the shared file and use the variables it exports (`NODE_HOME`, `NODE_EXE`, `NPM_CMD`, `NPX_CMD`; it also prepends `NODE_HOME` to `PATH`):
 
@@ -46,80 +99,48 @@ if errorlevel 1 pause
 
 Current consumers -- every Electron app in the tree has a double-clickable launcher named after its folder:
 
-- `node-js.cmd` (root; runs the local Node with forwarded args)
+- `asset-viewer/asset-viewer.cmd`
 - `clear-view/clear-view.cmd`
-- `csv-viewer/csv-viewer.cmd`
 - `markdown-viewer/markdown-viewer.cmd`
 - `note-stash/note-stash.cmd`
 - `screen-dimmer/screen-dimmer.cmd`
 - `yt-transcript/yt-transcript.cmd`
 
-> Note: two independent copies of Node v24.16.0 exist on this machine -- `Documents\nodeJs\node-v24` and `Documents\ig\nodeJs\node-v24`. The launchers used to disagree about which one to use. `node-paths.cmd` points at the former; switching is a one-line edit.
+### Windows prompt (a human in PowerShell)
 
-### Interactive terminal use
-
-When running commands directly in a shell (not via a launcher), use the full paths:
-
-| Standard Command | Use Instead |
-|------------------|-------------|
-| `node` | `C:\Users\PAVANK1\Documents\nodeJs\node-v24\node` |
-| `npm` | `C:\Users\PAVANK1\Documents\nodeJs\node-v24\npm.cmd` |
-| `npx` | `C:\Users\PAVANK1\Documents\nodeJs\node-v24\npx.cmd` |
-
-### Examples
+On a Windows machine whose Node is NOT on PATH (a portable copy, like the old
+`Documents\nodeJs\node-v24`), call it by full path with PowerShell's `&`
+operator, and **put its folder on PATH for `npm install`**. Some packages'
+postinstall scripts shell out to bare `node` themselves (esbuild runs
+`node install.js`). npm hands those to `cmd.exe`, which searches PATH and fails
+with `'node' is not recognized`, leaving a half-written `node_modules`. Calling
+`npm.cmd` by absolute path does NOT fix this, because the child process is the
+one that needs to find `node`:
 
 ```powershell
-# Running a script
-& "C:\Users\PAVANK1\Documents\nodeJs\node-v24\node" app.js
-
-# Installing dependencies
-& "C:\Users\PAVANK1\Documents\nodeJs\node-v24\npm.cmd" install
-
-# Running an npm script
-& "C:\Users\PAVANK1\Documents\nodeJs\node-v24\npm.cmd" run dev
-
-# Using npx
-& "C:\Users\PAVANK1\Documents\nodeJs\node-v24\npx.cmd" create-react-app my-app
-
-# Checking versions
-& "C:\Users\PAVANK1\Documents\nodeJs\node-v24\node" --version
-& "C:\Users\PAVANK1\Documents\nodeJs\node-v24\npm.cmd" --version
+$env:PATH = "<NODE_HOME>;$env:PATH"
+& "<NODE_HOME>\npm.cmd" install
 ```
 
-### Rules
-
-- Never invoke bare `node`, `npm`, or `npx` from the system PATH.
-- Always use the `&` call operator in PowerShell when the path contains spaces or is quoted.
-- When creating `package.json` scripts, the scripts themselves can use bare `node`/`npm`/`npx` since they run within the npm lifecycle context. The full path is only required when invoking commands directly from the terminal.
-- **`npm install` needs `NODE_HOME` on PATH, not just a full-path npm.** Some
-  packages' postinstall scripts shell out to bare `node` themselves -- esbuild
-  (a Remotion/Vite dependency) runs `node install.js` -- and npm hands those to
-  `cmd.exe`, which searches PATH and fails with `'node' is not recognized`,
-  leaving a half-written `node_modules`. Calling `npm.cmd` by absolute path does
-  NOT fix this; the child process is what needs to find `node`. Prepend the
-  directory for the install:
-
-  ```powershell
-  $env:PATH = "C:\Users\PAVANK1\Documents\nodeJs\node-v24;$env:PATH"
-  & "C:\Users\PAVANK1\Documents\nodeJs\node-v24\npm.cmd" install
-  ```
-
-  The Electron apps never hit this because their launchers `call node-paths.cmd`,
-  which already prepends `NODE_HOME` to PATH.
+The launchers avoid this by `call`ing `node-paths.cmd`, which prepends
+`NODE_HOME` to PATH. The `cmd.exe /c` route from WSL avoids it too, because
+Windows Node here is a normal install that is already on PATH.
 
 ## Platform
 
-- OS: Windows
-- Shell: PowerShell
-- Use Windows-compatible path separators (`\`) in file paths.
-- Quote paths that contain spaces with double quotes.
+- Target OS: Windows 10. The apps, launchers and `dist/*.exe` are Windows.
+- Agent shell: bash in WSL2 (repo at `/mnt/u/DESKTOP-TOOLKIT`). Use POSIX
+  paths there, and `wslpath -w` / `cmd.exe /c` to cross over (see Node.js
+  Runtime).
+- A human at a Windows prompt uses PowerShell and `\` separators.
+- Quote paths that contain spaces with double quotes (e.g. `"/mnt/c/Program Files/nodejs/node.exe"`).
 
 ## General Conventions
 
 - Follow existing code style and patterns in each project.
 - Prefer `const` over `let`; avoid `var`.
 - Use ES modules (`import`/`export`) unless the project explicitly uses CommonJS.
-- Run `npm install` (via the local Node.js path above) before attempting to build or test a project for the first time.
+- Run `npm install` (from WSL: `cmd.exe /c "npm install"` in the app folder, see Node.js Runtime) before attempting to build or test a project for the first time.
 - Always check `package.json` for available scripts before guessing build/test/lint commands.
 
 ## ASCII-Only Source (special characters)
@@ -136,6 +157,9 @@ survives byte-faithfully. Never leave a literal non-typeable glyph in source:
   `node clean-special-chars.js -i "<app-folder>" -ignore "*.json, *.bak" --quiet`
   and rewrite in place by adding `--write`. It must report `folded: 0` for app
   source before packing.
+  **Last checked: `clean-special-chars.js` is MISSING from the repo root**
+  (like `node-paths.cmd`). Until it is back, check files directly:
+  `LC_ALL=C grep -c -P '[^\x00-\x7F]' <file>` must print 0.
 - Data files holding real user content (e.g. `clear-view/history.json`) are
   exempt: never fold natural-language content (Korean, emoji, currency). pack.js
   preserves those blocks by design.
@@ -372,15 +396,75 @@ it are security rules, not preferences:
   only reloads the selection if its file actually changed. Calling
   `selectAsset(null)` on every scan deselected a clip a second after cropping
   it (and blanked shots 14/15 of the harness).
-- **Thumbnails await `scene.whenReadyAsync()` before their one frame.** A mesh
+- **Thumbnails wait for `scene.isReady()` before their one frame.** A mesh
   with a new attribute set compiles a new shader variant, and Babylon skips
   unready meshes: rendering immediately cached empty tiles. Any change to the
-  tile renderer bumps `CACHE_VERSION` in main.js.
+  tile renderer's LOOK bumps `CACHE_VERSION` in main.js.
+- **Thumbnail throughput rules** (measured on Megabonk: 1,163 .glb + 1,209
+  .png on an RTX 5060 -- the GPU was never the bottleneck, `scene.render` is
+  ~0.3 ms). Before: ~4.5 tiles/s with the renderer busy 100% of the time.
+  After: the whole folder (2,160 tiles) in ~68 s, cached reopen ~5 s, tiles
+  pixel-identical to the old renderer (33/33 .glb, 14/14 .obj, max diff 0).
+  - `ThumbRenderer` keeps ONE stage (scene, lights, clay, backdrop; rebuilt
+    every `STAGE_REUSE` tiles) and polls readiness itself (`ready()`, 4 ms).
+    `scene.whenReadyAsync()` re-checks on a fixed 100 ms timer, which cost
+    ~120 ms per 4 ms tile. The camera stays per-tile: `setTarget()` derives
+    the angles from the camera's current position, so a shared one would
+    frame each tile from where the previous asset left it.
+  - The glTF loader runs with `skipMaterials` for tiles (clay replaces them
+    anyway); decoding a file's textures was most of its load time.
+  - `.card` has `content-visibility: auto` (+ `contain-intrinsic-height`).
+    Without it every finished tile re-laid-out and repainted all ~2,700
+    cards; that, not the 3D work, was the 100% busy renderer. Keep it.
+  - `queueThumbs` asks `cache:thumb-keys` once (one readdir) instead of one
+    `get-thumb` per asset before rendering, streams cached tiles in a small
+    pool alongside rendering, prefetches the next asset's bytes, and renders
+    in DRAWN order. Texture tiles decode straight to tile size
+    (`createImageBitmap` resize options, from the header's dimensions).
 - Arrow keys walk the library in DRAWN order (`neighbourCard`, grouped by
   folder, 2-D in grid mode); the camera's keyboard input is removed so a key
   never does two things.
 - The viewport toolbar must stay one row at 1067 px (the user's window); check
   the `.spring` width over CDP after adding a control.
+
+## Home page (asset-viewer)
+
+The app opens on a home page (markdown-viewer's landing page, in this app's
+chrome): Open Folder / Samples tiles, a "What it reads" reference box, and the
+Recent Folders list. It never re-opens last session's folder at launch -- a
+whole Unity project is a scan (and a watcher) the user should choose.
+
+- **`body.home` is the one switch.** `showHome()` / `hideHome()` in renderer.js;
+  `#home` OVERLAYS `#main` (never `display:none` on the library or the canvas,
+  so Babylon keeps its size) and hides both toolbars. `openFolder()` always
+  leaves home; Esc / the open row go back WITHOUT a rescan (`backToLibrary`).
+- **Main owns the history.** `recentFolders` in settings.json is written only by
+  `rememberFolder()` from a SUCCESSFUL `assets:list` (counts per kind, total,
+  truncated, ts). `app:set-settings` strips it; the renderer can only
+  `app:recent-folders` (each entry stat'ed -> `missing`, `open`),
+  `app:forget-folder`, `app:clear-recent`. The samples folder and NEW folders
+  that scan to 0 assets are never added. Seeding from `lastFolder` happens only
+  while `recentFolders` has never been written.
+- **While home is up it owns the keyboard** (first branch of the main keydown
+  handler; Ctrl+F is guarded too), and the watcher does not rescan the folder
+  behind it -- `homeMissedChange` defers that to the way back.
+- The "What it reads" box and the scan limits come from main (`app:folders`
+  `kinds` / `scan`, i.e. inspect.js's own lists). Never hard-code that copy.
+- Samples tile and the toolbar Samples button are disabled when samples/ holds
+  no assets (`samplesCount`): a button that opens an empty library is a dead end.
+- Clear is two clicks judged by TIMESTAMP (`CLEAR_ARM_MS`), not by a timer
+  firing -- a busy app swallowed the timer version. Armed = `.armed` class.
+- A folder dropped from Explorer onto the home page opens (`wireHomeDrop`,
+  path via `webUtils.getPathForFile` in preload). Every OTHER drop in the app is
+  `preventDefault`ed: Chromium's default navigates the window to the file.
+- Layout: the LEFT column's natural height sets the row; the list is absolute
+  inside `.home-list-wrap` and scrolls, so the columns always end on the same
+  pixel. Below 640 px tall the reads box hides and the block fills the page.
+- Verify with `tools/home-check.js [tag] [port]` (Windows node, like shoot.js):
+  32 checks driven by real CDP mouse/keyboard/drag input, seeded from repo
+  folders + one guaranteed-missing path, settings.json saved and restored. It
+  must report 32/32. shoot.js shot `00-home` asserts launch lands on home with
+  nothing scanned.
 
 ## Ad Blocking / Embedded YouTube (clear-view)
 
@@ -483,6 +567,37 @@ Deliberate design, do not regress -- large directories must open fast:
   selectors. Reference them as `var(--name)`.
 - `theme.json` is listed in the electron-builder `files` array.
 
+## File kinds (markdown-viewer)
+
+- Unity shaders (`.shader`, `.hlsl`, `.hlsli`, `.cginc`, `.compute`) are code
+  files: highlighted by the HLSL/ShaderLab grammar registered at the top of
+  renderer.js (`disableAutodetect`, so it never claims unlabelled fences).
+  pack.js must NOT list `.shader` as binary -- that silently dropped shaders
+  from every bundle.
+- `.png` / `.jpg` / `.jpeg` list behind the `{ }` code toggle and open as
+  READ-ONLY tabs whose content IS a one-line base64 data URI: Raw shows it,
+  Preview points an `<img>` at it. Rules with teeth:
+  - `makeFolderRecord` marks images `readOnly`; that is what keeps the 3 s
+    auto-save from writing base64 text over the image. main.js also refuses
+    `save-file` / `save-sibling-file` on an image, independently.
+  - `save-file-as` under an image name decodes the data URI back to bytes
+    (type must match the extension) and refuses anything else.
+  - `PREVIEW_IMAGE_TYPES` / `MAX_IMAGE_BYTES` (main.js) are mirrored by
+    `IMAGE_EXTENSIONS` / `IMAGE_MAX_BYTES` (markdown-viewer.js). 10 MB cap:
+    a 9 MB PNG opens Preview in ~0.3 s, Raw (12.6 M chars) in ~1.2 s.
+- The sidebar kind filter (`#sidebar-ext-filter`, `syncExtFilterOptions()` in
+  renderer.js) is rebuilt from `allFiles` on every `renderFileList()`, so it
+  only ever offers extensions that are listed right now and follows the `{ }`
+  toggles. A kind that vanishes falls back to `all` (also the default and the
+  state after opening a new source). Bundle meta entries are only in `all`.
+- CDP check recipe: `cmd.exe /c "node_modules\\electron\\dist\\electron.exe .
+  --remote-debugging-port=9333 --user-data-dir=%TEMP%\\mdv-probe-profile"`
+  (own profile, so a running packaged MarkdownView.exe does not collide),
+  then drive it with a Windows `node.exe` script (global `fetch`/`WebSocket`).
+- `security-smoke.js` (last checked 2026-10-04) stops at its `.ftab`
+  `cursor-grab` assertion: no `.ftab` rule sets that cursor, at HEAD either,
+  so every assertion after it is unverified until test or CSS is reconciled.
+
 ## remotion-dev (the one non-Electron app)
 
 A [Remotion](https://www.remotion.dev/) sample that renders a Doppler effect
@@ -533,11 +648,45 @@ Rules with teeth, learned the hard way:
   keep `window-all-closed` from ever firing; without `closed -> app.quit()`
   the screen stays dimmed with no UI.
 - **One overlay per display** (`Map` keyed by `display.id`, synced on
-  display-added/removed/metrics-changed and on cover-taskbar changes).
+  display-added/removed/metrics-changed). Each covers the full
+  `display.bounds`, taskbar included, at 'screen-saver' level -- there is no
+  "cover taskbar" option any more.
 - **Dimmer state lives in main** and persists to `settings.json` (opacity,
-  redTint, coverTaskbar; `enabled` always starts true, never saved). The
-  pages render it via `dimmer:get-state` + `dimmer:state` -- HTML is never
-  the source of truth.
+  redTint; `enabled` always starts true, never saved). The
+  control page renders it via `dimmer:get-state` + `dimmer:state` -- HTML is
+  never the source of truth. The overlays have no renderer logic at all:
+  main paints them (`applyOverlayLook`).
+- **The overlay is an OPAQUE window at window-level alpha, never
+  `transparent: true`.** Dim + tint collapse to one colour at one alpha
+  (`overlayLook()`), applied with `setBackgroundColor` + `setOpacity`
+  (LWA_ALPHA, blended by DWM). A `transparent: true` Chromium window is an
+  UpdateLayeredWindow (per-pixel, CPU-fed) layer: flicker-prone, and on
+  Windows 10 `setContentProtection` silently fails on it (affinity stays
+  0 -- measured, not assumed).
+- **Every window is excluded from screen capture** (`excludeFromCapture`,
+  WDA_EXCLUDEFROMCAPTURE) -- PrintScreen, Snipping Tool, OBS and screen
+  sharing see the undimmed desktop. Only on build >= 19041: older Windows
+  treats the flag as WDA_MONITOR and would record a black screen. Chromium
+  applies the affinity on first show, so check it after `show`, not at
+  creation.
+- **Z-order re-assert is atomic and lazy** (`restack()`): skip entirely while
+  the order is already right; otherwise one DeferWindowPos batch, control
+  panel on top, overlays directly beneath. Raising windows one at a time let
+  an overlay sit above the panel for a frame (a dimmed-panel flash). Call it
+  after anything that shows windows or changes their level. A window still
+  above us right after a restack is in a higher z-order band (Clock's "keep
+  on top" mini view, Explorer's ThumbnailDeviceHelperWnd and
+  EdgeUiInputWndClass -- all seen on this machine) and is put in
+  `outOfReach` instead of being fought every second. Those windows are not
+  dimmed; that needs UIAccess.
+- Testing from WSL works: run `node_modules/electron/dist/electron.exe .` in
+  the app folder, then inspect windows with a PowerShell `Add-Type` user32
+  script (GetWindowDisplayAffinity, GetLayeredWindowAttributes, GW_HWNDNEXT
+  walk) and compare a `Graphics.CopyFromScreen` mean with/without the app.
+  Killing the WSL shell does NOT always end electron.exe -- `taskkill /F /T`
+  the PID you launched. An orphaned instance keeps the single-instance lock,
+  so the next launch quits silently with exit code 0 and you end up testing
+  the OLD code: check `Get-Process electron` before every run.
 - **note-stash's default profile path is derived at runtime**, never read
   from profiles.json (the file travels between machines; absolute paths do
   not). Unreachable profiles are reported `missing`, never created.
@@ -588,8 +737,9 @@ node pack.js -i "clear-view, yt-transcript, markdown-viewer, screen-dimmer, CLAU
 ## Verification
 
 - `node --check` every modified `.js` file.
-- After UI/asset changes, launch the app once (`npx electron .` with
-  `NODE_HOME` prepended to `PATH`) and confirm the process starts clean.
+- After UI/asset changes, launch the app once (from WSL:
+  `cmd.exe /c "npx electron ."` in the app folder) and confirm the process
+  starts clean.
 - For generated images, decode the output and eyeball it before shipping.
 - `asset-viewer/asset-report.js` is the command-line face of the app:
   `node asset-report.js -i <asset> -o <out>` prints the numbers (from the same
@@ -652,13 +802,22 @@ node pack.js -i "clear-view, yt-transcript, markdown-viewer, screen-dimmer, CLAU
   dialog) and writes `shots/<pass>/*.png` plus a `report.json` whose `pass`
   flag is false if the run logged a single console error, produced no crop, or
   failed any of the in-shot assertions.
-- KNOWN ENVIRONMENT BLOCKER: `npm run build` (electron-builder) fails on this
-  machine at `packaging` with `self-signed certificate in certificate chain`
-  while fetching the winCodeSign tool -- the TLS chain here is intercepted and
-  `%LOCALAPPDATA%\electron-builder\Cache\winCodeSign` is empty. `prebuild`
-  (icons + fonts) and dev launches are unaffected. Do NOT "fix" it by
-  disabling certificate verification; the tool needs to be cached or the
-  corporate root trusted.
+- KNOWN ENVIRONMENT BLOCKER (historical): `npm run build` used to fail here
+  at `packaging` with `self-signed certificate in certificate chain` while
+  fetching the winCodeSign tool. **Last checked 2026-10-04: the Windows build
+  (`cmd.exe /c "npm run build"`) completes and signs fine** -- the tool is
+  cached now. If it comes back, do NOT "fix" it by disabling certificate
+  verification; the tool needs to be cached or the corporate root trusted.
+- `npm run build` from the LINUX npm fails with `wine is required` (it tries
+  to stamp a Windows exe from Linux). The same Linux `npm install` had also
+  rewritten package.json to floating ranges (`^43.7.7`, chokidar `^5.0.0`)
+  and swapped node_modules. Recovery: `git checkout` package.json +
+  package-lock.json, then the Windows toolchain only (see Node.js Runtime).
+- **Electron 43 has no postinstall download.** After any `npm install` the
+  binary is fetched lazily on first `npx electron .`, or explicitly with
+  `cmd.exe /c "npx install-electron --no"`. Until then
+  `node_modules/electron/dist/electron.exe` does not exist and every harness
+  (shoot.js, home-check.js) fails to spawn the app.
 
 # As A Reviewer
 the viewer should be asethetic and completely funcitonal the UI/ViewPricinPles/exporting(if there is such funcitonality inside the application) options

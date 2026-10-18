@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, screen, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const { pathToFileURL } = require('url');
 
 // Regenerate the icon assets on every dev launch so a fresh copy of the
@@ -33,18 +34,18 @@ function blockNavigation(win, pageUrl) {
 }
 
 // ---------------------------------------------------------------------------
-// State -- one source of truth lives here in main. The control window and the
-// overlays only render it: they read it at load and stay in step through the
+// State -- one source of truth lives here in main. The control window only
+// renders it: it reads it at load and stays in step through the
 // 'dimmer:state' broadcast. opacity / redTint are clamped to [0, 0.8]; the
-// booleans are coerced. opacity, redTint and coverTaskbar persist to
-// settings.json in DATA_DIR (writable when packaged -- __dirname inside an
-// app.asar is not); `enabled` always starts true and is never saved.
+// boolean is coerced. opacity and redTint persist to settings.json in
+// DATA_DIR (writable when packaged -- __dirname inside an app.asar is not);
+// `enabled` always starts true and is never saved.
 // ---------------------------------------------------------------------------
 const DATA_DIR = app.isPackaged ? app.getPath('userData') : __dirname;
 const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 const LEVEL_MAX = 0.8;
 
-const state = { opacity: 0.25, redTint: 0, enabled: true, coverTaskbar: true };
+const state = { opacity: 0.25, redTint: 0, enabled: true };
 
 const clampLevel = (v) => Math.min(LEVEL_MAX, Math.max(0, v));
 
@@ -54,7 +55,6 @@ function loadSettings() {
     if (parsed && typeof parsed === 'object') {
       if (Number.isFinite(parsed.opacity)) state.opacity = clampLevel(parsed.opacity);
       if (Number.isFinite(parsed.redTint)) state.redTint = clampLevel(parsed.redTint);
-      if ('coverTaskbar' in parsed) state.coverTaskbar = !!parsed.coverTaskbar;
     }
   } catch (_) {
     /* missing or corrupt settings -- the defaults stand */
@@ -69,7 +69,6 @@ function saveSettings() {
     fs.writeFileSync(SETTINGS_FILE, JSON.stringify({
       opacity: state.opacity,
       redTint: state.redTint,
-      coverTaskbar: state.coverTaskbar,
     }, null, 2));
   } catch (err) {
     console.error('[ScreenDimmer] settings write failed:', err.message);
@@ -81,40 +80,102 @@ function scheduleSave() {
   saveTimer = setTimeout(saveSettings, 250);
 }
 
-// Native SetWindowPos with SWP_NOREDRAW: re-asserts z-order WITHOUT the
-// repaint that Electron's moveTop() triggers (that once-a-second repaint
-// was the visible UI flicker). Falls back to moveTop() if koffi can't load
-// or a call ever returns false.
+// Screen capture. Every window of this app is excluded from capture
+// (PrintScreen, Snipping Tool, OBS display capture, Teams/Zoom sharing):
+// the dim is for the person at the monitor, not for the recording.
+// setContentProtection() maps to WDA_EXCLUDEFROMCAPTURE, which only exists
+// from Windows 10 2004 (build 19041); older builds treat it as WDA_MONITOR
+// and would record the overlay as a solid BLACK screen -- so it is off there.
+const EXCLUDE_FROM_CAPTURE = process.platform === 'win32'
+  && Number(os.release().split('.')[2]) >= 19041;
+
+// Native z-order helpers (koffi -> user32/dwmapi). Fall back to moveTop()
+// if koffi can't load or a call ever fails.
 //
 // getNativeWindowHandle() returns the HWND inside a Buffer, and koffi passes
 // a Buffer's DATA ADDRESS to a pointer parameter -- never the handle stored
 // in it -- so the HWND parameters are declared intptr_t and handed the
 // numeric value (a BigInt on 64-bit Windows).
-let nativeRaise = null;
+const hwndOf = (win) => {
+  const buf = win.getNativeWindowHandle();
+  return buf.length >= 8 ? buf.readBigInt64LE(0) : BigInt(buf.readInt32LE(0));
+};
+
+let native = null;
 try {
   const koffi = require('koffi');
   const user32 = koffi.load('user32.dll');
-  const setWindowPos = user32.func('bool __stdcall SetWindowPos(intptr_t hwnd, intptr_t insertAfter, int x, int y, int cx, int cy, uint32 flags)');
-  // HWND_TOP(0); SWP_NOSIZE|SWP_NOMOVE|SWP_NOREDRAW|SWP_NOACTIVATE|SWP_NOOWNERZORDER
-  const RAISE_FLAGS = 0x0001 | 0x0002 | 0x0008 | 0x0010 | 0x0200;
-  nativeRaise = (win) => {
-    const buf = win.getNativeWindowHandle();
-    const hwnd = buf.length >= 8 ? buf.readBigInt64LE(0) : BigInt(buf.readInt32LE(0));
-    return setWindowPos(hwnd, BigInt(0), 0, 0, 0, 0, RAISE_FLAGS);
+  const dwmapi = koffi.load('dwmapi.dll');
+  const getWindow = user32.func('intptr_t __stdcall GetWindow(intptr_t hwnd, uint32 cmd)');
+  const isWindowVisible = user32.func('bool __stdcall IsWindowVisible(intptr_t hwnd)');
+  const beginDefer = user32.func('intptr_t __stdcall BeginDeferWindowPos(int count)');
+  const deferPos = user32.func('intptr_t __stdcall DeferWindowPos(intptr_t hdwp, intptr_t hwnd, intptr_t insertAfter, int x, int y, int cx, int cy, uint32 flags)');
+  const endDefer = user32.func('bool __stdcall EndDeferWindowPos(intptr_t hdwp)');
+  const getAffinity = user32.func('bool __stdcall GetWindowDisplayAffinity(intptr_t hwnd, _Out_ uint32_t *affinity)');
+  const isWindow = user32.func('bool __stdcall IsWindow(intptr_t hwnd)');
+  const dwmGetAttr = dwmapi.func('int32 __stdcall DwmGetWindowAttribute(intptr_t hwnd, uint32 attr, _Out_ uint32_t *value, uint32 size)');
+  const GW_HWNDPREV = 3;
+  const DWMWA_CLOAKED = 14;
+  // SWP_NOSIZE|SWP_NOMOVE|SWP_NOREDRAW|SWP_NOACTIVATE|SWP_NOOWNERZORDER
+  const STACK_FLAGS = 0x0001 | 0x0002 | 0x0008 | 0x0010 | 0x0200;
+
+  // Visible to the user: shown and not cloaked (a suspended UWP app or a
+  // window on another virtual desktop is "visible" but never drawn).
+  const isShown = (hwnd) => {
+    if (!isWindowVisible(hwnd)) return false;
+    const cloaked = [0];
+    return dwmGetAttr(hwnd, DWMWA_CLOAKED, cloaked, 4) !== 0 || cloaked[0] === 0;
+  };
+
+  // Windows that stay above us even straight after a restack. They live in a
+  // higher z-order band than any ordinary top-most window (the Clock app's
+  // "keep on top" mini view, Explorer's 1x1 ThumbnailDeviceHelperWnd) and
+  // cannot be beaten without UIAccess, so they are ignored rather than
+  // fought every second, forever.
+  const outOfReach = new Set();
+
+  native = {
+    // The first window that breaks `order` (top first) as the top of the
+    // z-order, or null when the order is already right: walking up from the
+    // last window meets our windows in sequence and nothing else the user
+    // can see.
+    blocker(order) {
+      let i = order.length - 1;
+      let hwnd = order[i--];
+      for (let guard = 0; guard < 1024; guard++) {
+        hwnd = BigInt(getWindow(hwnd, GW_HWNDPREV));
+        if (hwnd === 0n) return i < 0 ? null : order[i];
+        if (i >= 0 && hwnd === order[i]) { i--; continue; }
+        if (outOfReach.has(hwnd)) continue;
+        if (order.includes(hwnd) || isShown(hwnd)) return hwnd;
+      }
+      return order[0];
+    },
+    markOutOfReach(hwnd) {
+      for (const h of outOfReach) if (!isWindow(h)) outOfReach.delete(h);
+      outOfReach.add(hwnd);
+    },
+    // One atomic DeferWindowPos batch: order[0] to HWND_TOP, each following
+    // window directly below the previous one. No intermediate state where an
+    // overlay sits above the control panel ever reaches the screen.
+    restack(order) {
+      let hdwp = beginDefer(order.length);
+      let after = 0n;
+      for (const hwnd of order) {
+        if (!hdwp) return false;
+        hdwp = deferPos(hdwp, hwnd, after, 0, 0, 0, 0, STACK_FLAGS);
+        after = hwnd;
+      }
+      return !!hdwp && endDefer(hdwp);
+    },
+    affinity(hwnd) {
+      const out = [0];
+      return getAffinity(hwnd, out) ? out[0] : -1;
+    },
   };
 } catch (err) {
   console.error('[ScreenDimmer] koffi unavailable, using moveTop() fallback:', err.message);
 }
-
-let nativeRaiseFailed = false;
-const raiseToTop = (win) => {
-  if (nativeRaise && !nativeRaiseFailed) {
-    if (nativeRaise(win)) return;
-    nativeRaiseFailed = true;
-    console.error('[ScreenDimmer] SetWindowPos returned false, using moveTop() fallback.');
-  }
-  win.moveTop();
-};
 
 // One instance only: a second launch would share the userData profile (the
 // locked GPUCache / "Unable to move the cache" errors) and stack a second
@@ -134,30 +195,87 @@ if (!gotSingleInstanceLock) {
 
 // One overlay per display, keyed by display.id. syncOverlays() is the only
 // place overlays are created or destroyed: it runs at startup and whenever
-// the display set or the cover-taskbar setting changes.
+// the display set changes. Each overlay covers its WHOLE display, taskbar
+// included, at the 'screen-saver' level.
 const overlays = new Map(); // display.id -> BrowserWindow
 let controlWindow = null;
 
-function overlayBounds(display) {
-  return state.coverTaskbar ? display.bounds : display.workArea;
+// The overlay is ONE uniform colour at ONE window-level alpha, not a
+// transparent page. Stacking the dim layer (black, a) and the tint layer
+// (rgb(255,40,0), r) over the screen gives exactly
+//   alpha = 1 - (1 - a)(1 - r),  colour = rgb(255,40,0) * r / alpha
+// which is what an opaque window at setOpacity(alpha) paints. Why not
+// `transparent: true`: Chromium renders those through UpdateLayeredWindow
+// (per-pixel alpha, re-uploaded by the CPU on every repaint), which
+// Windows 10 refuses to exclude from capture (SetWindowDisplayAffinity
+// silently stays WDA_NONE), and that CPU-fed full-screen layer is the
+// flicker-prone path. A constant-alpha (LWA_ALPHA) window is blended by DWM
+// with no further involvement from us.
+// alpha tops out at 1 - 0.2 * 0.2 = 0.96, so the window never counts as
+// opaque to other apps' occlusion checks (Chromium stops painting windows
+// it believes are fully covered).
+function overlayLook() {
+  const alpha = 1 - (1 - state.opacity) * (1 - state.redTint);
+  const k = alpha > 0 ? state.redTint / alpha : 0;
+  const hex = (v) => Math.round(v).toString(16).padStart(2, '0');
+  return { color: `#${hex(255 * k)}${hex(40 * k)}00`, alpha };
+}
+
+// Per-overlay record of what was last applied, so a repeated sync (e.g. a
+// spurious display-metrics-changed from any app broadcasting a settings
+// change) touches nothing: every redundant setBounds() is a window move,
+// every redundant setBackgroundColor() a repaint.
+const applied = new WeakMap(); // BrowserWindow -> { color, alpha }
+
+function appliedOf(win) {
+  let rec = applied.get(win);
+  if (!rec) applied.set(win, (rec = {}));
+  return rec;
+}
+
+function applyOverlayLook(win) {
+  const rec = appliedOf(win);
+  const { color, alpha } = overlayLook();
+  if (rec.color !== color) { win.setBackgroundColor(color); rec.color = color; }
+  if (rec.alpha !== alpha) { win.setOpacity(alpha); rec.alpha = alpha; }
 }
 
 function applyOverlayBounds(win, display) {
-  const { x, y, width, height } = overlayBounds(display);
-  win.setBounds({ x, y, width, height });
-  win.setAlwaysOnTop(true, state.coverTaskbar ? 'screen-saver' : 'pop-up-menu');
+  const { x, y, width, height } = display.bounds;
+  const cur = win.getBounds();
+  if (cur.x !== x || cur.y !== y || cur.width !== width || cur.height !== height) {
+    win.setBounds({ x, y, width, height });
+  }
 }
 
 function applyOverlayVisibility(win) {
   if (state.enabled) {
-    if (!win.isVisible()) win.show();
+    if (!win.isVisible()) win.showInactive();
   } else if (win.isVisible()) {
     win.hide();
   }
 }
 
+// Exclude a window from screen capture and say so if Windows did not take it.
+// Chromium only applies the affinity once the window is shown, so a hidden
+// window is checked on its first 'show'.
+function excludeFromCapture(win, label) {
+  if (!EXCLUDE_FROM_CAPTURE) return;
+  win.setContentProtection(true);
+  if (!native) return;
+  const check = () => {
+    if (win.isDestroyed()) return;
+    const affinity = native.affinity(hwndOf(win));
+    if (affinity !== 0x11) {
+      console.error(`[ScreenDimmer] ${label}: capture exclusion not applied (affinity ${affinity}).`);
+    }
+  };
+  if (win.isVisible()) check(); else win.once('show', check);
+}
+
 function createOverlayWindow(display) {
-  const { x, y, width, height } = overlayBounds(display);
+  const { x, y, width, height } = display.bounds;
+  const { color } = overlayLook();
 
   const win = new BrowserWindow({
     x: x,
@@ -165,8 +283,12 @@ function createOverlayWindow(display) {
     width: width,
     height: height,
     icon: iconPath,
-    transparent: true,
+    transparent: false,
+    backgroundColor: color,
     frame: false,
+    // No WS_THICKFRAME: no resize border and no show/hide window animation
+    // on toggle (transparent windows used to get this implicitly).
+    thickFrame: false,
     alwaysOnTop: true,
     skipTaskbar: true,
     focusable: false,
@@ -175,14 +297,20 @@ function createOverlayWindow(display) {
     movable: false,
     show: false,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
     },
   });
 
+  // setOpacity() makes it an LWA_ALPHA layered window, setIgnoreMouseEvents()
+  // adds WS_EX_TRANSPARENT (click-through), and content protection goes on
+  // the finished window -- the order the capture check was verified with.
+  appliedOf(win).color = color;
+  applyOverlayLook(win);
+  win.setAlwaysOnTop(true, 'screen-saver');
   win.setIgnoreMouseEvents(true);
+  excludeFromCapture(win, 'overlay');
   blockNavigation(win, OVERLAY_URL);
   win.loadFile('overlay.html');
   // Mixed-DPI: the real geometry is only settled once the page is up, so the
@@ -212,6 +340,40 @@ function syncOverlays() {
       overlays.delete(id);
     }
   }
+  restack();
+}
+
+// Windows merges ALL top-most windows (across processes) into one band
+// where the most recently raised window wins -- Electron's level names only
+// order windows within this process. The overlays are focusable:false and
+// never get activated, so another app's top-most window (e.g. clear-view, a
+// tooltip, a taskbar thumbnail) pops ABOVE the dim layer. restack() puts
+// the control panel on top and the overlays directly beneath it.
+//
+// Two rules keep this from flickering:
+// - Nothing is moved while the order is already right (the common case),
+//   so the once-a-second re-assert costs a few GetWindow calls and no
+//   z-order change at all.
+// - When it does move, it is ONE DeferWindowPos batch. Raising the windows
+//   one by one put every overlay above the control panel for a moment, and
+//   any DWM frame composed in that gap showed the panel dimmed.
+let nativeStackFailed = false;
+function restack() {
+  const wins = [controlWindow, ...overlays.values()].filter((w) =>
+    w && !w.isDestroyed() && w.isVisible() && !w.isMinimized());
+  if (!wins.length) return;
+  if (native && !nativeStackFailed) {
+    const order = wins.map(hwndOf);
+    if (native.blocker(order) === null) return;
+    if (native.restack(order)) {
+      const still = native.blocker(order);
+      if (still !== null && !order.includes(still)) native.markOutOfReach(still);
+      return;
+    }
+    nativeStackFailed = true;
+    console.error('[ScreenDimmer] DeferWindowPos failed, using moveTop() fallback.');
+  }
+  for (let i = wins.length - 1; i >= 0; i--) wins[i].moveTop();
 }
 
 function createControlWindow() {
@@ -239,11 +401,12 @@ function createControlWindow() {
   const bringToFront = () => {
     if (win.isDestroyed()) return;
     win.setAlwaysOnTop(true, 'screen-saver');
-    win.moveTop();
+    restack();
   };
   bringToFront();
   win.on('show', bringToFront);
   win.on('restore', bringToFront);
+  excludeFromCapture(win, 'control window');
 
   win.setMenu(null);
   blockNavigation(win, INDEX_URL);
@@ -289,30 +452,14 @@ app.whenReady().then(() => {
   screen.on('display-removed', syncOverlays);
   screen.on('display-metrics-changed', syncOverlays);
 
-  // Windows merges ALL top-most windows (across processes) into one band
-  // where the most recently clicked window wins -- Electron's level names
-  // only order windows within this process. Since the overlays are
-  // focusable:false they never get activated, so another app's top-most
-  // window (e.g. clear-view) would pop ABOVE the dim layer once clicked.
-  // Re-assert the stack order every second: overlays above everything,
-  // control panel above the overlays. Uses the native SWP_NOREDRAW raise
-  // (see above) so the re-assert causes no repaint, hence no flicker;
-  // setAlwaysOnTop()/moveTop() here would flash the UI every second.
-  setInterval(() => {
-    for (const win of overlays.values()) {
-      if (!win.isDestroyed() && win.isVisible()) raiseToTop(win);
-    }
-    if (controlWindow && !controlWindow.isDestroyed() && controlWindow.isVisible()) {
-      raiseToTop(controlWindow);
-    }
-  }, 1000);
+  // Re-assert the stack order every second (see restack()).
+  setInterval(restack, 1000);
 });
 
+// Only the control page renders state; the overlays are painted by main
+// (applyOverlayLook) and have no renderer logic at all.
 function broadcastState() {
-  const snapshot = { opacity: state.opacity, redTint: state.redTint, enabled: state.enabled, coverTaskbar: state.coverTaskbar };
-  for (const win of overlays.values()) {
-    if (!win.isDestroyed()) win.webContents.send('dimmer:state', snapshot);
-  }
+  const snapshot = { opacity: state.opacity, redTint: state.redTint, enabled: state.enabled };
   if (controlWindow && !controlWindow.isDestroyed()) {
     controlWindow.webContents.send('dimmer:state', snapshot);
   }
@@ -322,7 +469,6 @@ ipcMain.handle('dimmer:get-state', () => ({
   opacity: state.opacity,
   redTint: state.redTint,
   enabled: state.enabled,
-  coverTaskbar: state.coverTaskbar,
 }));
 
 // Mutating messages are accepted from the control window only -- the
@@ -333,7 +479,6 @@ const fromControl = (event) =>
 ipcMain.on('dimmer:set-state', (event, patch) => {
   if (!fromControl(event) || !patch || typeof patch !== 'object') return;
   let enabledChanged = false;
-  let boundsChanged = false;
   if ('opacity' in patch) {
     const v = Number(patch.opacity);
     if (Number.isFinite(v)) state.opacity = clampLevel(v);
@@ -346,17 +491,12 @@ ipcMain.on('dimmer:set-state', (event, patch) => {
     const v = !!patch.enabled;
     if (v !== state.enabled) { state.enabled = v; enabledChanged = true; }
   }
-  if ('coverTaskbar' in patch) {
-    const v = !!patch.coverTaskbar;
-    if (v !== state.coverTaskbar) { state.coverTaskbar = v; boundsChanged = true; }
+  for (const win of overlays.values()) {
+    if (win.isDestroyed()) continue;
+    applyOverlayLook(win);
+    if (enabledChanged) applyOverlayVisibility(win);
   }
-  if (boundsChanged) {
-    syncOverlays();
-  } else if (enabledChanged) {
-    for (const win of overlays.values()) {
-      if (!win.isDestroyed()) applyOverlayVisibility(win);
-    }
-  }
+  if (enabledChanged) restack();
   broadcastState();
   scheduleSave();
 });

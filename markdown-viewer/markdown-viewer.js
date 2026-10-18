@@ -15,8 +15,14 @@
         props: 'xml', targets: 'xml', resx: 'xml', config: 'xml', nuspec: 'xml', xaml: 'xml',
         ini: 'ini', cfg: 'ini', conf: 'ini', env: 'ini',
         diff: 'diff', patch: 'diff',
+        // Unity shaders: grammar registered in renderer.js
+        shader: 'shaderlab', hlsl: 'hlsl', hlsli: 'hlsl', cginc: 'hlsl', compute: 'hlsl',
     });
     const MD_EXTENSIONS = Object.freeze(['md', 'markdown', 'txt']);
+    // Mirror of main.js PREVIEW_IMAGE_TYPES / MAX_IMAGE_BYTES: listed behind
+    // the code toggle, opened read-only as a data URI.
+    const IMAGE_EXTENSIONS = Object.freeze(['png', 'jpg', 'jpeg']);
+    const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
     // Mirror of main.js BINARY_EXTS (extensionless, for filename checks).
     // Anything not listed here is treated as a text file.
     const BINARY_EXTENSIONS = Object.freeze([
@@ -43,11 +49,16 @@
     let folderOpenBusy = false;
 
     // Every file the main process lists is guaranteed text (known text
-    // extension or NUL-sniffed), so "code file" simply means "not markdown".
+    // extension or NUL-sniffed) or a previewable image, so "code file" simply
+    // means "not markdown" -- images ride the same { } toggle.
     function isCodeFile(filePath) {
         if (!filePath) return false;
         const extension = filePath.split('.').pop().toLowerCase();
         return !MD_EXTENSIONS.includes(extension);
+    }
+
+    function isImageFile(filePath) {
+        return !!filePath && IMAGE_EXTENSIONS.includes(filePath.split('.').pop().toLowerCase());
     }
 
     function getCodeLang(filePath) {
@@ -253,7 +264,7 @@
         const button = $('btn-code-preview');
         button.classList.toggle('active', codePreviewEnabled);
         button.setAttribute('aria-pressed', String(codePreviewEnabled));
-        button.title = codePreviewEnabled ? 'Hide code files' : 'Show all text/code files (any non-binary file)';
+        button.title = codePreviewEnabled ? 'Hide code files' : 'Show all text/code files (any non-binary file) and .png/.jpg images';
     }
 
     async function toggleGlobalCodePreview(context) {
@@ -339,6 +350,7 @@
 
     window.MarkdownViewer = Object.freeze({
         CODE_EXTENSIONS,
+        IMAGE_MAX_BYTES,
         bindFileSystemEvents,
         clearCodeScans,
         clearRecentFolders,
@@ -348,6 +360,7 @@
         isCodePreviewEnabled,
         isCodeScanPending,
         isCodeVisible,
+        isImageFile,
         isSupportedTextName,
         openFolderByPath,
         openFolderSource,

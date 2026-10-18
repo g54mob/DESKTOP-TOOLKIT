@@ -1,0 +1,1688 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; font-src 'self'; media-src 'self' blob: data:; object-src 'none'; frame-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'" />
+<title>General.Utils</title>
+<script src="theme-bootstrap.js"></script>
+<style>
+/* -- Reset --------------------------------------------------- */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* ------------------------------------------------------------
+   Retro Windows chrome, dark palette (matches markdown-viewer).
+   All palette tokens live in theme.json and are applied before
+   first paint by theme-bootstrap.js.
+   ------------------------------------------------------------ */
+:root {
+    --font-ui:    var(--font-mono);
+    --font-prose: var(--font-mono);
+    --font-code:  var(--font-mono);
+
+    /* Raised: light top-left, dark bottom-right */
+    --bevel-out:
+        inset -1px -1px 0 var(--sh-outer),
+        inset  1px  1px 0 var(--hi-outer),
+        inset -2px -2px 0 var(--sh-inner),
+        inset  2px  2px 0 var(--hi-inner);
+
+    /* Pressed: light source flipped */
+    --bevel-in:
+        inset  1px  1px 0 var(--sh-outer),
+        inset -1px -1px 0 var(--hi-outer),
+        inset  2px  2px 0 var(--sh-inner),
+        inset -2px -2px 0 var(--hi-inner);
+
+    /* Sunken well for text fields and list boxes */
+    --bevel-field:
+        inset  1px  1px 0 var(--sh-outer),
+        inset -1px -1px 0 var(--hi-outer),
+        inset  2px  2px 0 var(--sh-inner);
+
+    /* Single-line groove for separators and status panels */
+    --bevel-groove:
+        inset  1px  1px 0 var(--sh-inner),
+        inset -1px -1px 0 var(--hi-inner);
+}
+
+html, body { height: 100%; overflow: hidden; }
+body {
+    font-family: var(--font-ui);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 12px;
+    line-height: 1.45;
+    cursor: var(--cursor-default);
+    user-select: none;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+    outline: 1px dotted var(--text-dim);
+    outline-offset: -4px;
+}
+
+::selection {
+    background: var(--sel);
+    color: inherit;
+    text-shadow: none;
+}
+
+/* -- Chunky beveled scrollbars ------------------------------- */
+::-webkit-scrollbar { width: 16px; height: 16px; }
+::-webkit-scrollbar-track { background: var(--face-lo); box-shadow: var(--bevel-field); }
+::-webkit-scrollbar-thumb { background: var(--face); box-shadow: var(--bevel-out); border: 0; }
+::-webkit-scrollbar-thumb:hover { background: var(--face-hi); }
+::-webkit-scrollbar-corner { background: var(--face); }
+
+/* -- App Shell ----------------------------------------------- */
+#app { display: flex; flex-direction: column; height: 100vh; background: var(--face); }
+
+/* -- Header -------------------------------------------------- */
+#hdr {
+    height: var(--hdr);
+    min-height: var(--hdr);
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 6px;
+    background: var(--face);
+    box-shadow: inset 0 1px 0 var(--hi-outer), inset 0 -1px 0 var(--sh-outer), inset 0 -2px 0 var(--sh-inner);
+    z-index: 30;
+    -webkit-app-region: drag;
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+#hdr::-webkit-scrollbar { height: 0; }
+#hdr * { -webkit-app-region: no-drag; }
+
+#logo {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-shrink: 0;
+    background: transparent;
+    border: none;
+    cursor: var(--cursor-pointer);
+    padding: 2px 4px 2px 2px;
+    font-family: var(--font-ui);
+}
+.logo-badge {
+    width: 26px;
+    height: 26px;
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.logo-badge img {
+    width: 78%;
+    height: 78%;
+    display: block;
+    image-rendering: pixelated;
+}
+.logo-text {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text);
+    white-space: nowrap;
+}
+.logo-text em { font-style: normal; color: var(--accent); }
+#logo:hover .logo-text { color: var(--text-bright); }
+#logo:active .logo-badge { box-shadow: var(--bevel-in); }
+
+#active-util-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 8px;
+    background: var(--badge-face);
+    box-shadow: var(--bevel-field);
+    color: var(--badge-border);
+    font-family: var(--font-code);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+#active-util-badge img {
+    width: 13px;
+    height: 13px;
+    image-rendering: pixelated;
+}
+
+/* -- View tab strip (Reader / Markdown / Split) -------------- */
+#hdr-mid { flex: 1; display: flex; justify-content: center; min-width: 0; }
+#tabs {
+    display: flex;
+    align-items: center;
+    background: var(--face-lo);
+    box-shadow: var(--bevel-field);
+    padding: 3px;
+    gap: 2px;
+}
+.t-btn {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 13px;
+    border: none;
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    color: var(--text-dim);
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: var(--cursor-pointer);
+    white-space: nowrap;
+}
+.t-btn:hover { background: var(--face-hi); color: var(--text); }
+.t-btn.on {
+    background: var(--face-lo);
+    box-shadow: var(--bevel-in);
+    color: var(--accent);
+    padding: 5px 12px 3px 14px;
+}
+
+/* -- Shared push-buttons & controls -------------------------- */
+.hbtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    min-height: 24px;
+    border: none;
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: 11px;
+    cursor: var(--cursor-pointer);
+    white-space: nowrap;
+}
+.hbtn .btn-ico {
+    width: 14px;
+    height: 14px;
+    display: block;
+    image-rendering: pixelated;
+}
+.hbtn:hover:not(:disabled) { background: var(--face-hi); }
+.hbtn:active:not(:disabled) { box-shadow: var(--bevel-in); padding: 5px 9px 3px 11px; }
+.hbtn:disabled, .icon-btn:disabled {
+    opacity: var(--readonly-opacity);
+    cursor: var(--cursor-blocked);
+    box-shadow: var(--bevel-field);
+}
+.hbtn.primary {
+    color: var(--accent);
+    font-weight: 700;
+    outline: 1px solid var(--sh-outer);
+    outline-offset: 0;
+}
+.hbtn.active {
+    box-shadow: var(--bevel-in);
+    background: var(--face-lo);
+    color: var(--accent);
+    font-weight: 700;
+}
+
+.icon-btn {
+    width: 26px;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    color: var(--text);
+    cursor: var(--cursor-pointer);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    flex-shrink: 0;
+}
+.icon-btn:hover:not(:disabled) { background: var(--face-hi); }
+.icon-btn:active:not(:disabled) { box-shadow: var(--bevel-in); padding: 2px 0 0 2px; }
+.icon-btn.active {
+    box-shadow: var(--bevel-in);
+    background: var(--face-lo);
+    color: var(--accent);
+    padding: 2px 0 0 2px;
+}
+
+#hdr-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+
+.hdr-select {
+    height: 24px;
+    padding: 0 6px;
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    border: none;
+    color: var(--text);
+    font-family: var(--font-code);
+    font-size: 11px;
+    cursor: var(--cursor-pointer);
+}
+.hdr-select option {
+    background: var(--face);
+    color: var(--text);
+    font-family: var(--font-code);
+}
+
+#font-ctrl {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 7px;
+    height: 26px;
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    font-size: 10px;
+    color: var(--text-dim);
+    white-space: nowrap;
+}
+#font-ctrl .wlbl { font-family: var(--font-code); font-size: 10px; }
+#font-size-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 56px;
+    height: 6px;
+    background: var(--face-lo);
+    box-shadow: var(--bevel-field);
+    outline: none;
+    cursor: var(--cursor-pointer);
+}
+#font-size-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 9px;
+    height: 16px;
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    cursor: var(--cursor-pointer);
+}
+#font-size-val {
+    font-family: var(--font-code);
+    font-size: 10px;
+    color: var(--accent);
+    min-width: 28px;
+    text-align: right;
+}
+
+/* -- Main split layout --------------------------------------- */
+#main {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    position: relative;
+    overflow: hidden;
+}
+
+/* -- Left Sidebar (Utilities + History) ---------------------- */
+#util-sidebar {
+    width: var(--sidebar-w);
+    min-width: 210px;
+    max-width: 480px;
+    background: var(--face);
+    box-shadow: inset -1px 0 0 var(--sh-outer), inset -2px 0 0 var(--sh-inner);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    position: relative;
+    z-index: 25;
+    overflow: hidden;
+}
+#util-sidebar.collapsed {
+    width: 0 !important;
+    min-width: 0 !important;
+    box-shadow: none;
+}
+#sidebar-resize {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 5px;
+    height: 100%;
+    cursor: var(--cursor-resize-ew);
+    z-index: 10;
+}
+#sidebar-resize:hover, #sidebar-resize.dragging { background: var(--accent-dk); }
+
+.sb-section-cap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 3px 6px 3px 8px;
+    background: var(--accent-dk);
+    color: var(--on-accent);
+    font-family: var(--font-ui);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    flex-shrink: 0;
+}
+.sb-section-cap .cap-sub {
+    color: var(--title-dim);
+    font-weight: 400;
+    text-transform: none;
+    letter-spacing: 0;
+    margin-left: auto;
+}
+.sb-mini-btn {
+    height: 18px;
+    padding: 0 7px;
+    border: none;
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: 10px;
+    cursor: var(--cursor-pointer);
+    flex-shrink: 0;
+}
+.sb-mini-btn:hover:not(:disabled) { background: var(--face-hi); }
+.sb-mini-btn:active:not(:disabled) { box-shadow: var(--bevel-in); }
+.sb-mini-btn:disabled { opacity: var(--readonly-opacity); cursor: var(--cursor-blocked); }
+.sb-mini-btn.armed {
+    background: var(--field);
+    color: var(--accent);
+    font-weight: 700;
+    box-shadow: inset 0 0 0 1px var(--accent), var(--bevel-in);
+}
+
+.sb-filter-row {
+    display: flex;
+    gap: 4px;
+    padding: 5px 6px;
+    background: var(--face);
+    flex-shrink: 0;
+}
+.sb-input {
+    flex: 1;
+    min-width: 0;
+    height: 23px;
+    padding: 0 6px;
+    background: var(--field);
+    box-shadow: var(--bevel-field);
+    border: none;
+    color: var(--text);
+    font-family: var(--font-code);
+    font-size: 11px;
+    outline: none;
+    cursor: var(--cursor-text);
+}
+.sb-input::placeholder { color: var(--text-muted); }
+.sb-input:focus { color: var(--text-bright); }
+
+#util-list {
+    margin: 0 6px 6px;
+    padding: 3px;
+    background: var(--field);
+    box-shadow: var(--bevel-field);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex-shrink: 0;
+}
+.util-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 7px;
+    background: transparent;
+    border: none;
+    color: var(--text);
+    font-family: var(--font-code);
+    text-align: left;
+    cursor: var(--cursor-pointer);
+    width: 100%;
+}
+.util-item:hover { background: var(--face-lo); }
+.util-item.active {
+    background: var(--accent-dk);
+    color: var(--on-accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+.util-item img {
+    width: 22px;
+    height: 22px;
+    image-rendering: pixelated;
+    flex-shrink: 0;
+}
+.util-item-info { flex: 1; min-width: 0; }
+.util-item-name {
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.util-item-desc {
+    font-size: 9.5px;
+    color: var(--text-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.util-item.active .util-item-desc { color: var(--title-dim); }
+.util-item-tag {
+    padding: 1px 5px;
+    font-size: 9px;
+    font-weight: 700;
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    color: var(--accent);
+    flex-shrink: 0;
+}
+.util-item.active .util-item-tag {
+    background: var(--field);
+    color: var(--on-accent);
+}
+
+#history-list {
+    flex: 1;
+    margin: 5px 6px 6px;
+    padding: 3px;
+    background: var(--field);
+    box-shadow: var(--bevel-field);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-height: 0;
+}
+.hist-row {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 6px 7px;
+    cursor: var(--cursor-pointer);
+    color: var(--text);
+    border-bottom: 1px solid var(--hairline);
+}
+.hist-row:hover { background: var(--face-lo); }
+.hist-row.active {
+    background: var(--accent-mid);
+    box-shadow: inset 2px 0 0 var(--accent);
+}
+.hist-row img {
+    width: 16px;
+    height: 16px;
+    image-rendering: pixelated;
+    margin-top: 2px;
+    flex-shrink: 0;
+}
+.hist-info { flex: 1; min-width: 0; padding-right: 18px; }
+.hist-title {
+    font-family: var(--font-code);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.hist-meta {
+    font-family: var(--font-code);
+    font-size: 9.5px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 2px;
+}
+.hist-del {
+    position: absolute;
+    top: 6px;
+    right: 5px;
+    width: 17px;
+    height: 17px;
+    border: none;
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: 9px;
+    cursor: var(--cursor-pointer);
+    opacity: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.hist-row:hover .hist-del { opacity: 1; }
+.hist-del:hover { background: var(--red); color: var(--on-accent); }
+.hist-empty {
+    margin: auto;
+    padding: 18px 12px;
+    text-align: center;
+    font-size: 10.5px;
+    color: var(--text-muted);
+    line-height: 1.5;
+}
+
+#sidebar-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px;
+    box-shadow: inset 0 1px 0 var(--sh-outer), inset 0 2px 0 var(--hi-inner);
+    font-family: var(--font-code);
+    font-size: 10px;
+    color: var(--text-dim);
+    flex-shrink: 0;
+}
+
+/* -- Content Area -------------------------------------------- */
+#content-area {
+    flex: 1;
+    min-width: 0;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+}
+
+/* -- Utility Hub Overlay (#landing, matches markdown-viewer) - */
+#landing {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: safe center;
+    gap: 14px;
+    background: var(--bg);
+    padding: 22px;
+    overflow-y: auto;
+}
+#landing.hidden { display: none; }
+
+.land-hero, #land-row { width: 100%; max-width: 980px; }
+
+.land-hero {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+    padding-bottom: 12px;
+    box-shadow: inset 0 -1px 0 var(--sh-outer), inset 0 -2px 0 var(--hi-inner);
+}
+.land-hero-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.land-title {
+    font-family: var(--font-ui);
+    font-size: 21px;
+    font-weight: 700;
+    color: var(--text);
+    letter-spacing: -0.02em;
+    text-shadow: 2px 2px 0 var(--sh-outer);
+}
+.land-title em { font-style: normal; color: var(--accent); }
+.land-tagline {
+    font-family: var(--font-ui);
+    font-size: 12px;
+    color: var(--text-dim);
+}
+
+#land-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 12px;
+}
+
+.land-card {
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    padding: 3px;
+    display: flex;
+    flex-direction: column;
+}
+.land-col-left { flex: 1 1 520px; min-width: 300px; }
+.land-col-right { flex: 1 1 340px; min-width: 280px; }
+
+.card-chrome {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 3px 3px 6px;
+    margin-bottom: 3px;
+    background: var(--accent-dk);
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--on-accent);
+}
+.card-chrome .chrome-ico {
+    width: 14px;
+    height: 14px;
+    image-rendering: pixelated;
+    flex-shrink: 0;
+}
+.card-chrome .tab-lbl {
+    color: var(--on-accent);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.card-chrome .chrome-sub {
+    margin-left: auto;
+    margin-right: 4px;
+    font-size: 10px;
+    font-weight: 400;
+    color: var(--title-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.dot {
+    width: 17px;
+    height: 15px;
+    flex-shrink: 0;
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-ui);
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1;
+}
+.dot-r::after { content: "\2013"; }
+.dot-y::after { content: "\25A1"; }
+.dot-g::after { content: "\00D7"; }
+
+.hub-well {
+    flex: 1;
+    background: var(--field);
+    box-shadow: var(--bevel-field);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.hub-tool-card {
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.hub-tool-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+.hub-tool-top img {
+    width: 40px;
+    height: 40px;
+    image-rendering: pixelated;
+    flex-shrink: 0;
+}
+.hub-tool-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text-bright);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.hub-tool-desc {
+    margin-top: 2px;
+    font-size: 11px;
+    color: var(--text-dim);
+    line-height: 1.45;
+}
+.hub-quick-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.hub-spec-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 8px;
+    padding: 7px 8px;
+    background: var(--face-lo);
+    box-shadow: var(--bevel-field);
+    font-size: 10px;
+    color: var(--text-dim);
+}
+.hub-spec-grid b { color: var(--text); }
+
+#hub-history-list {
+    flex: 1;
+    background: var(--field);
+    box-shadow: var(--bevel-field);
+    padding: 4px;
+    overflow-y: auto;
+    min-height: 220px;
+    max-height: 440px;
+}
+
+/* -- Workspace (#workspace) ---------------------------------- */
+#workspace {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 8px;
+    gap: 8px;
+    background: var(--bg);
+}
+
+/* -- Top Control Deck ---------------------------------------- */
+#control-deck {
+    flex-shrink: 0;
+}
+.deck-body {
+    background: var(--face-lo);
+    box-shadow: var(--bevel-field);
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+.deck-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.deck-row.hidden { display: none; }
+.deck-lbl {
+    font-family: var(--font-code);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    min-width: 52px;
+}
+.deck-input {
+    flex: 1;
+    min-width: 140px;
+    height: 26px;
+    padding: 0 8px;
+    background: var(--field);
+    box-shadow: var(--bevel-field);
+    border: none;
+    color: var(--text-bright);
+    font-family: var(--font-code);
+    font-size: 12px;
+    outline: none;
+    cursor: var(--cursor-text);
+}
+.deck-input::placeholder { color: var(--text-muted); }
+.deck-input:focus { box-shadow: var(--bevel-field), inset 0 0 0 1px var(--accent-dk); }
+
+#search-input {
+    width: 240px;
+    height: 24px;
+    padding: 0 8px;
+    background: var(--field);
+    box-shadow: var(--bevel-field);
+    border: none;
+    color: var(--text);
+    font-family: var(--font-code);
+    font-size: 11px;
+    outline: none;
+    cursor: var(--cursor-text);
+}
+#search-input::placeholder { color: var(--text-muted); }
+
+#search-count {
+    font-family: var(--font-code);
+    font-size: 10.5px;
+    color: var(--accent);
+    min-width: 64px;
+}
+
+.deck-sep {
+    width: 1px;
+    height: 18px;
+    background: var(--sh-outer);
+    box-shadow: 1px 0 0 var(--hi-inner);
+    margin: 0 2px;
+}
+
+#status-msg {
+    margin-left: auto;
+    font-family: var(--font-code);
+    font-size: 11px;
+    color: var(--text-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 460px;
+}
+#status-msg.ok { color: var(--ok); }
+#status-msg.err { color: var(--red); }
+#status-msg.busy { color: var(--amber); }
+
+/* -- Progress Bar Row (for video container & Whisper ASR) ---- */
+#progress-row {
+    display: none;
+    align-items: center;
+    gap: 8px;
+}
+#progress-row.show { display: flex; }
+.prog-track {
+    flex: 1;
+    height: 14px;
+    background: var(--field);
+    box-shadow: var(--bevel-field);
+    padding: 2px;
+}
+.prog-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--accent);
+    box-shadow: inset 0 1px 0 var(--hi-outer);
+}
+#progress-label {
+    font-family: var(--font-code);
+    font-size: 10.5px;
+    color: var(--amber);
+    min-width: 210px;
+    text-align: right;
+}
+
+/* -- Loaded Video Metadata Strip ----------------------------- */
+#video-meta-strip {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 8px;
+    background: var(--field);
+    box-shadow: var(--bevel-field);
+    flex-wrap: wrap;
+}
+#video-meta-strip.show { display: flex; }
+.meta-left {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
+}
+#meta-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-bright);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#meta-author {
+    font-size: 11px;
+    color: var(--accent);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+#meta-url {
+    font-size: 10.5px;
+    color: var(--blue);
+    text-decoration: underline;
+    cursor: var(--cursor-pointer);
+    background: transparent;
+    border: none;
+    font-family: var(--font-code);
+    flex-shrink: 0;
+    max-width: 260px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#meta-url:hover { color: var(--on-accent); }
+.meta-chips {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+}
+.meta-chip {
+    padding: 1px 6px;
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    font-family: var(--font-code);
+    font-size: 10px;
+    color: var(--text-dim);
+}
+.meta-chip b { color: var(--text); }
+
+/* -- View Panels Container ----------------------------------- */
+#view-panels {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    display: flex;
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    padding: 3px;
+}
+
+.panel {
+    display: none;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+}
+.panel.on { display: flex; }
+
+/* -- Empty State Overlay inside #view-panels ----------------- */
+#empty-state {
+    position: absolute;
+    inset: 3px;
+    z-index: 10;
+    background: var(--field);
+    box-shadow: var(--bevel-field);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    gap: 14px;
+}
+#empty-state.hidden { display: none; }
+.empty-box {
+    width: 100%;
+    max-width: 660px;
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    padding: 3px;
+}
+.empty-inner {
+    background: var(--field);
+    box-shadow: var(--bevel-field);
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.empty-hero {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.empty-hero img {
+    width: 40px;
+    height: 40px;
+    image-rendering: pixelated;
+    flex-shrink: 0;
+}
+.empty-hero h2 {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-bright);
+}
+.empty-hero p {
+    font-size: 11.5px;
+    color: var(--text-dim);
+    margin-top: 2px;
+}
+.empty-formats {
+    padding: 8px 10px;
+    background: var(--face-lo);
+    box-shadow: var(--bevel-field);
+    font-family: var(--font-code);
+    font-size: 11px;
+    color: var(--text-dim);
+    display: grid;
+    grid-template-columns: 128px 1fr;
+    gap: 4px 10px;
+}
+.empty-formats .k { color: var(--accent); font-weight: 700; }
+
+.drop-well {
+    position: relative;
+    padding: 14px 16px;
+    background: var(--face-lo);
+    box-shadow: var(--bevel-field);
+    text-align: center;
+    cursor: var(--cursor-pointer);
+    color: var(--text);
+    font-size: 11.5px;
+}
+.drop-well::after {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border: 1px dotted var(--text-muted);
+    pointer-events: none;
+}
+.drop-well:hover { background: var(--face); }
+.drop-well:hover::after, body.drag-over .drop-well::after { border-color: var(--accent); }
+body.drag-over .drop-well { background: var(--accent-dk); color: var(--on-accent); }
+
+.empty-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-top: 4px;
+}
+.kbd-hint {
+    font-size: 10.5px;
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.kbd-hint kbd {
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    padding: 0 5px;
+    font-family: var(--font-code);
+    font-size: 10px;
+    color: var(--text);
+    line-height: 17px;
+}
+
+/* -- Reader View --------------------------------------------- */
+.reader-well {
+    flex: 1;
+    background: var(--field);
+    box-shadow: var(--bevel-field);
+    overflow-y: auto;
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    user-select: text;
+}
+.t-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 10px;
+    background: var(--field-hi);
+    box-shadow: var(--bevel-groove);
+}
+.t-row:hover {
+    background: var(--paper);
+}
+.t-time {
+    flex-shrink: 0;
+    padding: 2px 7px;
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    border: none;
+    color: var(--accent);
+    font-family: var(--font-code);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: var(--cursor-pointer);
+    margin-top: 1px;
+}
+.t-time:hover { background: var(--accent); color: var(--on-accent); }
+.t-time:active { box-shadow: var(--bevel-in); }
+.t-text {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--font-prose);
+    font-size: var(--ed-fs);
+    line-height: 1.6;
+    color: var(--text);
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+.t-text mark.hl {
+    background: var(--accent-dk);
+    color: var(--on-accent);
+    padding: 0 2px;
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+.t-copy {
+    flex-shrink: 0;
+    padding: 2px 7px;
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    border: none;
+    color: var(--text-dim);
+    font-family: var(--font-ui);
+    font-size: 10px;
+    cursor: var(--cursor-pointer);
+    opacity: 0;
+}
+.t-row:hover .t-copy, .t-copy:focus-visible { opacity: 1; }
+.t-copy:hover { background: var(--face-hi); color: var(--text); }
+.t-copy:active { box-shadow: var(--bevel-in); }
+
+/* -- Markdown Source View (matches markdown-viewer #raw-wrap) - */
+.raw-wrap {
+    flex: 1;
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    background: var(--field);
+    box-shadow: var(--bevel-field);
+    overflow: hidden;
+}
+.lnums {
+    padding: 12px 8px 12px 10px;
+    font-family: var(--font-code);
+    font-size: var(--ed-fs);
+    line-height: var(--ed-lh);
+    color: var(--text-muted);
+    background: var(--face-lo);
+    box-shadow: inset -1px 0 0 var(--sh-outer), inset -2px 0 0 var(--hi-inner);
+    text-align: right;
+    user-select: none;
+    overflow: hidden;
+    flex-shrink: 0;
+    min-width: 44px;
+    white-space: pre;
+}
+.md-editor {
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    padding: 12px 14px;
+    border: none;
+    outline: none;
+    resize: none;
+    background: transparent;
+    color: var(--text);
+    font-family: var(--font-code);
+    font-size: var(--ed-fs);
+    line-height: var(--ed-lh);
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-y: auto;
+    cursor: var(--cursor-text);
+    user-select: text;
+}
+
+/* -- Split View ---------------------------------------------- */
+#panel-split {
+    flex-direction: row;
+}
+#split-left, #split-right {
+    flex: 1;
+    min-width: 180px;
+    min-height: 0;
+    display: flex;
+}
+#vdivider {
+    width: 6px;
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    cursor: var(--cursor-resize-ew);
+    flex-shrink: 0;
+}
+#vdivider:hover, #vdivider.dragging { background: var(--accent-dk); }
+
+/* -- Status Bar (#sb, matches markdown-viewer) --------------- */
+#sb {
+    height: var(--sb);
+    min-height: var(--sb);
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 4px;
+    background: var(--face);
+    box-shadow: inset 0 1px 0 var(--hi-outer);
+    font-family: var(--font-code);
+    font-size: 10.5px;
+    color: var(--text-dim);
+    z-index: 30;
+}
+#sb .sp {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 18px;
+    padding: 0 7px;
+    background: var(--face-lo);
+    box-shadow: var(--bevel-field);
+    white-space: nowrap;
+}
+#sb .sp .l { color: var(--text-muted); }
+#sb .sp .v { color: var(--text); font-weight: 700; }
+#sb-spacer {
+    flex: 1;
+    height: 18px;
+    background: var(--face-lo);
+    box-shadow: var(--bevel-field);
+}
+#sb-zoom-wrap { cursor: var(--cursor-pointer); }
+#sb-zoom-wrap:hover .v { color: var(--accent); }
+
+/* -- Toast --------------------------------------------------- */
+#toast {
+    position: fixed;
+    bottom: 34px;
+    right: 14px;
+    padding: 6px 12px;
+    background: var(--face);
+    box-shadow: var(--bevel-out), 3px 3px 0 var(--sh-outer);
+    border-left: 3px solid var(--accent);
+    color: var(--text-bright);
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-weight: 700;
+    z-index: 9000;
+    opacity: 0;
+    pointer-events: none;
+}
+#toast.show { opacity: 1; }
+
+@media (max-width: 900px) {
+    #font-ctrl { display: none; }
+}
+@media (max-width: 720px) {
+    .hbtn .btn-lbl { display: none; }
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+
+<!-- -- Header ------------------------------------------------ -->
+<header id="hdr">
+    <button id="logo" title="Toggle Utility Hub (Alt+H)">
+        <div class="logo-badge"><img src="assets/logo.png" alt=""></div>
+        <span class="logo-text">General<em>.</em>Utils</span>
+    </button>
+
+    <button class="icon-btn active" id="btn-sidebar" title="Toggle utilities &amp; history sidebar (Ctrl+B)">&#9776;</button>
+
+    <span id="active-util-badge" title="Active utility module">
+        <img id="active-util-ico" src="assets/yt.png" alt="">
+        <span id="active-util-name">YT TRANSCRIPT</span>
+    </span>
+
+    <div id="hdr-mid">
+        <div id="tabs">
+            <button class="t-btn on" data-tab="reader"><span>Reader</span></button>
+            <button class="t-btn" data-tab="markdown"><span>Markdown</span></button>
+            <button class="t-btn" data-tab="split"><span>Split</span></button>
+        </div>
+    </div>
+
+    <div id="hdr-actions">
+        <select class="hdr-select" id="group-mode" title="Transcript grouping window">
+            <option value="30">Paragraphs (30s)</option>
+            <option value="15">Compact (15s)</option>
+            <option value="60">Long-form (60s)</option>
+            <option value="0">Raw Cues</option>
+        </select>
+        <div id="font-ctrl" title="Transcript font size">
+            <span class="wlbl">Aa</span>
+            <input type="range" id="font-size-slider" min="11" max="20" value="13" step="1" />
+            <span id="font-size-val">13px</span>
+        </div>
+        <button class="hbtn" id="btn-copy-md" title="Copy formatted Markdown (Ctrl+Shift+C)" disabled>
+            <img class="btn-ico" src="assets/copy.png" alt=""> <span class="btn-lbl">Copy MD</span>
+        </button>
+        <button class="hbtn" id="btn-copy-txt" title="Copy plain transcript text" disabled>
+            &#9112; <span class="btn-lbl">TXT</span>
+        </button>
+        <button class="hbtn" id="btn-save-txt" title="Save as plain text (.txt)" disabled>
+            <img class="btn-ico" src="assets/save.png" alt=""> <span class="btn-lbl">.txt</span>
+        </button>
+        <button class="hbtn primary" id="btn-save-md" title="Export transcript as Markdown (.md) (Ctrl+S)" disabled>
+            <img class="btn-ico" src="assets/download.png" alt=""> .md
+        </button>
+    </div>
+</header>
+
+<!-- -- Main -------------------------------------------------- -->
+<div id="main">
+
+    <!-- Left Sidebar: Utilities Directory + Recent History -->
+    <aside id="util-sidebar">
+        <div id="sidebar-resize" title="Drag to resize sidebar"></div>
+
+        <div class="sb-section-cap">
+            <span>Utilities</span>
+            <span class="cap-sub" id="util-count">2 active</span>
+            <button class="sb-mini-btn" id="btn-hub" title="Open Utility Hub overview (Alt+H)">Hub</button>
+        </div>
+        <div class="sb-filter-row">
+            <input type="text" class="sb-input" id="util-search" placeholder="Filter utilities..." spellcheck="false" />
+        </div>
+        <div id="util-list"></div>
+
+        <div class="sb-section-cap">
+            <span>Recent Transcripts</span>
+            <span class="cap-sub" id="hist-count">0</span>
+            <button class="sb-mini-btn" id="btn-clear-history" title="Clear transcript history (click twice)" disabled>Clear</button>
+        </div>
+        <div id="history-list"></div>
+
+        <div id="sidebar-footer">
+            <span id="sidebar-stat">2 utilities &#183; 0 cached</span>
+            <span>v1.1</span>
+        </div>
+    </aside>
+
+    <!-- Content Area -->
+    <div id="content-area">
+
+        <!-- Utility Hub Overlay (#landing) -->
+        <div id="landing" class="hidden">
+            <div class="land-hero">
+                <div class="logo-badge" style="width:42px;height:42px;"><img src="assets/logo.png" alt="General.Utils logo"></div>
+                <div class="land-hero-text">
+                    <h1 class="land-title">General<em>.Utils</em></h1>
+                    <p class="land-tagline">Modular desktop utility workbench &#8212; fast, local-first tools in one retro workspace</p>
+                </div>
+                <button class="hbtn primary" id="btn-hub-back" title="Return to active utility (Esc)">Back to Workspace &rarr;</button>
+            </div>
+
+            <div id="land-row">
+                <div class="land-card land-col-left">
+                    <div class="card-chrome">
+                        <img class="chrome-ico" src="assets/hub.png" alt="">
+                        <span class="tab-lbl">UTILITY DIRECTORY // INSTALLED MODULES</span>
+                        <span class="chrome-sub">2 MODULES READY</span>
+                        <span class="dot dot-r"></span>
+                        <span class="dot dot-y"></span>
+                        <span class="dot dot-g"></span>
+                    </div>
+                    <div class="hub-well">
+                        <!-- Module 1: YouTube Transcript -->
+                        <div class="hub-tool-card">
+                            <div class="hub-tool-top">
+                                <img src="assets/yt.png" alt="">
+                                <div>
+                                    <div class="hub-tool-title">
+                                        <span>YouTube Transcript</span>
+                                        <span class="util-item-tag">MODULE #01</span>
+                                    </div>
+                                    <div class="hub-tool-desc">
+                                        Fetch captions for any YouTube video by URL or 11-character ID, group cues into timestamped paragraphs, search inline, and export clean Markdown.
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="hub-quick-row">
+                                <input type="text" class="sb-input" id="hub-url-input" placeholder="Paste YouTube URL or video ID to launch..." spellcheck="false" />
+                                <button class="hbtn primary" id="btn-hub-fetch">Fetch &rarr;</button>
+                                <button class="hbtn" id="btn-hub-open-yt">Open Tool</button>
+                                <button class="hbtn" id="btn-hub-sample-yt">Sample</button>
+                            </div>
+                        </div>
+
+                        <!-- Module 2: Video Transcript (.mp4 / .mkv) -->
+                        <div class="hub-tool-card">
+                            <div class="hub-tool-top">
+                                <img src="assets/video.png" alt="">
+                                <div>
+                                    <div class="hub-tool-title">
+                                        <span>Video Transcript (.mp4 / .mkv)</span>
+                                        <span class="util-item-tag">MODULE #02</span>
+                                    </div>
+                                    <div class="hub-tool-desc">
+                                        Extract transcripts from local *.mp4 and *.mkv files via direct EBML/ISO-BMFF subtitle track demuxing (S_TEXT/UTF8, ASS, tx3g, wvtt) or local offline Whisper ONNX speech-to-text.
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="hub-quick-row">
+                                <button class="hbtn primary" id="btn-hub-browse-video">Browse .mp4 / .mkv &rarr;</button>
+                                <button class="hbtn" id="btn-hub-open-video">Open Tool</button>
+                                <button class="hbtn" id="btn-hub-sample-mkv">Sample .mkv</button>
+                                <button class="hbtn" id="btn-hub-sample-mp4">Sample .mp4</button>
+                            </div>
+                            <div class="hub-spec-grid">
+                                <div><b>Tier 1 (Subtitles):</b> MKV EBML (UTF8/ASS/VTT) &amp; MP4 (tx3g/wvtt/stpp)</div>
+                                <div><b>Tier 2 (Audio ASR):</b> 16 kHz Web Audio + Local Whisper ONNX (int8)</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="land-card land-col-right">
+                    <div class="card-chrome">
+                        <img class="chrome-ico" src="assets/yt.png" alt="">
+                        <span class="tab-lbl">RECENT TRANSCRIPTS</span>
+                        <span class="chrome-sub" id="hub-hist-count">0 saved</span>
+                        <span class="dot dot-r"></span>
+                        <span class="dot dot-y"></span>
+                        <span class="dot dot-g"></span>
+                    </div>
+                    <div id="hub-history-list"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Active Utility Workspace -->
+        <div id="workspace">
+
+            <!-- Top Control Deck -->
+            <div class="land-card" id="control-deck">
+                <div class="card-chrome">
+                    <img class="chrome-ico" id="deck-chrome-ico" src="assets/yt.png" alt="">
+                    <span class="tab-lbl" id="deck-chrome-title">YOUTUBE TRANSCRIPT // VIDEO TO MARKDOWN</span>
+                    <span class="chrome-sub" id="deck-video-badge">READY</span>
+                    <span class="dot dot-r"></span>
+                    <span class="dot dot-y"></span>
+                    <span class="dot dot-g"></span>
+                </div>
+                <div class="deck-body">
+                    <!-- Row 1A: YouTube Input Row -->
+                    <div class="deck-row" id="yt-input-row">
+                        <span class="deck-lbl">YouTube</span>
+                        <input type="text" class="deck-input" id="url-input" placeholder="Paste a YouTube video URL (https://www.youtube.com/watch?v=...) or 11-char video ID" spellcheck="false" autofocus />
+                        <button class="hbtn" id="btn-paste" title="Paste link from clipboard">Paste</button>
+                        <button class="hbtn primary" id="btn-fetch" title="Fetch transcript from YouTube (Enter)">
+                            <img class="btn-ico" src="assets/yt.png" alt=""> <span id="fetch-btn-lbl">Get Transcript</span>
+                        </button>
+                        <button class="hbtn" id="btn-sample" title="Load built-in sample YouTube transcript">Sample</button>
+                    </div>
+
+                    <!-- Row 1B: Local Video (.mp4 / .mkv) Input Row -->
+                    <div class="deck-row hidden" id="video-input-row">
+                        <span class="deck-lbl">Video</span>
+                        <input type="text" class="deck-input" id="video-path-input" placeholder="Select or drop a local *.mp4 or *.mkv video file..." spellcheck="false" />
+                        <button class="hbtn" id="btn-video-browse" title="Browse for a local .mp4 or .mkv file">Browse...</button>
+                        <select class="hdr-select" id="video-mode" title="Transcript extraction strategy: Auto checks embedded/sidecar subtitles first and falls back to Whisper ASR">
+                            <option value="auto">Mode: Auto</option>
+                            <option value="subtitles">Mode: Subtitles</option>
+                            <option value="whisper">Mode: Whisper ASR</option>
+                        </select>
+                        <select class="hdr-select" id="whisper-model" title="Offline ONNX Whisper model for audio speech-to-text">
+                            <option value="whisper-tiny.en">Whisper Tiny.en</option>
+                            <option value="whisper-tiny">Whisper Tiny Multi</option>
+                            <option value="whisper-base.en">Whisper Base.en</option>
+                        </select>
+                        <button class="hbtn primary" id="btn-video-extract" title="Extract transcript from video file (Enter)">
+                            <img class="btn-ico" src="assets/video.png" alt=""> <span id="video-extract-lbl">Extract</span>
+                        </button>
+                        <button class="hbtn" id="btn-sample-mkv" title="Generate &amp; extract a sample .mkv file">Sample .mkv</button>
+                        <button class="hbtn" id="btn-sample-mp4" title="Generate &amp; extract a sample .mp4 file">Sample .mp4</button>
+                    </div>
+
+                    <!-- Progress Bar Row (active during container/audio decode & Whisper ASR) -->
+                    <div id="progress-row">
+                        <span class="deck-lbl">Stage</span>
+                        <div class="prog-track"><div class="prog-fill" id="progress-fill"></div></div>
+                        <span id="progress-label">Inspecting container...</span>
+                    </div>
+
+                    <!-- Row 2: Shared Filter + Timestamps + Status -->
+                    <div class="deck-row">
+                        <span class="deck-lbl">Filter</span>
+                        <input type="text" id="search-input" placeholder="Search transcript lines... (Ctrl+F)" spellcheck="false" />
+                        <button class="hbtn" id="btn-clear-search" title="Clear search filter">&#10005;</button>
+                        <span id="search-count"></span>
+                        <div class="deck-sep"></div>
+                        <button class="hbtn active" id="btn-timestamps" title="Toggle [mm:ss] timestamps in Reader and TXT export">Timestamps</button>
+                        <span id="status-msg">Paste a YouTube link or click Sample to inspect a transcript.</span>
+                    </div>
+
+                    <!-- Row 3: Loaded Metadata Strip -->
+                    <div id="video-meta-strip">
+                        <div class="meta-left">
+                            <span id="meta-title"></span>
+                            <span id="meta-author"></span>
+                            <button id="meta-url" title="Source location"></button>
+                        </div>
+                        <div class="meta-chips" id="meta-chips"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- View Panels (Reader / Markdown / Split) -->
+            <div id="view-panels">
+
+                <!-- Empty State (adapts to YT Transcript vs Video Transcript) -->
+                <div id="empty-state">
+                    <!-- Empty State A: YouTube Transcript -->
+                    <div class="empty-box" id="empty-yt-box">
+                        <div class="card-chrome">
+                            <img class="chrome-ico" src="assets/yt.png" alt="">
+                            <span class="tab-lbl">YT TRANSCRIPT // QUICK START</span>
+                            <span class="chrome-sub">UTILITY #01</span>
+                            <span class="dot dot-r"></span>
+                            <span class="dot dot-y"></span>
+                            <span class="dot dot-g"></span>
+                        </div>
+                        <div class="empty-inner">
+                            <div class="empty-hero">
+                                <img src="assets/yt.png" alt="">
+                                <div>
+                                    <h2>Extract &amp; Format YouTube Transcripts</h2>
+                                    <p>Paste any YouTube video URL above and press Enter to generate a timestamped transcript and clean Markdown document.</p>
+                                </div>
+                            </div>
+                            <div class="empty-formats">
+                                <span class="k">Watch URL</span><span>https://www.youtube.com/watch?v=dQw4w9WgXcQ</span>
+                                <span class="k">Short Link</span><span>https://youtu.be/dQw4w9WgXcQ</span>
+                                <span class="k">Shorts / Live</span><span>https://www.youtube.com/shorts/... or /live/...</span>
+                                <span class="k">Bare Video ID</span><span>11-character video ID (e.g. dQw4w9WgXcQ)</span>
+                            </div>
+                            <div class="empty-actions">
+                                <div class="kbd-hint">
+                                    <kbd>Enter</kbd> Fetch &#183; <kbd>Ctrl+F</kbd> Filter &#183; <kbd>Ctrl+S</kbd> Save .md &#183; <kbd>Alt+H</kbd> Hub
+                                </div>
+                                <div style="display:flex;gap:6px;">
+                                    <button class="hbtn" id="btn-empty-paste">Paste &amp; Fetch</button>
+                                    <button class="hbtn primary" id="btn-empty-sample">Load Sample Transcript &rarr;</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Empty State B: Local Video (.mp4 / .mkv) Transcript -->
+                    <div class="empty-box" id="empty-video-box" style="display:none;">
+                        <div class="card-chrome">
+                            <img class="chrome-ico" src="assets/video.png" alt="">
+                            <span class="tab-lbl">VIDEO TRANSCRIPT (.MP4 / .MKV) // QUICK START</span>
+                            <span class="chrome-sub">UTILITY #02</span>
+                            <span class="dot dot-r"></span>
+                            <span class="dot dot-y"></span>
+                            <span class="dot dot-g"></span>
+                        </div>
+                        <div class="empty-inner">
+                            <div class="empty-hero">
+                                <img src="assets/video.png" alt="">
+                                <div>
+                                    <h2>Extract Transcripts from Local *.mp4 &amp; *.mkv Videos</h2>
+                                    <p>Two-tier local extraction: instant container subtitle track demuxing plus offline Whisper ONNX speech-to-text for audio tracks.</p>
+                                </div>
+                            </div>
+                            <div class="drop-well" id="video-drop-zone" title="Click to browse for a .mp4 or .mkv file, or drag and drop one here">
+                                <b>Drop a *.mp4 or *.mkv file here</b> &#183; or click to open File Explorer
+                            </div>
+                            <div class="empty-formats">
+                                <span class="k">MKV Subtitles</span><span>EBML S_TEXT/UTF8, S_TEXT/ASS, S_TEXT/SSA, S_TEXT/WEBVTT</span>
+                                <span class="k">MP4 Subtitles</span><span>ISO BMFF tx3g, text, wvtt (WebVTT), stpp (TTML) + sidecar .srt/.vtt</span>
+                                <span class="k">Audio Speech ASR</span><span>Chromium 16 kHz mono decode + local quantized ONNX Whisper</span>
+                            </div>
+                            <div class="empty-actions">
+                                <div class="kbd-hint">
+                                    <kbd>Enter</kbd> Extract &#183; <kbd>Ctrl+O</kbd> Browse &#183; <kbd>Ctrl+F</kbd> Filter &#183; <kbd>Ctrl+S</kbd> Save .md
+                                </div>
+                                <div style="display:flex;gap:6px;">
+                                    <button class="hbtn" id="btn-empty-browse-video">Browse .mp4 / .mkv</button>
+                                    <button class="hbtn" id="btn-empty-sample-mp4">Sample .mp4</button>
+                                    <button class="hbtn primary" id="btn-empty-sample-mkv">Sample .mkv &rarr;</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Panel 1: Reader -->
+                <div class="panel on" id="panel-reader">
+                    <div class="reader-well" id="reader-list"></div>
+                </div>
+
+                <!-- Panel 2: Markdown -->
+                <div class="panel" id="panel-markdown">
+                    <div class="raw-wrap">
+                        <div class="lnums" id="md-lnums">1</div>
+                        <textarea class="md-editor" id="md-editor" readonly spellcheck="false"></textarea>
+                    </div>
+                </div>
+
+                <!-- Panel 3: Split -->
+                <div class="panel" id="panel-split">
+                    <div id="split-left">
+                        <div class="raw-wrap">
+                            <div class="lnums" id="split-lnums">1</div>
+                            <textarea class="md-editor" id="split-editor" readonly spellcheck="false"></textarea>
+                        </div>
+                    </div>
+                    <div id="vdivider" title="Drag to resize split panes"></div>
+                    <div id="split-right">
+                        <div class="reader-well" id="split-reader-list"></div>
+                    </div>
+                </div>
+
+            </div><!-- #view-panels -->
+
+        </div><!-- #workspace -->
+
+    </div><!-- #content-area -->
+
+</div><!-- #main -->
+
+<!-- -- Status Bar -------------------------------------------- -->
+<div id="sb">
+    <div class="sp"><span class="l">Util</span><span class="v" id="sb-util">yt-transcript</span></div>
+    <div class="sp"><span class="l">Status</span><span class="v" id="sb-status">ready</span></div>
+    <div class="sp"><span class="l">Cues</span><span class="v" id="sb-cues">0</span></div>
+    <div class="sp"><span class="l">Blocks</span><span class="v" id="sb-blocks">0</span></div>
+    <div class="sp"><span class="l">Words</span><span class="v" id="sb-w">0</span></div>
+    <div class="sp"><span class="l">Lines</span><span class="v" id="sb-l">0</span></div>
+    <div class="sp"><span class="l">Chars</span><span class="v" id="sb-c">0</span></div>
+    <div class="sp"><span class="l">Read</span><span class="v" id="sb-r">&#8212;</span></div>
+    <div id="sb-spacer"></div>
+    <div class="sp" id="sb-zoom-wrap" title="Click to reset zoom (Ctrl+0)">
+        <span class="l">Zoom</span><span class="v" id="sb-zoom">100%</span>
+    </div>
+    <div class="sp"><span class="l">Source</span><span class="v" id="sb-video">none</span></div>
+    <div class="sp"><span class="l">View</span><span class="v" id="sb-view">reader</span></div>
+</div>
+
+</div><!-- #app -->
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script src="renderer.js"></script>
+</body>
+</html>

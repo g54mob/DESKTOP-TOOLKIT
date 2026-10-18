@@ -234,6 +234,81 @@ function createIconPng(size) {
 }
 
 /**
+ * The home page's folder glyphs. A neutral raised folder in the chrome's own
+ * greys -- red only on the tab, the way the app keeps red for accents -- so a
+ * column of them does not out-shout the folder names beside it, and the
+ * shape survives being drawn on the red keyboard-focus row. The badge on the
+ * flap says what is inside: a three-tone cube (a folder of assets) or a gold
+ * star (the bundled samples). Drawn on the 32-unit grid of the app icon and
+ * scaled by whole pixels; every shape keeps a black outline.
+ */
+const FOLDER_BACK  = { r: 0x26, g: 0x26, b: 0x26 };
+const FOLDER_FACE  = { r: 0x5a, g: 0x5a, b: 0x5a };
+const FOLDER_LIT   = { r: 0x8c, g: 0x8c, b: 0x8c };
+const FOLDER_SHADE = { r: 0x33, g: 0x33, b: 0x33 };
+const BADGE_TOP    = { r: 0xd8, g: 0xd8, b: 0xd8 };
+const BADGE_LEFT   = { r: 0x6c, g: 0x6c, b: 0x6c };
+const BADGE_RIGHT  = { r: 0xa0, g: 0xa0, b: 0xa0 };
+const STAR         = { r: 0xff, g: 0xd8, b: 0x66 };
+
+function createFolderPng(size, badge) {
+  const cv = makeCanvas(size);
+  const s = size / 32;
+  const px = (n) => Math.round(n * s);
+  const lw = Math.max(1, Math.round(s));
+  const outline = (x0, y0, x1, y1) => {
+    fillRect(cv, x0, y0, x1, y0 + lw - 1, SH_OUTER);
+    fillRect(cv, x0, y1 - lw + 1, x1, y1, SH_OUTER);
+    fillRect(cv, x0, y0, x0 + lw - 1, y1, SH_OUTER);
+    fillRect(cv, x1 - lw + 1, y0, x1, y1, SH_OUTER);
+  };
+  const poly = (pts, c) => {
+    fillPoly(cv, pts, c);
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      line(cv, a[0], a[1], b[0], b[1], SH_OUTER);
+    }
+  };
+
+  // Tab (the one red part) and the dark back panel behind the flap.
+  fillRect(cv, px(2), px(4), px(13), px(9), ACCENT);
+  fillRect(cv, px(2) + lw, px(4) + lw, px(13) - lw, px(4) + 2 * lw - 1, { r: 0xff, g: 0x8a, b: 0x8a });
+  outline(px(2), px(4), px(13), px(9));
+  fillRect(cv, px(2), px(7), px(29), px(27), FOLDER_BACK);
+  outline(px(2), px(7), px(29), px(27));
+
+  // Front flap, lit from the top-left like every raised face in the app.
+  const fx0 = px(2), fy0 = px(11), fx1 = px(29), fy1 = px(27);
+  fillRect(cv, fx0, fy0, fx1, fy1, FOLDER_FACE);
+  fillRect(cv, fx0 + lw, fy0 + lw, fx1 - lw, fy0 + 2 * lw - 1, FOLDER_LIT);
+  fillRect(cv, fx0 + lw, fy0 + lw, fx0 + 2 * lw - 1, fy1 - lw, FOLDER_LIT);
+  fillRect(cv, fx0 + lw, fy1 - 2 * lw + 1, fx1 - lw, fy1 - lw, FOLDER_SHADE);
+  fillRect(cv, fx1 - 2 * lw + 1, fy0 + lw, fx1 - lw, fy1 - lw, FOLDER_SHADE);
+  outline(fx0, fy0, fx1, fy1);
+
+  const cx = (fx0 + fx1 + 1) / 2;
+  const cy = (fy0 + fy1 + 1) / 2;
+  if (badge === "star") {
+    const pts = [];
+    for (let i = 0; i < 10; i++) {
+      const r = (i % 2 ? 2.6 : 6.2) * s;
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      pts.push([cx + Math.cos(a) * r, cy + 0.6 * s + Math.sin(a) * r]);
+    }
+    poly(pts, STAR);
+  } else {
+    // Isometric cube, three clearly separate face values.
+    // 4k tall; the flap is 16 units, so 3.1 leaves a unit of face each side.
+    const k = 3.1 * s;
+    const p = (x, y, z) => [cx + (x - z) * 0.866 * k, cy + ((x + z) * 0.5 - y) * k];
+    poly([p(1, 1, 1), p(1, 1, -1), p(1, -1, -1), p(1, -1, 1)], BADGE_RIGHT);
+    poly([p(1, 1, 1), p(-1, 1, 1), p(-1, -1, 1), p(1, -1, 1)], BADGE_LEFT);
+    poly([p(1, 1, 1), p(1, 1, -1), p(-1, 1, -1), p(-1, 1, 1)], BADGE_TOP);
+  }
+  return PNG.sync.write(cv.png);
+}
+
+/**
  * The ten pixel cursors, ported verbatim from markdown-viewer's
  * generate-icon.js so the whole toolkit shares one cursor set: the same
  * shapes, the same hotspots the --cursor-* tokens name.
@@ -451,6 +526,12 @@ console.log("  wrote assets/icon.png");
 // Title-bar logo (referenced from index.html as assets/logo.png)
 fs.copyFileSync(path.join(assetsDir, "icon-32.png"), path.join(assetsDir, "logo.png"));
 console.log("  wrote assets/logo.png");
+
+// Home page folder glyphs: 32 px for the recent list, 64 px for the tiles.
+fs.writeFileSync(path.join(assetsDir, "folder.png"), createFolderPng(32, "cube"));
+fs.writeFileSync(path.join(assetsDir, "folder-64.png"), createFolderPng(64, "cube"));
+fs.writeFileSync(path.join(assetsDir, "samples-64.png"), createFolderPng(64, "star"));
+console.log("  wrote assets/folder.png, assets/folder-64.png, assets/samples-64.png");
 
 // The ten pixel cursors theme.json's --cursor-* tokens point at.
 for (const name of ["default", "pointer", "text", "resize", "grab", "grabbing", "copy", "wait", "blocked", "help"]) {

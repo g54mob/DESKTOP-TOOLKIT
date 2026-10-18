@@ -223,6 +223,14 @@ function shotPlan(args) {
   const TEX = JSON.stringify(args.texture);
   return [
     {
+      name: "00-home",
+      note: "What the app opens on: recent folders, Open Folder and Samples. Asserts nothing was scanned at launch.",
+      script: "(async () => { const v = window.__assetViewer; const s = v.state();" +
+        " if (!s.home) throw new Error('launch did not land on the home page');" +
+        " if (s.root) throw new Error('launch scanned ' + s.root + ' before anything was chosen');" +
+        " await v.home(); return v.homeRows().length + ' recent folder(s)'; })()",
+    },
+    {
       name: "00-empty-overview",
       note: "Folder open, nothing selected: per-kind summary and the keyboard map.",
       script: "(async () => { const v = window.__assetViewer;" +

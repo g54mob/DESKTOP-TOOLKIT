@@ -191,6 +191,9 @@ function worstLevel(warnings) {
 
 function setStatus(left, right) {
   if (left !== undefined) el.stLeft.textContent = left;
+  // On the home page the right-hand cell belongs to the history count, so a
+  // message on the left never leaves it as an empty groove.
+  if (right === null && homeOpen()) right = homeItems.length + " recent";
   if (right !== undefined) el.stRight.textContent = right === null ? "" : right;
 }
 
@@ -198,6 +201,9 @@ function setStatus(left, right) {
 
 async function openFolder(dir) {
   if (!dir) return;
+  // Opening is always a way out of the home page; a same-folder return keeps
+  // the library exactly as it was (see below).
+  hideHome();
   const token = ++scanToken;
   // A rescan of the folder already open (F5, or the watcher reacting to a crop
   // or a re-export landing in it) must not look like opening a new one: the
@@ -215,8 +221,14 @@ async function openFolder(dir) {
   if (token !== scanToken) return;
 
   if (!res.ok) {
-    setStatus("Scan failed: " + res.error);
     el.emptymsg.textContent = "Could not read that folder: " + res.error;
+    // The grid was cleared for the new folder; the one still open behind
+    // the home page (Esc goes back to it) gets its cards back.
+    if (root) applyFilter();
+    // Back to the list, so the next pick is one click away rather than a
+    // library with nothing in it.
+    await showHome();
+    setStatus("Could not open " + dir + ": " + res.error, null);
     return;
   }
 
@@ -249,6 +261,419 @@ async function openFolder(dir) {
   renderEmptySummary(counts, res.truncated);
 
   queueThumbs(token);
+}
+
+// -- Home --------------------------------------------------------------------
+//
+// What the app opens on: the folders opened before, newest first, plus Open
+// Folder and Samples -- markdown-viewer's landing page. Nothing is scanned
+// until a row is chosen, so launching never pays for a big tree (a whole
+// Unity project) you did not ask for. The history itself is main's: it is
+// written from successful scans, and this side only reads, forgets or clears.
+
+let homeItems = [];
+let homeStatus = null;      // status line to put back when home closes
+let homeMissedChange = false; // the watcher fired while home was up
+let clearArmedAt = 0;       // when Clear was armed; a click within CLEAR_ARM_MS confirms
+let clearTimer = 0;
+let samplesCount = 0;
+const CLEAR_ARM_MS = 5000;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function homeOpen() {
+  return document.body.classList.contains("home");
+}
+
+async function showHome() {
+  closeContextMenu();
+  // A clip playing behind a page you cannot see it on is just noise.
+  if (playing) pauseAudio();
+  if (!homeOpen()) {
+    homeStatus = [el.stLeft.textContent, el.stRight.textContent];
+    document.body.classList.add("home");
+  }
+  await renderHome();
+  homeIdleStatus();
+}
+
+/** The status line the home page rests on; any stale message is replaced. */
+function homeIdleStatus() {
+  setStatus(root ? "Home  \u00B7  Esc returns to " + root : "Home  \u00B7  pick a folder to begin", null);
+}
+
+function hideHome() {
+  if (!homeOpen()) return;
+  document.body.classList.remove("home");
+  if (homeStatus) setStatus(homeStatus[0], homeStatus[1]);
+  homeStatus = null;
+}
+
+/** Esc, or the row of the folder that is already open: no rescan needed. */
+function backToLibrary() {
+  if (!root) return;
+  hideHome();
+  if (homeMissedChange) {
+    homeMissedChange = false;
+    openFolder(root);
+  }
+}
+
+/** One unit style throughout: "just now", "5 min ago", "3 hr ago", "2 days ago", "13 Sep 2026". */
+function fmtAgo(ts) {
+  if (!ts) return "earlier";
+  const min = Math.max(0, (Date.now() - ts) / 60000);
+  if (min < 1) return "just now";
+  if (min < 60) return Math.floor(min) + " min ago";
+  const h = Math.floor(min / 60);
+  if (h < 24) return h + " hr ago";
+  const d = Math.floor(h / 24);
+  if (d < 7) return d + (d === 1 ? " day ago" : " days ago");
+  const t = new Date(ts);
+  return t.getDate() + " " + MONTHS[t.getMonth()] + " " + t.getFullYear();
+}
+
+/** `items` is the list main just returned from a forget/clear, if any. */
+async function renderHome(items) {
+  try {
+    homeItems = items || await host.recentFolders();
+  } catch (err) {
+    console.error("[AssetViewer] recent folders unavailable:", err && err.message);
+    homeItems = [];
+  }
+  const list = $("home-list");
+  list.textContent = "";
+  $("home-count").textContent = homeItems.length
+    ? homeItems.length + (homeItems.length === 1 ? " folder" : " folders")
+    : "";
+  disarmClear();
+  $("home-clear").disabled = !homeItems.length;
+
+  if (!homeItems.length) {
+    const empty = document.createElement("div");
+    empty.className = "rf-empty";
+    const icon = document.createElement("img");
+    icon.src = "assets/folder.png";
+    icon.alt = "";
+    const b = document.createElement("b");
+    // True in both cases: with a folder open, it is simply not listed yet.
+    b.textContent = root ? "History cleared" : "No folders opened yet";
+    const line = document.createElement("span");
+    line.textContent = "Folders you open are listed here, newest first, with what they held.";
+    empty.appendChild(icon);
+    empty.appendChild(b);
+    empty.appendChild(line);
+    list.appendChild(empty);
+  }
+  for (const item of homeItems) list.appendChild(recentRow(item));
+  if (homeItems.length && homeItems.length < 6) {
+    const more = document.createElement("div");
+    more.className = "rf-more";
+    more.textContent = "Every folder you open is added at the top of this list.";
+    list.appendChild(more);
+  }
+
+  // An empty samples folder would open an empty library: say so instead.
+  const samplesOpen = !!samplesDir && root === samplesDir;
+  const samplesTile = $("home-samples");
+  samplesTile.disabled = !samplesOpen && (!samplesDir || !samplesCount);
+  $("home-samples-hint").textContent = samplesOpen
+    ? "Open now \u00B7 Esc returns"
+    : !samplesDir ? "No samples folder next to the app"
+      : !samplesCount ? "No sample assets yet"
+        : fmtCount(samplesCount) + " bundled demo assets";
+  samplesTile.title = samplesDir && !samplesCount
+    ? "asset-viewer/samples is empty - the tools/make-sample-*.js scripts generate the demo corpus"
+    : samplesDir || "";
+  renderHomeFoot();
+}
+
+/**
+ * "What it reads": main's own extension lists and scan limits (the ones
+ * kindFor() and walk() use), so this cannot drift from what a scan does.
+ */
+function renderHomeKinds(kinds, scan) {
+  const box = $("home-kinds");
+  box.textContent = "";
+  if (!kinds) return;
+  const add = (label, text, cls) => {
+    const row = document.createElement("div");
+    if (cls) row.className = cls;
+    const k = document.createElement("span");
+    k.className = "k";
+    k.textContent = label;
+    const x = document.createElement("span");
+    x.className = "x";
+    x.textContent = text;
+    row.appendChild(k);
+    row.appendChild(x);
+    box.appendChild(row);
+  };
+  for (const [label, exts] of [["Meshes", kinds.mesh], ["Textures", kinds.image], ["Audio", kinds.audio], ["Fonts", kinds.font]]) {
+    if (exts && exts.length) add(label, exts.join(" "));
+  }
+  // A Unity project's Library/ and Temp/ are bigger than its Assets/; saying
+  // they are skipped answers "why is this not listed" before it is asked.
+  if (scan) {
+    add("Skips", scan.skip.join(" "), "rule");
+    add("Limit", fmtCount(scan.maxFiles) + " files \u00B7 " + scan.maxDepth + " folders deep");
+  }
+  const note = document.createElement("span");
+  note.className = "note";
+  note.textContent = "Opening a folder reads headers only; a file's contents load when you select it.";
+  box.appendChild(note);
+}
+
+function renderHomeFoot() {
+  const foot = $("home-foot");
+  foot.textContent = "";
+  const hint = (keys, text) => {
+    const s = document.createElement("span");
+    for (const k of keys) {
+      const kbd = document.createElement("kbd");
+      kbd.textContent = k;
+      s.appendChild(kbd);
+    }
+    s.appendChild(document.createTextNode(" " + text));
+    foot.appendChild(s);
+  };
+  if (homeItems.length) {
+    hint(["\u2191", "\u2193"], "choose");
+    hint(["Enter"], "open");
+    hint(["Del"], "forget");
+  }
+  if (root) {
+    const name = root.split(/[\\/]/).filter(Boolean).pop() || root;
+    hint(["Esc"], "back to " + name);
+  }
+  const spring = document.createElement("span");
+  spring.className = "spring";
+  foot.appendChild(spring);
+  const back = document.createElement("span");
+  back.textContent = "the AssetViewer logo returns here";
+  foot.appendChild(back);
+}
+
+function recentRow(item) {
+  const row = document.createElement("div");
+  row.className = "rf" + (item.missing ? " missing" : "");
+  row.tabIndex = 0;
+  row.setAttribute("role", "button");
+  row.dataset.path = item.path;
+  row.title = item.missing
+    ? item.path + "\nNot found - drive disconnected, folder moved or deleted?"
+    : "Open " + item.path;
+
+  const icon = document.createElement("img");
+  icon.src = "assets/folder.png";
+  icon.alt = "";
+  row.appendChild(icon);
+
+  const info = document.createElement("div");
+  info.className = "rf-info";
+  const name = document.createElement("div");
+  name.className = "rf-name";
+  name.textContent = item.name || item.path;
+  const where = document.createElement("div");
+  where.className = "rf-path";
+  where.textContent = item.path;
+  info.appendChild(name);
+  info.appendChild(where);
+  // What the folder held at its last scan -- the summary you want before
+  // deciding whether to open a 1,200-texture dump.
+  if (item.counts) {
+    const line = document.createElement("div");
+    line.className = "rf-counts";
+    const c = item.counts;
+    const bits = [
+      [c.mesh, c.mesh === 1 ? " mesh" : " meshes"],
+      [c.image, c.image === 1 ? " texture" : " textures"],
+      [c.audio, " audio"],
+      [c.font, c.font === 1 ? " font" : " fonts"],
+    ].filter((b) => b[0]);
+    if (!bits.length) bits.push([0, " assets"]);
+    if (item.truncated) bits.push([null, "list truncated"]);
+    bits.forEach(([n, label], i) => {
+      if (i) {
+        const sep = document.createElement("span");
+        sep.className = "dot";
+        sep.textContent = "\u00B7";
+        line.appendChild(sep);
+      }
+      if (n !== null) {
+        const num = document.createElement("b");
+        num.textContent = fmtCount(n);
+        line.appendChild(num);
+      }
+      line.appendChild(document.createTextNode(label));
+    });
+    line.title = line.textContent;
+    info.appendChild(line);
+  }
+  row.appendChild(info);
+
+  const meta = document.createElement("div");
+  meta.className = "rf-meta";
+  if (item.open || item.missing) {
+    const tag = document.createElement("span");
+    tag.className = "rf-tag " + (item.missing ? "missing" : "open");
+    tag.textContent = item.missing ? "not found" : "open";
+    meta.appendChild(tag);
+  }
+  const when = document.createElement("span");
+  when.textContent = fmtAgo(item.ts);
+  if (item.ts) when.title = new Date(item.ts).toLocaleString("en-GB");
+  meta.appendChild(when);
+  row.appendChild(meta);
+
+  const del = document.createElement("button");
+  del.className = "rf-del";
+  del.textContent = "\u2715";
+  del.title = "Remove from this list (the folder itself is not touched)";
+  del.addEventListener("click", (e) => {
+    e.stopPropagation();
+    forgetRecent(item.path);
+  });
+  row.appendChild(del);
+
+  row.addEventListener("click", () => openRecent(item));
+  row.addEventListener("keydown", (e) => {
+    if (e.target !== row) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      openRecent(item);
+    } else if (e.key === "Delete") {
+      e.preventDefault();
+      forgetRecent(item.path);
+    }
+  });
+  return row;
+}
+
+async function openRecent(item) {
+  if (item.open && root) {
+    backToLibrary();
+    return;
+  }
+  if (item.missing) {
+    // The drive may have come back since the list was drawn; ask again
+    // before saying no.
+    await renderHome();
+    const now = homeItems.find((r) => r.path === item.path);
+    if (!now || now.missing) {
+      // The row already shows the path; the status line says what to do.
+      setStatus("Folder not found - reconnect its drive, or remove the row", null);
+      // The answer belongs where the click was, not only in the status bar.
+      const tag = $("home-list").querySelector('.rf[data-path="' + cssEscape(item.path) + '"] .rf-tag');
+      if (tag) {
+        tag.classList.add("flash");
+        setTimeout(() => tag.classList.remove("flash"), 900);
+      }
+      return;
+    }
+  }
+  await openFolder(item.path);
+}
+
+async function forgetRecent(dir) {
+  const rows = Array.from($("home-list").querySelectorAll(".rf"));
+  const at = rows.findIndex((r) => r.dataset.path === dir);
+  await renderHome(await host.forgetFolder(dir));
+  homeIdleStatus();
+  // Keep the keyboard where it was, so Del, Del, Del walks down the list.
+  const next = $("home-list").querySelectorAll(".rf");
+  if (next.length) next[Math.min(Math.max(at, 0), next.length - 1)].focus();
+}
+
+function disarmClear() {
+  if (clearTimer) clearTimeout(clearTimer);
+  clearTimer = 0;
+  clearArmedAt = 0;
+  const b = $("home-clear");
+  b.textContent = "Clear";
+  b.classList.remove("armed");
+}
+
+/**
+ * Two clicks: the history is the one thing on this page that costs work to
+ * rebuild. The window is judged by the clock at the second click, not by a
+ * timer having fired, so a busy app cannot swallow the confirmation.
+ */
+async function clearRecentClick() {
+  if (!clearArmedAt || Date.now() - clearArmedAt > CLEAR_ARM_MS) {
+    disarmClear();
+    clearArmedAt = Date.now();
+    const b = $("home-clear");
+    b.textContent = "Clear all?";
+    b.classList.add("armed");
+    clearTimer = setTimeout(disarmClear, CLEAR_ARM_MS);
+    return;
+  }
+  disarmClear();
+  await renderHome(await host.clearRecent());
+  setStatus("Recent folders cleared", null);
+}
+
+/**
+ * A folder dragged from Explorer onto the home page opens, the way
+ * markdown-viewer's drop zone does. Everywhere else a drop is simply
+ * swallowed: Chromium's default for a dropped file is to NAVIGATE the window
+ * to it, which would throw the whole app away.
+ */
+function wireHomeDrop() {
+  const hasFiles = (e) => !!e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
+  let depth = 0;
+  const clear = () => {
+    depth = 0;
+    document.body.classList.remove("home-drag");
+  };
+  document.addEventListener("dragenter", (e) => {
+    if (!homeOpen() || !hasFiles(e)) return;
+    depth++;
+    document.body.classList.add("home-drag");
+  });
+  document.addEventListener("dragleave", () => {
+    if (depth && --depth === 0) clear();
+  });
+  document.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = homeOpen() && hasFiles(e) ? "copy" : "none";
+  });
+  document.addEventListener("drop", (e) => {
+    e.preventDefault();
+    clear();
+    if (!homeOpen() || !hasFiles(e)) return;
+    const items = Array.from(e.dataTransfer.items || []);
+    const entry = items.length === 1 && items[0].webkitGetAsEntry ? items[0].webkitGetAsEntry() : null;
+    const file = e.dataTransfer.files[0];
+    if (items.length !== 1 || !file || (entry && !entry.isDirectory)) {
+      setStatus("Drop one folder - files are opened from inside the library", null);
+      return;
+    }
+    const dir = host.droppedPath(file);
+    if (dir) openFolder(dir);
+    else setStatus("Could not read the dropped folder's path", null);
+  });
+}
+
+/** Up/Down walk the rows the way they walk the library. */
+function homeKey(e) {
+  if (e.key === "Escape") {
+    e.preventDefault();
+    backToLibrary();
+    return;
+  }
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Home" && e.key !== "End") return;
+  const rows = Array.from($("home-list").querySelectorAll(".rf"));
+  if (!rows.length) return;
+  e.preventDefault();
+  const cur = rows.indexOf(document.activeElement);
+  let i;
+  if (e.key === "Home") i = 0;
+  else if (e.key === "End") i = rows.length - 1;
+  else if (cur === -1) i = e.key === "ArrowDown" ? 0 : rows.length - 1;
+  else i = Math.max(0, Math.min(rows.length - 1, cur + (e.key === "ArrowDown" ? 1 : -1)));
+  rows[i].focus();
+  rows[i].scrollIntoView({ block: "nearest" });
 }
 
 /** One place that knows how to count a library by kind. */
@@ -644,8 +1069,22 @@ function thumbnailWorthIt(a) {
  * a texture already IS a picture, so the tile is just a downscale of it, and
  * that is cheap enough to do for a whole folder.
  */
-async function renderImageThumb(bytes, ext, size) {
-  const bmp = await createImageBitmap(new Blob([bytes], { type: mimeFor(ext) }));
+async function renderImageThumb(bytes, ext, size, header) {
+  const blob = new Blob([bytes], { type: mimeFor(ext) });
+  // With the header's dimensions known, the decoder downscales while it
+  // decodes (off the main thread), instead of handing a full 4k bitmap to a
+  // 2D canvas to shrink on the UI thread -- that drawImage was the 60-90 ms
+  // long task per texture.
+  const w = header && header.width;
+  const h = header && header.height;
+  const s = w && h ? Math.min(1, size / Math.max(w, h)) : 1;
+  const bmp = s < 1
+    ? await createImageBitmap(blob, {
+        resizeWidth: Math.max(1, Math.round(w * s)),
+        resizeHeight: Math.max(1, Math.round(h * s)),
+        resizeQuality: "high",
+      })
+    : await createImageBitmap(blob);
   try {
     const scale = Math.min(1, size / Math.max(bmp.width, bmp.height));
     const c = document.createElement("canvas");
@@ -748,62 +1187,125 @@ function mimeFor(ext) {
   }[ext] || "application/octet-stream";
 }
 
+// Cached tiles are read back this many at a time, alongside rendering.
+const THUMB_CACHE_READERS = 6;
+
+/**
+ * Fill every card's tile: cached ones from disk, the rest rendered.
+ *
+ * Which tiles are cached is ONE directory listing (cache:thumb-keys), so
+ * rendering starts at once instead of after a sequential IPC round trip per
+ * asset (2,378 of them before the first render, on a 2,690-file folder).
+ * Cached tiles then stream in from a small pool while the renderer works,
+ * and the renderer reads the NEXT asset's bytes while it draws this one, so
+ * the GPU is never waiting on the disk.
+ */
 async function queueThumbs(token) {
-  const pending = [];
   thumbsBusy = false;
-  let skipped = 0;
-  for (const a of assets) {
-    if ((a.kind !== "mesh" && a.kind !== "image" && a.kind !== "font") || !a.ok || a.thumb) continue;
-    const cached = await host.getThumb(a.key);
-    if (token !== scanToken) return;
-    if (cached) {
-      a.thumb = cached;
-      updateCardThumb(a);
-    } else if (thumbnailWorthIt(a)) {
-      pending.push(a);
-    } else {
-      skipped++;
-    }
-  }
-  if (skipped) console.info("[AssetViewer] skipped " + skipped + " oversized thumbnail(s)");
-  if (!pending.length) {
+  const want = assets.filter((a) =>
+    (a.kind === "mesh" || a.kind === "image" || a.kind === "font") && a.ok && !a.thumb
+  );
+  if (!want.length) {
     el.thumbstat.textContent = "";
     return;
   }
+  const have = new Set(await host.thumbKeys());
+  if (token !== scanToken) return;
 
-  if (!thumbs && pending.some((a) => a.kind === "mesh")) thumbs = new ThumbRenderer(192);
+  const cached = [];
+  const pending = [];
+  let skipped = 0;
+  for (const a of want) {
+    if (have.has(a.key)) cached.push(a);
+    else if (thumbnailWorthIt(a)) pending.push(a);
+    else skipped++;
+  }
+  if (skipped) console.info("[AssetViewer] skipped " + skipped + " oversized thumbnail(s)");
+  if (!pending.length && !cached.length) {
+    el.thumbstat.textContent = "";
+    return;
+  }
+  // In the order the grid DRAWS them (grouped by folder, meshes first), so
+  // the library fills from the top down instead of in scan order.
+  const drawn = new Map();
+  el.grid.querySelectorAll(".card").forEach((c, i) => drawn.set(c.dataset.path, i));
+  // Assets the current filter hides have no card and go last.
+  const at = (a) => (drawn.has(a.path) ? drawn.get(a.path) : drawn.size);
+  const byDrawn = (x, y) => at(x) - at(y);
+  cached.sort(byDrawn);
+  pending.sort(byDrawn);
+
+  const loadCached = async () => {
+    for (let i = 0; i < cached.length; i += THUMB_CACHE_READERS) {
+      const batch = cached.slice(i, i + THUMB_CACHE_READERS);
+      const urls = await Promise.all(batch.map((a) => host.getThumb(a.key)));
+      if (token !== scanToken) return;
+      batch.forEach((a, j) => {
+        // A cache file that vanished since the listing is simply drawn.
+        if (urls[j]) {
+          a.thumb = urls[j];
+          updateCardThumb(a);
+        } else if (thumbnailWorthIt(a)) {
+          pending.push(a);
+        }
+      });
+    }
+  };
+
+  // Three sources, one tile: texture bytes go through the browser decoder,
+  // glTF bytes through Babylon's loader, and .obj/.fbx through the
+  // main-process readers that hand back plain geometry.
+  const fetchSource = (a) => (GEOMETRY_EXTS.includes(a.ext)
+    ? host.readMeshData(a.path)
+    : host.readAssetBytes(a.path)).catch((err) => ({ error: err }));
+
+  // One cursor over `pending`, which loadCached() may still append to: each
+  // asset is attempted exactly once, a failure included.
+  let cursor = 0;
+  const renderPending = async () => {
+    let prefetched = null;
+    let prefetchedAt = -1;
+    while (cursor < pending.length) {
+      if (token !== scanToken) return;
+      const i = cursor++;
+      const a = pending[i];
+      el.thumbstat.textContent = "thumbs " + i + "/" + pending.length;
+      const source = await (prefetchedAt === i ? prefetched : fetchSource(a));
+      if (cursor < pending.length) {
+        prefetchedAt = cursor;
+        prefetched = fetchSource(pending[cursor]);
+      }
+      if (token !== scanToken) return;
+      try {
+        if (source && source.error) throw source.error;
+        if (a.kind === "mesh" && !thumbs) thumbs = new ThumbRenderer(192);
+        const dataUrl = a.kind === "image"
+          ? await renderImageThumb(source, a.ext, 192, a.image)
+          : a.kind === "font"
+            ? await renderFontThumb(source, a.font, 192)
+            : await thumbs.render(source, a.ext);
+        if (token !== scanToken) return;
+        if (dataUrl) {
+          a.thumb = dataUrl;
+          updateCardThumb(a);
+          host.putThumb(a.key, dataUrl);
+        }
+      } catch (err) {
+        console.warn("[AssetViewer] thumbnail failed for", a.rel, err && err.message);
+      }
+      // Yield so clicks and scrolling stay responsive while the queue drains.
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  };
 
   thumbsBusy = true;
-  let done = 0;
-  for (const a of pending) {
-    if (token !== scanToken) return;
-    el.thumbstat.textContent = "thumbs " + done + "/" + pending.length;
-    try {
-      // Three sources, one tile: texture bytes go through the browser
-      // decoder, glTF bytes through Babylon's loader, and .obj/.fbx through
-      // the main-process readers that hand back plain geometry.
-      const source = GEOMETRY_EXTS.includes(a.ext)
-        ? await host.readMeshData(a.path)
-        : await host.readAssetBytes(a.path);
-      if (token !== scanToken) return;
-      const dataUrl = a.kind === "image"
-        ? await renderImageThumb(source, a.ext, 192)
-        : a.kind === "font"
-          ? await renderFontThumb(source, a.font, 192)
-          : await thumbs.render(source, a.ext);
-      if (token !== scanToken) return;
-      if (dataUrl) {
-        a.thumb = dataUrl;
-        updateCardThumb(a);
-        host.putThumb(a.key, dataUrl);
-      }
-    } catch (err) {
-      console.warn("[AssetViewer] thumbnail failed for", a.rel, err && err.message);
-    }
-    done++;
-    // Yield so clicks and scrolling stay responsive while the queue drains.
-    await new Promise((r) => setTimeout(r, 0));
-  }
+  // Both run together; a cache file that turned out to be gone is appended
+  // to `pending`, and a second pass picks up anything appended after the
+  // renderer had already run dry.
+  await Promise.all([loadCached(), renderPending()]);
+  if (token !== scanToken) return;
+  await renderPending();
+  if (token !== scanToken) return;
   thumbsBusy = false;
   el.thumbstat.textContent = "";
 }
@@ -4049,6 +4551,20 @@ function wire() {
   });
   $("btn-refresh").addEventListener("click", () => root && openFolder(root));
 
+  $("btn-logo").addEventListener("click", () => showHome());
+  $("btn-home").addEventListener("click", () => showHome());
+  $("home-open").addEventListener("click", async () => {
+    const dir = await host.pickFolder();
+    if (dir) openFolder(dir);
+  });
+  $("home-samples").addEventListener("click", () => {
+    if (!samplesDir) return;
+    if (root === samplesDir) backToLibrary();
+    else openFolder(samplesDir);
+  });
+  $("home-clear").addEventListener("click", clearRecentClick);
+  wireHomeDrop();
+
   el.search.addEventListener("input", applyFilter);
   el.filter.addEventListener("change", applyFilter);
   $("btn-layout").addEventListener("click", () => {
@@ -4157,14 +4673,17 @@ function wire() {
 
   window.appWindow.onMaximizedChange(() => {});
   host.onAssetsChanged(() => {
-    if (root) openFolder(root);
+    // Never pull the user off the home page for a file that landed in the
+    // folder behind it; the rescan happens on the way back instead.
+    if (homeOpen()) homeMissedChange = !!root;
+    else if (root) openFolder(root);
   });
 
   // Ctrl+F from anywhere; Esc in the box clears it, and a second Esc hands the
   // keyboard back to the library so the arrow keys browse again.
   document.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && (e.key === "f" || e.key === "F") &&
-        !$("modalwrap").classList.contains("open")) {
+        !$("modalwrap").classList.contains("open") && !homeOpen()) {
       e.preventDefault();
       // The handler below would otherwise read the same key as a bare F and
       // re-frame the viewport (or fit the texture).
@@ -4193,6 +4712,12 @@ function wire() {
   });
 
   document.addEventListener("keydown", (e) => {
+    // The home page owns the keyboard while it is up: none of the library or
+    // viewport keys below have anything on screen to act on.
+    if (homeOpen()) {
+      homeKey(e);
+      return;
+    }
     if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
     // While flying, WASDQE belong to the camera and F must not re-frame out
     // from under you mid-flight.
@@ -4308,6 +4833,11 @@ async function boot() {
   const settings = await host.getSettings();
   const folders = await host.getFolders();
   samplesDir = folders.samplesDir;
+  samplesCount = folders.samplesCount || 0;
+  renderHomeKinds(folders.kinds, folders.scan);
+  // Same rule as the home tile: no button that opens an empty library.
+  $("btn-samples").disabled = !samplesDir || !samplesCount;
+  if (samplesDir && !samplesCount) $("btn-samples").title = "asset-viewer/samples holds no assets yet";
   // Validated by main, so a crop folder that has since been deleted comes
   // back as null and the button says "ask each time" again.
   cropDir = folders.cropDir || null;
@@ -4392,14 +4922,10 @@ async function boot() {
   viewer.rebuildHelpers();
   installAutomationHook();
 
-  // Where the library opens: last session's folder if it still exists, else
-  // the bundled samples. Resolved in the main process, which is the only side
-  // that can stat a path.
-  if (folders.defaultFolder) openFolder(folders.defaultFolder);
-  else {
-    el.emptymsg.textContent =
-      "No folder yet. Use Open Folder, or drop .glb / .gltf and audio files into asset-viewer/samples.";
-  }
+  // The app opens on the home page, never straight into last session's
+  // folder: re-scanning a whole Unity project on every launch is a cost the
+  // user should choose, and the recent list makes that choice one click.
+  await showHome();
 }
 
 /**
@@ -4420,6 +4946,7 @@ function installAutomationHook() {
     state: () => ({
       root,
       samplesDir,
+      home: homeOpen(),
       assets: assets.length,
       filtered: filtered.length,
       selected: selected ? selected.rel : null,
@@ -4485,6 +5012,12 @@ function installAutomationHook() {
 
     openFolder: (dir) => openFolder(dir),
     openSamples: () => (samplesDir ? openFolder(samplesDir) : Promise.resolve()),
+    // The home page, through the same calls as the logo and Esc.
+    home: () => showHome(),
+    back: () => backToLibrary(),
+    homeRows: () => homeItems.map((r) => ({
+      name: r.name, path: r.path, missing: !!r.missing, open: !!r.open, total: r.total,
+    })),
     list: () => filtered.map((a) => a.rel),
 
     select: async (needle) => {

@@ -2,31 +2,13 @@
 <html>
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <!-- Deliberately empty. main.js paints the overlay with the window's
+       backgroundColor + setOpacity() (see overlayLook()); the page stays
+       transparent so that colour is all there is to see. -->
   <style>
-    * { margin: 0; padding: 0; }
-    html, body {
-      width: 100vw;
-      height: 100vh;
-      overflow: hidden;
-      background: transparent;
-    }
-    #dimmer, #redTint {
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 100vw;
-      height: 100vh;
-      pointer-events: none;
-      transition: background-color 0.15s ease;
-    }
-    #dimmer { background-color: rgba(0, 0, 0, 0); }
-    #redTint { background-color: rgba(255, 40, 0, 0); }
+    html, body { margin: 0; background: transparent; overflow: hidden; }
   </style>
 </head>
-<body>
-  <div id="dimmer"></div>
-  <div id="redTint"></div>
-  <script src="overlay.js"></script>
-</body>
+<body></body>
 </html>

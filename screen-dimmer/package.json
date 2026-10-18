@@ -20,7 +20,6 @@
       "main.js",
       "preload.js",
       "control.js",
-      "overlay.js",
       "index.html",
       "overlay.html",
       "assets/**/*"

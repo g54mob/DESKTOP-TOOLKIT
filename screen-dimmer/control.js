@@ -5,7 +5,6 @@ const opacityText = document.getElementById('opacityText');
 const redTintSlider = document.getElementById('redTintSlider');
 const redTintText = document.getElementById('redTintText');
 const toggleOverlay = document.getElementById('toggleOverlay');
-const toggleTaskbar = document.getElementById('toggleTaskbar');
 const quitBtn = document.getElementById('quitBtn');
 const minimizeBtn = document.getElementById('minimizeBtn');
 const closeBtn = document.getElementById('closeBtn');
@@ -19,7 +18,6 @@ function applyState(state) {
   redTintSlider.value = tintPct;
   redTintText.textContent = tintPct;
   toggleOverlay.checked = state.enabled;
-  toggleTaskbar.checked = state.coverTaskbar;
 }
 
 function sendOpacity() {
@@ -37,10 +35,6 @@ redTintSlider.addEventListener('input', sendRedTint);
 
 toggleOverlay.addEventListener('change', () => {
   api.setState({ enabled: toggleOverlay.checked });
-});
-
-toggleTaskbar.addEventListener('change', () => {
-  api.setState({ coverTaskbar: toggleTaskbar.checked });
 });
 
 quitBtn.addEventListener('click', () => {

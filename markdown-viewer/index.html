@@ -530,6 +530,25 @@ textarea:focus-visible {
     outline: none;
 }
 #sidebar-search::placeholder { color: var(--text-muted); }
+#sidebar-ext-filter {
+    flex: 0 1 auto;
+    width: 78px;
+    min-width: 52px;
+    height: 24px;
+    background: var(--field);
+    box-shadow: var(--bevel-field);
+    border: none;
+    border-radius: 0;
+    padding: 0 2px 0 4px;
+    font-family: var(--font-code);
+    font-size: 11px;
+    color: var(--text);
+    color-scheme: dark;
+    outline: none;
+}
+#sidebar-ext-filter option { background: var(--field); color: var(--text); }
+#sidebar-ext-filter.active, #sidebar-ext-filter:focus { color: var(--accent); }
+#sidebar-ext-filter:disabled { opacity: var(--readonly-opacity); }
 #bundle-meta {
     display: none;
     margin: var(--bundle-meta-gap) 6px 0;
@@ -2315,6 +2334,24 @@ textarea[readonly] { color: var(--text-dim); cursor: var(--cursor-text); }
         0 100%, 0 var(--chamf-in));
 }
 .code-preview-info { font-size: 10px; color: var(--text-dim); }
+/* Image preview: the picture at its own size (never upscaled) on a
+   checkerboard, so transparent pixels read as transparent. */
+.image-stage {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 16px;
+    overflow: auto;
+    background: repeating-conic-gradient(var(--face) 0 25%, var(--face-lo) 0 50%) 0 0 / 16px 16px;
+}
+.md .image-stage img {
+    max-width: 100%;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+}
 /* Strip the frame inherited from `.md pre` -- the wrapper draws it here */
 .code-preview-block {
     margin: 0 !important;
@@ -2378,6 +2415,7 @@ a,
 .tab-ctx-item,
 .mermaid-wrap,
 .mo-btn,
+select:not(:disabled),
 #sb-zoom-wrap { cursor: var(--cursor-pointer); }
 input:not([type="range"]):not([type="checkbox"]):not([readonly]):not(:disabled),
 textarea,
@@ -2391,6 +2429,7 @@ textarea[readonly], #sidebar-dir[readonly] { cursor: var(--cursor-text); }
 .hbtn:disabled,
 .icon-btn:disabled,
 .folder-code-btn:disabled,
+select:disabled,
 .md .task-cb:disabled,
 [aria-disabled="true"] { cursor: var(--cursor-blocked); }
 #sidebar-resize,
@@ -2512,7 +2551,8 @@ body.cursor-blocked *,
         <div id="bundle-meta"></div>
         <div id="sidebar-search-row">
             <input type="text" id="sidebar-search" placeholder="Filter files..." spellcheck="false" />
-            <button class="icon-btn" id="btn-code-preview" title="Toggle text/code file preview (any non-binary file)">{ }</button>
+            <select id="sidebar-ext-filter" title="Show only one kind of file" aria-label="File kind filter" disabled><option value="all">All</option></select>
+            <button class="icon-btn" id="btn-code-preview" title="Toggle text/code file preview (any non-binary file) and .png/.jpg images">{ }</button>
         </div>
         <div id="file-list"></div>
         <div id="sidebar-footer">

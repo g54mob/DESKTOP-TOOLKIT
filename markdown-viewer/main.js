@@ -32,8 +32,14 @@ const PACKED_URL_TIMEOUT_MS = 30000;
 const MAX_RENDER_ENTRY_CHARS = 25 * 1024 * 1024;
 const MAX_FILES = 50000;
 const MARKDOWN_EXTS = new Set(['.md', '.markdown', '.txt']);
-const CODE_EXTS = new Set(['.cs', '.js', '.ts', '.py', '.java', '.cpp', '.c', '.h', '.hpp', '.go', '.rs', '.rb', '.php', '.swift', '.kt', '.scala', '.sh', '.bash', '.zsh', '.ps1', '.json', '.yaml', '.yml', '.toml', '.xml', '.html', '.css', '.scss', '.sql', '.lua', '.r', '.dart']);
+const CODE_EXTS = new Set(['.cs', '.js', '.ts', '.py', '.java', '.cpp', '.c', '.h', '.hpp', '.go', '.rs', '.rb', '.php', '.swift', '.kt', '.scala', '.sh', '.bash', '.zsh', '.ps1', '.json', '.yaml', '.yml', '.toml', '.xml', '.html', '.css', '.scss', '.sql', '.lua', '.r', '.dart', '.shader', '.hlsl', '.hlsli', '.cginc', '.compute']);
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico', '.svg']);
+// Images that open as read-only tabs: read-file returns a base64 data URI
+// (Raw tab) that the Preview tab draws. Mirrored in markdown-viewer.js.
+const PREVIEW_IMAGE_TYPES = new Map([['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg']]);
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const DATA_URI_RE = /^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/]*={0,2})$/;
+const isPreviewImage = filePath => PREVIEW_IMAGE_TYPES.has(path.extname(filePath).toLowerCase());
 // Known binary formats: never treated as text, no matter what the content
 // sniff says. Anything NOT in this list (and not a markdown/code extension)
 // is decided by sniffing the first bytes for NUL (see looksLikeTextFile).
@@ -186,14 +192,14 @@ function looksLikeTextFile(filePath) {
 }
 
 // 'markdown': only .md/.markdown/.txt. 'code': any text file that is not a
-// markdown file. 'all-text': every text file. Unknown extensions are included
-// unless they are known-binary or fail the NUL sniff (e.g. .proj, .sln,
-// .props, .targets, extensionless scripts).
+// markdown file, plus previewable images. 'all-text': both. Unknown extensions
+// are included unless they are known-binary or fail the NUL sniff (e.g. .proj,
+// .sln, .props, .targets, extensionless scripts).
 function fileMatchesProfile(filePath, profile) {
     const ext = path.extname(filePath).toLowerCase();
     if (MARKDOWN_EXTS.has(ext)) return profile !== 'code';
     if (profile === 'markdown') return false;
-    if (CODE_EXTS.has(ext)) return true;
+    if (CODE_EXTS.has(ext) || PREVIEW_IMAGE_TYPES.has(ext)) return true;
     if (BINARY_EXTS.has(ext)) return false;
     return looksLikeTextFile(filePath);
 }
@@ -233,7 +239,8 @@ function makeFolderRecord(filePath, rootPath, stat) {
     const record = {
         source: 'folder',
         sourceId: activeFolder.id,
-        readOnly: false,
+        // Images are shown as base64 text; saving that text back would destroy them.
+        readOnly: isPreviewImage(filePath),
         entryId,
         name: path.basename(filePath),
         path: filePath,
@@ -595,6 +602,11 @@ ipcMain.handle('read-file', async (event, entryId) => {
     assertSender(event);
     try {
         const entry = resolveFolderEntry(entryId);
+        const imageType = PREVIEW_IMAGE_TYPES.get(path.extname(entry.path).toLowerCase());
+        if (imageType) {
+            if (entry.stat.size > MAX_IMAGE_BYTES) return null;
+            return 'data:' + imageType + ';base64,' + fs.readFileSync(entry.path).toString('base64');
+        }
         if (entry.stat.size > MAX_FILE_BYTES) return null;
         return fs.readFileSync(entry.path, 'utf8');
     } catch { return null; }
@@ -606,6 +618,7 @@ ipcMain.handle('save-file', async (event, entryId, content) => {
     requireString(content, 'file content', MAX_FILE_BYTES);
     try {
         const entry = resolveFolderEntry(entryId);
+        if (isPreviewImage(entry.path)) return false;
         fs.writeFileSync(entry.path, content, 'utf8');
         return true;
     } catch { return false; }
@@ -618,6 +631,7 @@ ipcMain.handle('save-sibling-file', async (event, entryId, newName, content) => 
     if (newName !== path.basename(newName) || /[<>:"/\\|?*]/.test(newName) || /[. ]$/.test(newName)) return null;
     try {
         const entry = resolveFolderEntry(entryId);
+        if (isPreviewImage(entry.path) || isPreviewImage(newName)) return null;
         const destination = path.join(path.dirname(entry.path), newName);
         if (!isInside(activeFolder.rootPath, destination) || !isSafeWriteTarget(activeFolder.rootPath, destination)) return null;
         fs.writeFileSync(destination, content, 'utf8');
@@ -632,9 +646,11 @@ ipcMain.handle('save-file-as', async (event, defaultName, content) => {
     requireString(defaultName, 'default filename', 255);
     requireString(content, 'file content', MAX_FILE_BYTES);
     const safeName = path.basename(defaultName) || 'untitled.txt';
+    const defaultExt = path.extname(safeName).toLowerCase();
     const result = await dialog.showSaveDialog(mainWindow, {
         defaultPath: safeName,
         filters: [
+            ...(PREVIEW_IMAGE_TYPES.has(defaultExt) ? [{ name: 'Image', extensions: [defaultExt.slice(1)] }] : []),
             { name: 'Markdown', extensions: ['md', 'markdown', 'txt'] },
             { name: 'Code Files', extensions: ['cs', 'js', 'ts', 'py', 'java', 'cpp', 'c', 'go', 'rs', 'rb', 'php', 'json', 'yaml', 'yml', 'xml', 'html', 'css', 'sql'] },
             { name: 'All Files', extensions: ['*'] },
@@ -643,7 +659,13 @@ ipcMain.handle('save-file-as', async (event, defaultName, content) => {
     if (result.canceled || !result.filePath) return null;
     try {
         if (wouldOverwriteOpenBundle(result.filePath)) return null;
-        fs.writeFileSync(result.filePath, content, 'utf8');
+        // An image tab's content is its data URI: saved under an image name it
+        // is written back as the real bytes (never as text that would corrupt
+        // it); under any other name it is saved as the text itself.
+        const imageType = PREVIEW_IMAGE_TYPES.get(path.extname(result.filePath).toLowerCase());
+        const dataUri = imageType ? DATA_URI_RE.exec(content) : null;
+        if (imageType && dataUri?.[1] !== imageType) return null;
+        fs.writeFileSync(result.filePath, dataUri ? Buffer.from(dataUri[2], 'base64') : content, dataUri ? undefined : 'utf8');
         return result.filePath;
     } catch { return null; }
 });
@@ -739,7 +761,7 @@ ipcMain.handle('watch-dir', async (event, sourceId) => {
     createdWatcher.on('unlink', filePath => {
         // The file is already gone, so isText()'s content sniff would fail;
         // the entryId lookup below filters out anything never indexed anyway.
-        if (!currentSource() || BINARY_EXTS.has(path.extname(filePath).toLowerCase())) return;
+        if (!currentSource() || (BINARY_EXTS.has(path.extname(filePath).toLowerCase()) && !isPreviewImage(filePath))) return;
         const normalized = path.resolve(filePath).toLowerCase();
         const entryId = folderIdsByPath.get(normalized);
         if (!entryId) return;

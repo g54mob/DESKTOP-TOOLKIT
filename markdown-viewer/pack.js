@@ -10,7 +10,7 @@ const BINARY_EXTS = new Set(['.png','.jpg','.jpeg','.gif','.bmp','.webp','.ico',
     '.mp4','.avi','.mov','.mkv',
     '.zip','.rar','.7z','.gz','.tar',
     '.ttf','.otf','.woff','.woff2',
-    '.asset','.prefab','.unity',".unitypackage",'.meta','.mat','.shader','.fbx','.obj','.blend',".DS_Store"]);
+    '.asset','.prefab','.unity',".unitypackage",'.meta','.mat','.fbx','.obj','.blend',".DS_Store"]);
 
 // Always skipped (Q3 decision) -- in addition to anything the user passes.
 const DEFAULT_IGNORE_DIRS = new Set(['.git', 'node_modules']);

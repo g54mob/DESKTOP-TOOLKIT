@@ -10,7 +10,7 @@ const sanitizer = window.DOMPurify;
 
 /* -- Utilities and source modules ------------------------- */
 const { $, countTreeFiles, createFileTree, esc, formatSize, hideLoader, resolveRelativePath, showLoader, sourceEntryKey, tabStorageKey } = window.MDVUtils;
-const { getCodeFolderSource, getCodeLang, isCodeFile, isCodePreviewEnabled, isCodeScanPending, isSupportedTextName } = window.MarkdownViewer;
+const { IMAGE_MAX_BYTES, getCodeFolderSource, getCodeLang, isCodeFile, isCodePreviewEnabled, isCodeScanPending, isImageFile, isSupportedTextName } = window.MarkdownViewer;
 
 /* -- State ------------------------------------------------- */
 const VIEW_MODES = new Set(['raw', 'preview', 'split']);
@@ -31,6 +31,7 @@ let folderOpenGeneration = 0;
 let renderPending   = false;
 let tocObserver     = null;
 let sidebarSearchQ  = '';
+let sidebarExtFilter = 'all';  // 'all' or a fileKindKey() value ('' = no extension)
 let isDirty         = false;
 const autoSaveTimers = new Map();
 
@@ -169,6 +170,55 @@ const renderRecentFolders = () => window.MarkdownViewer.renderRecentFolders(sour
 const renderRecentBundles = () => window.UnpackViewer.renderRecentBundles(sourceContext);
 window.MarkdownViewer.bindFileSystemEvents(sourceContext);
 window.UnpackViewer.bindInputDialog(sourceContext);
+
+/* -- HLSL / ShaderLab grammar ------------------------------- */
+// highlight.js ships no shader grammar; one definition covers .shader files
+// (ShaderLab blocks wrapping HLSL/Cg) and bare .hlsl/.cginc/.compute sources.
+// disableAutodetect keeps it from claiming unlabelled C-like fences.
+syntaxHighlighter.registerLanguage('hlsl', hljs => ({
+    name: 'HLSL',
+    aliases: ['shaderlab', 'shader', 'cginc', 'hlsli', 'compute', 'cg'],
+    disableAutodetect: true,
+    keywords: {
+        keyword: [
+            'Shader', 'Properties', 'SubShader', 'Pass', 'UsePass', 'GrabPass', 'Tags', 'LOD', 'Name',
+            'Cull', 'ZWrite', 'ZTest', 'ZClip', 'Offset', 'Blend', 'BlendOp', 'ColorMask', 'AlphaToMask',
+            'Stencil', 'Ref', 'Comp', 'ReadMask', 'WriteMask', 'Fail', 'ZFail', 'Lighting', 'Fog',
+            'Fallback', 'FallBack', 'CustomEditor', 'Dependency', 'Category', 'PackageRequirements',
+            'HLSLPROGRAM', 'ENDHLSL', 'HLSLINCLUDE', 'CGPROGRAM', 'ENDCG', 'CGINCLUDE', 'GLSLPROGRAM', 'ENDGLSL',
+            'struct', 'cbuffer', 'tbuffer', 'return', 'if', 'else', 'for', 'while', 'do', 'switch', 'case',
+            'default', 'break', 'continue', 'discard', 'in', 'out', 'inout', 'uniform', 'static', 'const',
+            'volatile', 'extern', 'shared', 'groupshared', 'precise', 'nointerpolation', 'linear', 'centroid',
+            'noperspective', 'sample', 'typedef', 'register', 'packoffset', 'inline', 'row_major', 'column_major',
+        ],
+        literal: [
+            'true', 'false', 'On', 'Off', 'Back', 'Front', 'Less', 'Greater', 'LEqual', 'GEqual', 'Equal',
+            'NotEqual', 'Always', 'Never', 'One', 'Zero', 'SrcColor', 'SrcAlpha', 'DstColor', 'DstAlpha',
+            'OneMinusSrcColor', 'OneMinusSrcAlpha', 'OneMinusDstColor', 'OneMinusDstAlpha',
+            'Keep', 'Replace', 'IncrSat', 'DecrSat', 'Invert', 'IncrWrap', 'DecrWrap', 'Add', 'Sub', 'RevSub',
+        ],
+        type: [
+            'void', 'string', 'matrix', 'vector', 'sampler', 'sampler1D', 'sampler2D', 'sampler3D', 'samplerCUBE',
+            'SamplerState', 'SamplerComparisonState', 'Texture1D', 'Texture2D', 'Texture3D', 'TextureCube',
+            'Texture2DArray', 'TextureCubeArray', 'RWTexture2D', 'RWTexture3D', 'Buffer', 'RWBuffer',
+            'StructuredBuffer', 'RWStructuredBuffer', 'ByteAddressBuffer', 'RWByteAddressBuffer',
+            'AppendStructuredBuffer', 'ConsumeStructuredBuffer',
+            'Color', 'Float', 'Range', 'Int', 'Integer', 'Vector', '2D', '3D', 'Cube', '2DArray', 'CubeArray',
+        ],
+    },
+    contains: [
+        hljs.C_LINE_COMMENT_MODE,
+        hljs.C_BLOCK_COMMENT_MODE,
+        hljs.QUOTE_STRING_MODE,
+        { scope: 'meta', begin: /#\s*[a-z_]+\b/, end: /$/, contains: [hljs.QUOTE_STRING_MODE, hljs.C_LINE_COMMENT_MODE, hljs.C_BLOCK_COMMENT_MODE] },
+        // ShaderLab property drawers / HLSL attributes at line start: [MainColor], [Toggle(_X)], [numthreads(8,8,1)]
+        { scope: 'meta', match: /^\s*\[[A-Za-z]\w*(?:\([^)\n]*\))?\]/ },
+        { scope: 'type', match: /\b(?:bool|int|uint|dword|half|float|double|fixed|min16float|min10float|min16int|min12int|min16uint)(?:[1-4](?:x[1-4])?)?\b/ },
+        { scope: 'symbol', match: /\b(?:SV_[A-Za-z]+\d*|(?:POSITION|NORMAL|TANGENT|BINORMAL|TEXCOORD|COLOR|PSIZE|BLENDWEIGHT|BLENDINDICES|DEPTH)\d*|VFACE|VPOS)\b/ },
+        { scope: 'title.function', match: /\b(?:abs|acos|all|any|asin|atan|atan2|ceil|clamp|clip|cos|cosh|cross|ddx|ddy|degrees|determinant|distance|dot|exp|exp2|faceforward|floor|fmod|frac|frexp|fwidth|isfinite|isinf|isnan|ldexp|length|lerp|log|log10|log2|mad|max|min|modf|mul|normalize|pow|radians|rcp|reflect|refract|round|rsqrt|saturate|sign|sin|sincos|sinh|smoothstep|sqrt|step|tan|tanh|tex2D|tex2Dlod|tex2Dproj|tex3D|texCUBE|transpose|trunc|asfloat|asint|asuint|countbits|firstbithigh|firstbitlow|reversebits)(?=\s*\()/ },
+        hljs.C_NUMBER_MODE,
+    ],
+}));
 
 /* -- marked.js renderer ------------------------------------ */
 const renderer = new mdParser.Renderer();
@@ -624,6 +674,31 @@ function renderCodePreview(src, filePath) {
     return sanitizePreview(renderer.code(src, getCodeLang(filePath)));
 }
 
+// The tab content of an image IS its data URI (what Raw shows), so Preview
+// only has to point an <img> at it. sanitizePreview() drops any src that is
+// not a plain base64 png/jpeg data URI.
+function renderImagePreview(src, name) {
+    const type = (/^data:image\/([a-z]+);base64,/.exec(src) || [])[1] || 'image';
+    const base64Length = src.length - src.indexOf(',') - 1;
+    const bytes = Math.floor(base64Length * 3 / 4) - (src.endsWith('==') ? 2 : src.endsWith('=') ? 1 : 0);
+    return sanitizePreview(`<div class="code-preview-wrap image-preview"><div class="code-hdr"><span class="lang-badge">${esc(type)}</span><span class="code-preview-info image-meta" data-bytes="${bytes}">${formatSize(bytes)}</span></div><div class="image-stage"><img src="${esc(src)}" alt="${esc(name || '')}"></div></div>`);
+}
+
+function hydrateImagePreview(container) {
+    const image = container.querySelector('.image-stage img');
+    if (!image) return;
+    const meta = container.querySelector('.image-meta');
+    const showSize = () => {
+        if (!image.naturalWidth) { meta.textContent = 'could not decode image'; return; }
+        meta.textContent = image.naturalWidth + ' \u00D7 ' + image.naturalHeight + ' px \u00B7 ' + formatSize(Number(meta.dataset.bytes));
+    };
+    if (image.complete) showSize();
+    else {
+        image.addEventListener('load', showSize, { once: true });
+        image.addEventListener('error', showSize, { once: true });
+    }
+}
+
 async function hydrateLocalImages(container, entryId) {
     if (currentSource !== 'folder' || !entryId) return;
     const images = [...container.querySelectorAll('img[data-local-src]')];
@@ -660,6 +735,7 @@ function bindTaskCheckboxes(container) {
 
 function renderPreviewContainer(container, html, enableMermaid) {
     container.innerHTML = html;
+    hydrateImagePreview(container);
     hydrateLocalImages(container, currentEntryId);
     bindTaskCheckboxes(container);
     if (enableMermaid) renderMermaidBlocks(container);
@@ -667,6 +743,7 @@ function renderPreviewContainer(container, html, enableMermaid) {
 
 function renderCurrentHtml() {
     const displayPath = currentRelPath || currentFilePath;
+    if (currentSource !== 'bundle' && isImageFile(displayPath)) return { html: renderImagePreview(MD, fname), enableMermaid: false };
     const isCode = isCodeFile(displayPath);
     const isMarkdown = /\.(md|markdown)$/i.test(displayPath || '');
     const isRawBundleText = currentSource === 'bundle' && !isCode && !isMarkdown;
@@ -793,8 +870,10 @@ function applyReadOnly(readOnly) {
     currentReadOnly = !!readOnly;
     rawEditor.readOnly = currentReadOnly;
     splitEd.readOnly = currentReadOnly;
+    const imageLock = currentReadOnly && currentSource === 'folder' && isImageFile(currentRelPath);
     $('fname-display').readOnly = currentReadOnly;
-    $('fname-display').title = currentReadOnly ? 'Packed entries cannot be renamed' : 'Click to rename';
+    $('fname-display').title = currentReadOnly ? (imageLock ? 'Images open read-only' : 'Packed entries cannot be renamed') : 'Click to rename';
+    $('source-badge').textContent = imageLock ? 'READ-ONLY IMAGE' : 'READ-ONLY BUNDLE';
     $('source-badge').classList.toggle('show', currentReadOnly);
     $('btn-save').querySelector('.btn-lbl').textContent = currentReadOnly ? 'Save Copy As...' : 'Save';
     $('btn-save').title = currentReadOnly ? 'Save a copy (Ctrl+S)' : 'Save changes (Ctrl+S)';
@@ -1297,7 +1376,7 @@ fnameInput.addEventListener('keydown', e => {
     if (e.key === 'Escape') { fnameInput.value = fname; fnameInput.blur(); }
 });
 fnameInput.addEventListener('blur', async () => {
-    if (currentReadOnly) { fnameInput.value = fname; toast('Read-only bundle entries cannot be renamed'); return; }
+    if (currentReadOnly) { fnameInput.value = fname; toast(currentSource === 'bundle' ? 'Read-only bundle entries cannot be renamed' : 'Read-only images cannot be renamed'); return; }
     let newName = fnameInput.value.trim() || fname;
     if (!newName.match(/\.[a-zA-Z]+$/)) newName += '.md';
     if (newName === fname) { fnameInput.value = fname; return; }
@@ -1444,6 +1523,43 @@ $('sidebar-search').addEventListener('input', e => {
     renderFileList();
 });
 
+/* -- Sidebar file-kind filter -----------------------------
+   Options are only the extensions present in allFiles, so they follow the
+   { } code toggles. A kind that disappears falls back to 'all'. */
+const extFilterSelect = $('sidebar-ext-filter');
+let extFilterSignature = null;
+function fileKindKey(relPath) {
+    const name = String(relPath || '').split(/[\\/]/).pop().toLowerCase();
+    const dot = name.lastIndexOf('.');
+    return dot > 0 && dot < name.length - 1 ? name.slice(dot) : '';
+}
+extFilterSelect.addEventListener('change', e => {
+    sidebarExtFilter = e.target.value;
+    renderFileList();
+});
+
+function syncExtFilterOptions() {
+    const counts = new Map();
+    for (const file of allFiles) {
+        if (file.isMeta) continue;
+        const key = fileKindKey(file.relPath);
+        counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    if (!counts.has(sidebarExtFilter)) sidebarExtFilter = 'all';
+    const keys = [...counts.keys()].sort((a, b) => (a === '') - (b === '') || a.localeCompare(b));
+    const signature = keys.map(key => key + ':' + counts.get(key)).join('|');
+    if (signature !== extFilterSignature) {
+        extFilterSignature = signature;
+        const total = [...counts.values()].reduce((sum, n) => sum + n, 0);
+        const options = [new Option('All (' + total + ')', 'all')];
+        for (const key of keys) options.push(new Option((key || '(no ext)') + ' (' + counts.get(key) + ')', key));
+        extFilterSelect.replaceChildren(...options);
+    }
+    extFilterSelect.value = sidebarExtFilter;
+    extFilterSelect.disabled = !counts.size;
+    extFilterSelect.classList.toggle('active', sidebarExtFilter !== 'all');
+}
+
 function confirmSourceChange() {
     saveActiveTabState();
     const dirtyTabs = openTabs.filter(tab => tab.isDirty);
@@ -1564,9 +1680,11 @@ $('btn-collapse-all').addEventListener('click', () => {
 });
 
 function renderFileList() {
+    syncExtFilterOptions();
     const q = sidebarSearchQ.toLowerCase().trim();
-    const filtered = q
-        ? allFiles.filter(f => f.relPath.toLowerCase().includes(q))
+    const filtered = q || sidebarExtFilter !== 'all'
+        ? allFiles.filter(f => (!q || f.relPath.toLowerCase().includes(q))
+            && (sidebarExtFilter === 'all' || (!f.isMeta && fileKindKey(f.relPath) === sidebarExtFilter)))
         : allFiles;
 
     const countLabel = activeSource?.source === 'bundle' ? ' entr' + (filtered.length === 1 ? 'y' : 'ies') : ' file' + (filtered.length === 1 ? '' : 's');
@@ -1630,7 +1748,7 @@ function renderFileList() {
                             ? 'Updating code files'
                             : codeBtnDisabled
                                 ? 'Code files shown by parent folder'
-                                : isScanned ? 'Hide code files' : 'Show text/code files (any non-binary file)';
+                                : isScanned ? 'Hide code files' : 'Show text/code files (any non-binary file) and .png/.jpg images';
                 hdr.innerHTML = `${branch ? `<span class="tree-branch">${branch}</span>` : ''}<span class="tree-chevron">\u25BC</span><span class="tree-folder-icon"><img src="assets/folder.png" alt=""></span><span class="tree-folder-name">${esc(key)}</span><span class="tree-folder-count">${fileCount}</span><button class="folder-code-btn${isScanned ? ' active' : ''}" title="${codeBtnTitle}" aria-label="${codeBtnTitle}" aria-pressed="${isScanned}"${codeBtnDisabled ? ' disabled' : ''}>{&nbsp;}</button>`;
                 hdr.addEventListener('click', (e) => {
                     if (e.target.closest('.folder-code-btn')) return;
@@ -1719,6 +1837,10 @@ async function openFile(fileInfo) {
     const existing = openTabs.find(tab => tab.sourceId === fileInfo.sourceId && tab.entryId === fileInfo.entryId);
     if (existing) { switchToTab(existing.id); return; }
     if (pendingOpenRequests.has(requestKey)) return pendingOpenRequests.get(requestKey);
+    if (fileInfo.source === 'folder' && isImageFile(fileInfo.relPath || fileInfo.name) && fileInfo.size > IMAGE_MAX_BYTES) {
+        toast('\u26A0 Image too large to open (max ' + Math.round(IMAGE_MAX_BYTES / 1048576) + ' MB)');
+        return;
+    }
     const sourceId = activeSource?.sourceId;
     const sourceGeneration = openRequestCounter;
     showLoader('opening\u2026');

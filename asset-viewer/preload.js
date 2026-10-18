@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
 // The palette, read synchronously so theme-bootstrap.js can apply it before
 // first paint -- the same get-theme round trip markdown-viewer uses.
@@ -39,8 +39,23 @@ contextBridge.exposeInMainWorld("assetHost", {
   saveText: (text, suggestName, kind) =>
     ipcRenderer.invoke("assets:save-text", { text, suggestName, kind }),
   getFolders: () => ipcRenderer.invoke("app:folders"),
+  // The home page's history. Main writes it from successful scans; the
+  // renderer can only read it, forget one row, or clear it.
+  recentFolders: () => ipcRenderer.invoke("app:recent-folders"),
+  forgetFolder: (dir) => ipcRenderer.invoke("app:forget-folder", dir),
+  clearRecent: () => ipcRenderer.invoke("app:clear-recent"),
+  // The path of a folder dropped from Explorer (File.path is gone in modern
+  // Electron). It only names a folder to open; main still checks it is one.
+  droppedPath: (file) => {
+    try {
+      return webUtils.getPathForFile(file) || null;
+    } catch (_) {
+      return null;
+    }
+  },
 
   getThumb: (key) => ipcRenderer.invoke("cache:get-thumb", key),
+  thumbKeys: () => ipcRenderer.invoke("cache:thumb-keys"),
   putThumb: (key, dataUrl) => ipcRenderer.invoke("cache:put-thumb", { key, dataUrl }),
   getPeaks: (key) => ipcRenderer.invoke("cache:get-peaks", key),
   putPeaks: (key, peaks) => ipcRenderer.invoke("cache:put-peaks", { key, peaks }),

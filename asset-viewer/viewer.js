@@ -1720,9 +1720,18 @@ function niceStep(raw) {
  * Offscreen thumbnail renderer.
  *
  * Kept on its own small engine so thumbnail work can never disturb the main
- * viewport's camera or materials. Each asset gets a throwaway scene; the queue
- * is drained one at a time in the background while the grid stays responsive.
+ * viewport's camera or materials. ONE stage (scene, lights, clay, camera,
+ * backdrop) is built once and reused: only the asset's container comes and
+ * goes. A throwaway scene per tile meant a fresh material whose readiness
+ * Babylon re-checks on a 100 ms timer, so every tile waited ~120 ms for a
+ * 4 ms frame (measured on 1,163 .glb files). The stage is rebuilt every
+ * STAGE_REUSE tiles so anything a loader leaves behind cannot accumulate.
  */
+const STAGE_REUSE = 250;
+// A scene that is still not ready after this long renders anyway, rather
+// than stalling the whole queue behind one asset.
+const THUMB_READY_TIMEOUT_MS = 10000;
+
 class ThumbRenderer {
   constructor(size) {
     this.size = size || 160;
@@ -1733,6 +1742,8 @@ class ThumbRenderer {
       preserveDrawingBuffer: true,
       antialias: true,
     });
+    this.stage = null;
+    this.uses = 0;
   }
 
   /**
@@ -1744,45 +1755,18 @@ class ThumbRenderer {
    * viewport have to be recognisably the same picture whatever the format.
    */
   async render(source, ext) {
-    const scene = new BABYLON.Scene(this.engine);
-    scene.useRightHandedSystem = false;
-    scene.clearColor = BABYLON.Color4.FromHexString(themeVar("--thumb-clear") + "ff");
-
-    // The same gradient backdrop the viewport uses, so a card thumbnail and
-    // the big preview of the same asset are recognisably the same picture.
-    const bgTex = new BABYLON.DynamicTexture("tbg", { width: 4, height: 128 }, scene, false);
-    const bgCtx = bgTex.getContext();
-    const grad = bgCtx.createLinearGradient(0, 0, 0, 128);
-    grad.addColorStop(0, themeVar("--thumb-grad-1"));
-    grad.addColorStop(1, themeVar("--thumb-grad-2"));
-    bgCtx.fillStyle = grad;
-    bgCtx.fillRect(0, 0, 4, 128);
-    bgTex.update();
-    const bgLayer = new BABYLON.Layer("tbackdrop", null, scene, true);
-    bgLayer.texture = bgTex;
-
+    if (this.stage && this.uses >= STAGE_REUSE) this.disposeStage();
+    if (!this.stage) this.stage = this.buildStage();
+    this.uses++;
+    const { scene, clay } = this.stage;
+    // The camera is NOT shared: setTarget() rebuilds alpha/beta from where
+    // the camera currently is, so a reused one would frame every tile from
+    // wherever the previous asset left it. A fresh one per tile frames
+    // exactly as before; it costs nothing a shader has to wait for.
     const camera = new BABYLON.ArcRotateCamera(
       "tcam", -Math.PI / 4, Math.PI / 2.6, 4, BABYLON.Vector3.Zero(), scene
     );
-    // Same low-ambient three-point balance as the viewport, so a thumbnail and
-    // the big preview describe form the same way.
-    const hemi = new BABYLON.HemisphericLight("themi", new BABYLON.Vector3(0.2, 1, 0.1), scene);
-    hemi.intensity = 0.45;
-    hemi.groundColor = BABYLON.Color3.FromHexString(themeVar("--thumb-hemi"));
-    const key = new BABYLON.DirectionalLight("tkey", new BABYLON.Vector3(-0.55, -1, 0.45), scene);
-    key.intensity = 1.2;
-    const fill = new BABYLON.DirectionalLight("tfill", new BABYLON.Vector3(0.7, 0.35, 0.5), scene);
-    fill.intensity = 0.34;
-    // A rim light is what stops a clay thumbnail reading as a grey blob: it
-    // separates the silhouette from the backdrop on the shadow side.
-    const rim = new BABYLON.DirectionalLight("trim", new BABYLON.Vector3(0.6, -0.2, -0.75), scene);
-    rim.intensity = 0.45;
-
-    const clay = new BABYLON.StandardMaterial("tclay", scene);
-    clay.diffuseColor = CLAY_COLOR;
-    clay.specularColor = BABYLON.Color3.FromHexString(themeVar("--mesh-spec"));
-    clay.backFaceCulling = false;
-    clay.twoSidedLighting = true;
+    scene.activeCamera = camera;
 
     const geometry = source && source.parts ? source : null;
     const url = geometry ? null : URL.createObjectURL(
@@ -1792,10 +1776,15 @@ class ThumbRenderer {
     try {
       // No material per part here: the framing loop below puts the shared
       // clay on every mesh, and handing the same material to the container
-      // once per part would queue it for disposal once per part too.
+      // once per part would queue it for disposal once per part too. For the
+      // same reason the glTF loader skips the file's materials entirely --
+      // decoding textures a clay tile never shows was most of the load time.
       container = geometry
         ? containerFromGeometry(geometry, scene, () => null)
-        : await BABYLON.SceneLoader.LoadAssetContainerAsync("", url, scene, null, ext || ".glb");
+        : await BABYLON.LoadAssetContainerAsync(url, scene, {
+            pluginExtension: ext || ".glb",
+            pluginOptions: { gltf: { skipMaterials: true } },
+          });
       container.addAllToScene();
 
       const meshes = container.meshes.filter((m) => m.getTotalVertices && m.getTotalVertices() > 0);
@@ -1835,17 +1824,83 @@ class ThumbRenderer {
       // variant is still compiling (a new attribute set -- tangents, a second
       // UV, skin weights -- is a new variant). Rendering straight away is what
       // cached empty tiles for the lever and its OBJ twin.
-      await scene.whenReadyAsync();
+      await this.ready(scene);
       scene.render();
       return this.canvas.toDataURL("image/png");
     } finally {
       if (url) URL.revokeObjectURL(url);
       if (container) container.dispose();
-      scene.dispose();
+      camera.dispose();
     }
   }
 
+  /**
+   * scene.whenReadyAsync() with a short poll. It asks the same question
+   * (scene.isReady, bumping the render id between asks, as Babylon's own
+   * check does) but every few ms instead of on Babylon's fixed 100 ms timer,
+   * which on a reused stage is almost always far longer than the compile.
+   */
+  async ready(scene) {
+    const t0 = performance.now();
+    while (!scene.isReady(false)) {
+      if (performance.now() - t0 > THUMB_READY_TIMEOUT_MS) {
+        console.warn("[AssetViewer] thumbnail scene not ready after " + THUMB_READY_TIMEOUT_MS + " ms; rendering anyway");
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 4));
+      scene.incrementRenderId();
+    }
+  }
+
+  /** The parts every tile shares: built once, reused until STAGE_REUSE. */
+  buildStage() {
+    const scene = new BABYLON.Scene(this.engine);
+    scene.useRightHandedSystem = false;
+    scene.clearColor = BABYLON.Color4.FromHexString(themeVar("--thumb-clear") + "ff");
+
+    // The same gradient backdrop the viewport uses, so a card thumbnail and
+    // the big preview of the same asset are recognisably the same picture.
+    const bgTex = new BABYLON.DynamicTexture("tbg", { width: 4, height: 128 }, scene, false);
+    const bgCtx = bgTex.getContext();
+    const grad = bgCtx.createLinearGradient(0, 0, 0, 128);
+    grad.addColorStop(0, themeVar("--thumb-grad-1"));
+    grad.addColorStop(1, themeVar("--thumb-grad-2"));
+    bgCtx.fillStyle = grad;
+    bgCtx.fillRect(0, 0, 4, 128);
+    bgTex.update();
+    const bgLayer = new BABYLON.Layer("tbackdrop", null, scene, true);
+    bgLayer.texture = bgTex;
+
+    // Same low-ambient three-point balance as the viewport, so a thumbnail and
+    // the big preview describe form the same way.
+    const hemi = new BABYLON.HemisphericLight("themi", new BABYLON.Vector3(0.2, 1, 0.1), scene);
+    hemi.intensity = 0.45;
+    hemi.groundColor = BABYLON.Color3.FromHexString(themeVar("--thumb-hemi"));
+    const key = new BABYLON.DirectionalLight("tkey", new BABYLON.Vector3(-0.55, -1, 0.45), scene);
+    key.intensity = 1.2;
+    const fill = new BABYLON.DirectionalLight("tfill", new BABYLON.Vector3(0.7, 0.35, 0.5), scene);
+    fill.intensity = 0.34;
+    // A rim light is what stops a clay thumbnail reading as a grey blob: it
+    // separates the silhouette from the backdrop on the shadow side.
+    const rim = new BABYLON.DirectionalLight("trim", new BABYLON.Vector3(0.6, -0.2, -0.75), scene);
+    rim.intensity = 0.45;
+
+    const clay = new BABYLON.StandardMaterial("tclay", scene);
+    clay.diffuseColor = CLAY_COLOR;
+    clay.specularColor = BABYLON.Color3.FromHexString(themeVar("--mesh-spec"));
+    clay.backFaceCulling = false;
+    clay.twoSidedLighting = true;
+    return { scene, clay };
+  }
+
+  disposeStage() {
+    if (this.stage) this.stage.scene.dispose();
+    this.stage = null;
+    this.uses = 0;
+  }
+
   dispose() {
+    this.disposeStage();
     this.engine.dispose();
   }
 }

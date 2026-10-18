@@ -110,6 +110,15 @@ textarea:focus-visible {
 }
 #titlebar button:active { box-shadow: var(--bevel-in); }
 #titlebar button.close:hover { background: var(--accent); color: var(--on-accent); }
+/* The logo and name are the way home, as in markdown-viewer. Not a bevelled
+   caption button: it has to keep reading as the title. */
+#titlebar #btn-logo {
+  width: auto; height: 22px; display: flex; align-items: center; gap: 6px;
+  padding: 0 6px 0 3px; background: transparent; box-shadow: none;
+  -webkit-app-region: no-drag;
+}
+#titlebar #btn-logo:hover { background: var(--accent-mid); }
+#titlebar #btn-logo:active { box-shadow: var(--bevel-in); }
 
 /* -- Toolbars ------------------------------------------------------------- */
 .toolbar {
@@ -172,7 +181,204 @@ input.tb::placeholder { color: var(--text-muted); }
 input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
 
 /* -- Main split ----------------------------------------------------------- */
-#main { flex: 1 1 auto; display: flex; min-height: 0; }
+#main { flex: 1 1 auto; display: flex; min-height: 0; position: relative; }
+
+/* -- Home ------------------------------------------------------------------
+   markdown-viewer's landing page: masthead, open tiles, and the recent list
+   as a raised group box with its own caption strip. It overlays #main (the
+   library and the 3D canvas keep their size underneath) and the toolbars go
+   away, because none of their controls mean anything until a folder is
+   open. body.home is the one switch -- see showHome() in renderer.js. */
+body.home #toolbar, body.home #toolbar2 { display: none; }
+#home {
+  position: absolute; inset: 0; z-index: 40; display: none;
+  /* The LEFT column's natural height sets the page: the recent list fills
+     exactly that and scrolls past it, so neither column ends ragged and no
+     box is stretched into an empty hole. The block is centred. Same
+     backdrop as the empty stage. */
+  flex-direction: column; align-items: center; justify-content: safe center;
+  padding: 22px; overflow-y: auto;
+  background: radial-gradient(ellipse at 50% 20%, var(--pane-glow) 0%, var(--stage) 80%);
+}
+body.home #home { display: flex; }
+.home-col { width: 100%; max-width: 940px; display: flex; flex-direction: column; gap: 14px; }
+.home-hero {
+  display: flex; align-items: center; gap: 14px; padding-bottom: 12px;
+  /* The etched rule under the masthead, as in markdown-viewer. */
+  box-shadow: inset 0 -1px 0 var(--sh-outer), inset 0 -2px 0 var(--hi-inner);
+}
+.home-logo { width: 48px; height: 48px; image-rendering: pixelated; flex: 0 0 auto; }
+.home-hero-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.home-title {
+  margin: 0; font-size: 22px; font-weight: 700; color: var(--text);
+  letter-spacing: -0.02em; text-shadow: 2px 2px 0 var(--sh-outer);
+}
+.home-title em { font-style: normal; color: var(--accent); }
+.home-tag { margin: 0; font-size: var(--fs-md); color: var(--text-dim); }
+
+#home-row { display: flex; flex-wrap: wrap; align-items: stretch; gap: 12px; }
+/* 290: wide enough for the longest extension list on one line. */
+.home-tiles { flex: 0 1 290px; min-width: 230px; display: flex; flex-direction: column; gap: 12px; }
+/* Samples is a plain raised button; Open Folder (.drop) is ALSO a drop
+   target, and says so the way markdown-viewer's does: sunken well, dotted
+   inner rule. Both are the same height. */
+.home-tile {
+  flex: 1 0 142px; position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  padding: 18px 16px; border: 0; background: var(--face); box-shadow: var(--bevel-out);
+  color: var(--text); font-family: var(--mono); cursor: var(--cursor-pointer); outline: none;
+}
+.home-tile:hover:not(:disabled) { background: var(--face-hi); }
+.home-tile:active:not(:disabled) { box-shadow: var(--bevel-in); }
+.home-tile:focus-visible { outline: 1px dotted var(--text); outline-offset: -6px; }
+.home-tile:disabled { opacity: var(--readonly-opacity); cursor: var(--cursor-blocked); }
+.home-tile.drop { background: var(--face-lo); box-shadow: var(--bevel-field); }
+.home-tile.drop::after {
+  content: ""; position: absolute; inset: 5px;
+  border: 1px dotted var(--text-muted); pointer-events: none;
+}
+.home-tile.drop:hover { background: var(--face); }
+.home-tile.drop:hover::after, .home-tile.drop:focus-visible::after { border-color: var(--accent); }
+.home-tile.drop:focus-visible { outline: none; }
+/* A folder is being dragged over the page: the target lights up. */
+body.home-drag .home-tile.drop { background: var(--accent-dk); }
+body.home-drag .home-tile.drop::after { border: 1px dashed var(--on-accent); }
+body.home-drag .home-tile.drop .tile-hint { color: var(--on-accent); }
+.home-tile img { width: 64px; height: 64px; image-rendering: pixelated; }
+.tile-label { font-size: var(--fs-lg); font-weight: 700; }
+.tile-hint { font-size: var(--fs-sm); color: var(--text-dim); text-align: center; line-height: 1.4; }
+
+/* What the library lists, by kind -- filled from main's extension lists. */
+.home-kinds {
+  flex: 0 0 auto; display: flex; flex-direction: column;
+  background: var(--face); box-shadow: var(--bevel-out); padding: 3px;
+}
+.home-cap.plain { background: var(--face-lo); color: var(--text-dim); box-shadow: var(--bevel-groove); }
+.kinds-body {
+  padding: 8px 8px 7px; display: flex; flex-direction: column; gap: 6px;
+  background: var(--field); box-shadow: var(--bevel-field); font-size: var(--fs-xs);
+}
+.kinds-body div { display: flex; gap: 6px; align-items: baseline; }
+.kinds-body .k {
+  flex: 0 0 56px; color: var(--text); font-weight: 700; letter-spacing: .3px; text-transform: uppercase;
+}
+.kinds-body .x { color: var(--text-dim); line-height: 1.5; }
+.kinds-body .rule { margin-top: 2px; padding-top: 8px; box-shadow: inset 0 1px 0 var(--hairline); }
+.kinds-body .note { margin-top: 2px; padding-top: 7px; color: var(--text-dim); line-height: 1.5;
+                    box-shadow: inset 0 1px 0 var(--hairline); display: block; }
+/* Short windows keep the controls and the list, and drop the reference.
+   The block then fills the page instead of the left column setting its
+   height, so the list gets every spare pixel; the tiles (flex-grow 1) grow
+   with it and the columns still meet. */
+@media (max-height: 640px) {
+  .home-kinds { display: none; }
+  .home-col, #home-row { flex: 1 1 auto; }
+}
+
+#home-recent {
+  flex: 1 1 400px; min-width: 0; display: flex; flex-direction: column;
+  background: var(--face); box-shadow: var(--bevel-out); padding: 3px;
+}
+/* The list's own content never sets the row height (absolute inside a
+   flex-filling wrapper): the left column does, and the list scrolls. */
+.home-list-wrap { flex: 1 1 auto; position: relative; min-height: 180px; }
+.home-cap {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 3px; padding: 3px 3px 3px 7px;
+  background: var(--accent-dk); color: var(--on-accent);
+  font-size: var(--fs-sm); font-weight: 700; letter-spacing: .5px; text-transform: uppercase;
+}
+.home-cap .n { flex: 1 1 auto; color: var(--title-dim); font-weight: 400; letter-spacing: 0; text-transform: none; }
+#home-clear {
+  /* Wide enough for "Clear all?" so arming it does not shift the edge. */
+  height: 18px; min-width: 78px; padding: 0 8px; border: 0;
+  background: var(--face); box-shadow: var(--bevel-out);
+  color: var(--text); font-family: var(--mono); font-size: var(--fs-xs); cursor: var(--cursor-pointer);
+}
+#home-clear:hover:not(:disabled) { background: var(--face-hi); }
+#home-clear:active:not(:disabled) { box-shadow: var(--bevel-in); }
+#home-clear:disabled { opacity: var(--readonly-opacity); cursor: var(--cursor-default); }
+/* Armed: the next click forgets everything, so it looks like it, hover or
+   not -- red text in a red ring on a dark well, which stays legible. */
+#home-clear.armed, #home-clear.armed:hover {
+  background: var(--field); color: var(--accent); font-weight: 700;
+  box-shadow: inset 0 0 0 1px var(--accent), var(--bevel-in);
+}
+#home-list {
+  position: absolute; inset: 0; overflow-y: auto; padding: 2px;
+  display: flex; flex-direction: column;
+  background: var(--field); box-shadow: var(--bevel-field);
+}
+#home-list > * { flex: 0 0 auto; }
+/* A short list ends in a quiet line at the foot of the well, so the empty
+   field below the rows reads as room for more, not as missing content. */
+.rf-more {
+  margin-top: auto; padding: 14px 10px 10px; text-align: center;
+  font-size: var(--fs-xs); color: var(--text-muted);
+}
+/* One row: icon | name, path, counts | tag + time on the NAME line. The X
+   lives at the bottom-right corner, over space no text uses, so it costs
+   the time column nothing when it is hidden. */
+.rf {
+  position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 7px 8px;
+  cursor: var(--cursor-pointer); outline: none;
+}
+.rf + .rf { box-shadow: inset 0 1px 0 var(--hairline); }
+.rf > img { width: 32px; height: 32px; image-rendering: pixelated; flex: 0 0 auto; margin-top: 1px; }
+.rf-info { flex: 1 1 auto; min-width: 0; }
+.rf-name, .rf-path { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rf-name { font-size: var(--fs-md); font-weight: 700; color: var(--text); line-height: 16px; }
+.rf-path { margin-top: 1px; font-size: var(--fs-xs); color: var(--text-dim); }
+/* One line, always: the counts ellipsise rather than wrap, so every row is
+   the same height. Numbers carry the weight, labels sit back. */
+.rf-counts {
+  margin-top: 3px; padding-right: 28px; font-size: var(--fs-xs); color: var(--text-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.rf-counts b { color: var(--text); font-weight: 700; }
+.rf-counts .dot { color: var(--text-muted); padding: 0 5px; }
+.rf-meta {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 8px; height: 16px;
+  font-size: var(--fs-xs); color: var(--text-dim); white-space: nowrap;
+}
+.rf-tag { padding: 0 5px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; line-height: 14px; }
+.rf-tag.open { color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
+.rf-tag.missing { color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn-ring); }
+.rf-tag.flash { background: var(--warn); color: var(--bg); }
+.rf.missing > img, .rf.missing .rf-info { opacity: var(--readonly-opacity); }
+/* Hover is quiet; keyboard focus is the red bar plus the classic dotted
+   rectangle, so a parked mouse and the arrow keys never look the same. */
+.rf:hover { background: var(--face-lo); }
+.rf:focus-visible { background: var(--accent-dk); box-shadow: none; }
+.rf:focus-visible::after {
+  content: ""; position: absolute; inset: 2px; border: 1px dotted var(--on-accent); pointer-events: none;
+}
+.rf:focus-visible .rf-path, .rf:focus-visible .rf-meta,
+.rf:focus-visible .rf-counts, .rf:focus-visible .rf-counts .dot { color: var(--title-dim); }
+.rf:focus-visible .rf-counts b { color: var(--on-accent); }
+.rf-del {
+  position: absolute; right: 8px; bottom: 7px; width: 20px; height: 18px; padding: 0; border: 0;
+  background: var(--face); box-shadow: var(--bevel-out); color: var(--text);
+  font-family: var(--mono); font-size: var(--fs-xs); cursor: var(--cursor-pointer); opacity: 0;
+}
+.rf:hover .rf-del, .rf:focus-within .rf-del { opacity: 1; }
+.rf-del:hover { background: var(--accent); color: var(--on-accent); }
+.rf-del:active { box-shadow: var(--bevel-in); }
+#home-list > .rf-empty { flex: 1 1 auto; }
+.rf-empty {
+  padding: 24px 18px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  text-align: center; line-height: 1.6; font-size: var(--fs-sm); color: var(--text-dim);
+}
+.rf-empty img { width: 32px; height: 32px; image-rendering: pixelated; opacity: var(--readonly-opacity); margin-bottom: 4px; }
+.rf-empty b { color: var(--text); }
+/* Key hints for the list, anchored under it inside the group box. */
+.home-foot {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 6px 4px 3px;
+  font-size: var(--fs-xs); color: var(--text-dim);
+}
+.home-foot:empty { display: none; }
+.home-foot span { display: inline-flex; align-items: center; gap: 3px; }
+.home-foot .spring { flex: 1 1 auto; }
 
 #library {
   /* The library plays the sidebar role: the field/sunken look. It has to be
@@ -210,6 +416,15 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
   background: var(--face);
   box-shadow: var(--bevel-out); padding: 4px;
   cursor: var(--cursor-pointer); display: flex; flex-direction: column; gap: 4px; position: relative;
+  /* Off-screen cards are skipped by style, layout and paint. Without this
+     every finished thumbnail re-laid-out and repainted all 2,690 cards of a
+     big folder: the renderer was busy 100% of the time and .glb tiles came
+     out at ~4/s; with it, ~29/s on the same folder. The intrinsic size is
+     only the estimate for a card never yet on screen ("auto" remembers the
+     real one afterwards), so the scrollbar is right from the start. */
+  content-visibility: auto;
+  contain-intrinsic-width: none;
+  contain-intrinsic-height: auto 214px;
 }
 .card:hover { background: var(--face-hi); }
 .card.sel {
@@ -280,6 +495,7 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
   display: grid; grid-template-columns: 22px minmax(0, 1fr) 84px 66px 8px;
   align-items: center; gap: 6px; padding: 3px 6px; margin-bottom: 0;
   border-bottom: 1px solid var(--hairline); background: transparent; box-shadow: none;
+  contain-intrinsic-height: auto 29px;
 }
 #grid.list .card:hover { background: var(--face-lo); }
 #grid.list .card.sel { background: var(--accent-dk); color: var(--on-accent); }
@@ -342,7 +558,7 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
 #empty .kcol h6:first-child { margin-top: 0; }
 #empty .kcol div { display: flex; align-items: center; gap: 3px; }
 #empty .kcol span { color: var(--text-dim); margin-left: 7px; }
-#empty kbd {
+#empty kbd, #home kbd {
   font-family: var(--mono); font-size: var(--fs-xs); color: var(--text); background: var(--face-lo);
   padding: 1px 5px; min-width: 18px; text-align: center; box-shadow: var(--bevel-out);
 }
@@ -733,8 +949,7 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
 <body>
 
 <div id="titlebar">
-  <img src="assets/logo.png" alt="">
-  <span class="title">AssetViewer</span>
+  <button id="btn-logo" title="Home - recent folders"><img src="assets/logo.png" alt=""><span class="title">AssetViewer</span></button>
   <span class="subtitle" id="titlepath"></span>
   <span class="win-btns">
     <button id="btn-min" title="Minimize">&#95;</button>
@@ -744,6 +959,7 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
 </div>
 
 <div class="toolbar" id="toolbar">
+  <button class="tb" id="btn-home" title="Home - recent folders (Esc on the home page comes back)">&#8962; Home</button>
   <button class="tb" id="btn-open" title="Choose an asset folder">&#128193; Open Folder</button>
   <button class="tb" id="btn-samples" title="Open the bundled samples folder">&#9733; Samples</button>
   <button class="tb" id="btn-refresh" title="Rescan (F5)">&#8635; Rescan</button>
@@ -823,6 +1039,52 @@ input.tb.num { min-width: 0; width: 76px; font-family: var(--mono); }
 </div>
 
 <div id="main">
+  <!-- Home: what the app opens on. It covers the library and the preview
+       rather than replacing them, so the 3D canvas keeps its size and the
+       folder that was open is still there behind it (Esc goes back). -->
+  <div id="home">
+    <div class="home-col">
+      <div class="home-hero">
+        <img class="home-logo" src="assets/icon-48.png" alt="">
+        <div class="home-hero-text">
+          <h1 class="home-title">Asset<em>Viewer</em></h1>
+          <p class="home-tag">Meshes, textures, audio &amp; fonts &#8212; measured and checked before you import</p>
+        </div>
+      </div>
+
+      <div id="home-row">
+        <div class="home-tiles">
+          <!-- A real drop target (sunken + dotted, as in markdown-viewer):
+               a folder dragged from Explorer onto the home page opens. -->
+          <button class="home-tile drop" id="home-open" title="Choose a folder, or drop one from Explorer anywhere on this page">
+            <img src="assets/folder-64.png" alt="">
+            <span class="tile-label">Open Folder</span>
+            <span class="tile-hint">Click to browse &#183; or drop a folder</span>
+          </button>
+          <button class="home-tile" id="home-samples">
+            <img src="assets/samples-64.png" alt="">
+            <span class="tile-label">Samples</span>
+            <span class="tile-hint" id="home-samples-hint">The bundled demo assets</span>
+          </button>
+          <div class="home-kinds">
+            <div class="home-cap plain"><span>What it reads</span></div>
+            <div class="kinds-body" id="home-kinds"></div>
+          </div>
+        </div>
+
+        <div id="home-recent">
+          <div class="home-cap">
+            <span>Recent Folders</span>
+            <span class="n" id="home-count"></span>
+            <button id="home-clear" title="Forget every folder in this list (click twice)">Clear</button>
+          </div>
+          <div class="home-list-wrap"><div id="home-list"></div></div>
+          <div class="home-foot" id="home-foot"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="library">
     <div id="libhead">
       <span id="libcount">No folder open</span>
