@@ -165,6 +165,9 @@ function friendlyTranscriptError(err) {
   if (/transcript is disabled/i.test(message)) {
     return 'Captions are turned off for this video, so no transcript is available.';
   }
+  if (/no english transcript/i.test(message) || /no transcripts? are available in en\b/i.test(message)) {
+    return 'No English transcript or captions are available for this video.';
+  }
   if (/no transcript(s)? (are )?available/i.test(message)) {
     return 'This video does not have any captions or transcripts available.';
   }

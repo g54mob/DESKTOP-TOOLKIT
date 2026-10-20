@@ -242,6 +242,194 @@ function getSampleTranscript() {
   );
 }
 
+// -- English Caption Track Selection ----------------------------------------
+
+function isEnglishLanguageCode(code) {
+  const norm = String(code || '').trim().toLowerCase();
+  return norm === 'en' || norm === 'eng' || norm.startsWith('en-') || norm.startsWith('en_');
+}
+
+function getCaptionTrackLabel(track) {
+  if (!track || !track.name) return '';
+  if (typeof track.name.simpleText === 'string') return track.name.simpleText.trim();
+  if (Array.isArray(track.name.runs)) {
+    return track.name.runs.map((r) => (r && r.text) || '').join('').trim();
+  }
+  return '';
+}
+
+function isAsrCaptionTrack(track) {
+  if (!track || typeof track !== 'object') return false;
+  if (String(track.kind || '').trim().toLowerCase() === 'asr') return true;
+  const vss = String(track.vssId || '').trim().toLowerCase();
+  return vss.startsWith('a.');
+}
+
+function isEnglishCaptionTrack(track) {
+  if (!track || typeof track !== 'object') return false;
+  if (isEnglishLanguageCode(track.languageCode)) return true;
+  const vss = String(track.vssId || '').trim().toLowerCase();
+  if (vss === '.en' || vss === 'a.en' || vss.startsWith('.en-') || vss.startsWith('a.en-') || vss.startsWith('.en_') || vss.startsWith('a.en_')) {
+    return true;
+  }
+  const label = getCaptionTrackLabel(track).toLowerCase();
+  return /^english\b/.test(label);
+}
+
+function englishTrackPriority(track) {
+  const code = String((track && track.languageCode) || '').trim().toLowerCase();
+  const asr = isAsrCaptionTrack(track);
+  const base = asr ? 10 : 0;
+  if (code === 'en') return base + 0;
+  if (code === 'en-us' || code === 'en_us' || code === 'en-gb' || code === 'en_gb') return base + 1;
+  if (isEnglishLanguageCode(code)) return base + 2;
+  return base + 3;
+}
+
+function prioritizeEnglishCaptionTracks(captionTracks) {
+  if (!Array.isArray(captionTracks) || !captionTracks.length) return captionTracks;
+  const enTracks = captionTracks
+    .filter(isEnglishCaptionTrack)
+    .slice()
+    .sort((a, b) => englishTrackPriority(a) - englishTrackPriority(b));
+
+  if (!enTracks.length) {
+    return captionTracks;
+  }
+
+  return enTracks.map((track) => ({
+    ...track,
+    languageCode: 'en',
+  }));
+}
+
+function rewritePlayerResponseCaptions(playerData) {
+  const tracklist = playerData &&
+    playerData.captions &&
+    playerData.captions.playerCaptionsTracklistRenderer;
+  if (tracklist && Array.isArray(tracklist.captionTracks)) {
+    tracklist.captionTracks = prioritizeEnglishCaptionTracks(tracklist.captionTracks);
+  }
+  return playerData;
+}
+
+function rewriteInlinePlayerResponseHtml(html) {
+  if (typeof html !== 'string') return html;
+  const token = 'var ytInitialPlayerResponse = ';
+  const startIdx = html.indexOf(token);
+  if (startIdx === -1) return html;
+  const jsonStart = startIdx + token.length;
+  let depth = 0;
+  for (let i = jsonStart; i < html.length; i++) {
+    const ch = html[i];
+    if (ch === '{') {
+      depth += 1;
+    } else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        try {
+          const parsed = JSON.parse(html.slice(jsonStart, i + 1));
+          rewritePlayerResponseCaptions(parsed);
+          return html.slice(0, jsonStart) + JSON.stringify(parsed) + html.slice(i + 1);
+        } catch (_) {
+          return html;
+        }
+      }
+    }
+  }
+  return html;
+}
+
+function createEnglishFetch(fetchImpl) {
+  return async function englishFetch(input, init) {
+    const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : String(input));
+    let nextInit = init ? { ...init } : {};
+    const headers = new Headers((init && init.headers) || {});
+
+    if (!headers.has('Accept-Language')) {
+      headers.set('Accept-Language', 'en-US,en;q=0.9');
+    } else {
+      headers.set('Accept-Language', 'en-US,en;q=0.9');
+    }
+    nextInit.headers = headers;
+
+    const isInnerTubePlayer = urlStr.includes('/youtubei/v1/player');
+    if (isInnerTubePlayer && typeof nextInit.body === 'string') {
+      try {
+        const parsedBody = JSON.parse(nextInit.body);
+        if (parsedBody && parsedBody.context && parsedBody.context.client) {
+          parsedBody.context.client.hl = 'en';
+          parsedBody.context.client.gl = 'US';
+          nextInit.body = JSON.stringify(parsedBody);
+        }
+      } catch (_) {}
+    }
+
+    const resp = await fetchImpl(input, nextInit);
+
+    if (isInnerTubePlayer && resp && typeof resp.json === 'function') {
+      return new Proxy(resp, {
+        get(target, prop) {
+          if (prop === 'json') {
+            return async () => {
+              const data = await target.json();
+              return rewritePlayerResponseCaptions(data);
+            };
+          }
+          const val = target[prop];
+          return typeof val === 'function' ? val.bind(target) : val;
+        },
+      });
+    }
+
+    const isWatchPage = urlStr.includes('youtube.com/watch');
+    if (isWatchPage && resp && typeof resp.text === 'function') {
+      return new Proxy(resp, {
+        get(target, prop) {
+          if (prop === 'text') {
+            return async () => {
+              const rawHtml = await target.text();
+              return rewriteInlinePlayerResponseHtml(rawHtml);
+            };
+          }
+          const val = target[prop];
+          return typeof val === 'function' ? val.bind(target) : val;
+        },
+      });
+    }
+
+    return resp;
+  };
+}
+
+async function fetchEnglishTranscriptSegments(videoId, fetchImpl) {
+  const englishFetch = createEnglishFetch(fetchImpl);
+  try {
+    return await YoutubeTranscript.fetchTranscript(videoId, {
+      lang: 'en',
+      fetch: englishFetch,
+    });
+  } catch (err) {
+    const msg = (err && err.message) || String(err);
+    const availMatch = msg.match(/Available languages:\s*(.+)$/i);
+    if (availMatch) {
+      const avail = availMatch[1]
+        .split(',')
+        .map((s) => s.trim().replace(/\s*\([A-Za-z0-9_-]{11}\)\s*$/, ''))
+        .filter(Boolean);
+      const enVariant = avail.find(isEnglishLanguageCode);
+      if (enVariant) {
+        return await YoutubeTranscript.fetchTranscript(videoId, {
+          lang: enVariant,
+          fetch: fetchImpl,
+        });
+      }
+      throw new Error('No English transcript or captions are available for this video.');
+    }
+    throw err;
+  }
+}
+
 // -- Public API -------------------------------------------------------------
 
 async function getTranscript(rawUrl, { fetchImpl = fetch } = {}) {
@@ -259,12 +447,12 @@ async function getTranscript(rawUrl, { fetchImpl = fetch } = {}) {
 
   const [meta, rawSegments] = await Promise.all([
     fetchVideoMeta(canonicalUrl, fetchImpl),
-    YoutubeTranscript.fetchTranscript(videoId, { fetch: fetchImpl }),
+    fetchEnglishTranscriptSegments(videoId, fetchImpl),
   ]);
 
   const segments = normalizeSegments(rawSegments);
   if (!segments.length) {
-    throw new Error('No transcript or captions are available for this video.');
+    throw new Error('No English transcript or captions are available for this video.');
   }
 
   const paragraphs = groupIntoParagraphs(segments);
@@ -280,4 +468,6 @@ module.exports = {
   formatTimestamp,
   groupIntoParagraphs,
   buildMarkdown,
+  isEnglishCaptionTrack,
+  prioritizeEnglishCaptionTracks,
 };

@@ -711,10 +711,12 @@ function findSidecarSubtitles(videoPath) {
     const ext = path.extname(videoPath);
     const base = path.basename(videoPath, ext);
     const candidates = [
-      base + '.srt',
-      base + '.vtt',
       base + '.en.srt',
       base + '.en.vtt',
+      base + '.eng.srt',
+      base + '.eng.vtt',
+      base + '.srt',
+      base + '.vtt',
     ];
     for (const name of candidates) {
       const full = path.join(dir, name);
@@ -1166,8 +1168,9 @@ async function extractEmbeddedOrSidecarTranscript(filePath, { preferredTrackNumb
   // 1. Check embedded subtitle tracks inside container
   const nonEmptyTracks = (info.subtitleTracks || []).filter((t) => t.segments && t.segments.length > 0);
   if (nonEmptyTracks.length > 0) {
+    const isEnSub = (t) => /^en/i.test(t.language || '') || /\b(english|eng)\b/i.test(t.name || '');
     const chosen = (preferredTrackNumber != null && nonEmptyTracks.find((t) => t.trackNumber === Number(preferredTrackNumber)))
-      || nonEmptyTracks.find((t) => /^en/i.test(t.language))
+      || nonEmptyTracks.find(isEnSub)
       || nonEmptyTracks[0];
 
     return {
