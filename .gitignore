@@ -1,8 +1,9 @@
-node_modules/
-dist/
-history/
-samples/
-cache/
-assets/
-shots/
-models/
+**/node_modules/
+**/dist/
+**/history/
+**/samples/
+**/shots/
+**/cache/
+**/assets/
+**/shots/
+**/models/
