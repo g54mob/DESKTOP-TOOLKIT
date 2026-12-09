@@ -791,6 +791,13 @@ deviations: its `README.md`. Rules with teeth:
   `tools/shoot.js --tag x` (15 states, `report.json` pass = zero console errors). All must
   print ALL PASS.
 - Critic score history: 7.1 -> 8.2 -> 8.5 -> 8.8 (pass is > 8.5).
+- **Theme = the house retro chrome** (2026-12-10): theme.json carries the markdown-viewer /
+  general-utils bevel tokens (`--face*`, `--hi-*`, `--sh-*`, `--field`, `--accent` #ff4444) plus
+  the log's own `--tok-*` / `--warn-*` / `--err-*` / `--row-*`; index.html composes
+  `--bevel-out/in/field/groove/tab` and holds no colour literal. Entry labels stay neutral
+  (`--tok-label`), not accent-red, so error rows keep the only red text. Cursors come from
+  `generate-icon.js` (`cursor-default/pointer/text.png`, same pixel art as general-utils).
+  renderer.js reads only `--row-h` / `--indent`, main.js only `--bg`: keep those keys.
 
 ## browser-extensions/instagram-chat-scraper (Brave/Chrome MV3 extension, not Electron)
 

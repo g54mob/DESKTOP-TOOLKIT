@@ -135,8 +135,10 @@ entry counts and follow state.
 
 The list is virtual: 100,000 rows scroll at ~8 ms per frame with 44 DOM rows (A22/A23).
 
-Colours, fonts and metrics all live in `theme.json` (dark palette); `index.html` only
-aliases them.
+Colours, fonts, cursors and metrics all live in `theme.json` (dark palette); `index.html` only
+aliases them and composes the bevels. The look is the house retro-Windows chrome shared with
+markdown-viewer / general-utils / asset-viewer: square 2px bevels, charcoal faces, a black log
+well, red accent, Consolas, and the generated pixel cursors (`assets/cursor-*.png`).
 
 ## Verify it yourself
 

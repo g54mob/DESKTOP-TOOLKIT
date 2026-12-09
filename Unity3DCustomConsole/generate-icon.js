@@ -10,10 +10,13 @@
  * line. Every shape is drawn from normalised coordinates with supersampling (8x8
  * up to 64 px, 4x4 above), so each size is rendered natively, not scaled.
  *
- * Outputs: assets/icon.ico (16..256), assets/icon-256.png, assets/logo.png
+ * Outputs: assets/icon.ico (16..256) and assets/icon-256.png with the raised
+ * frame baked in (see frameOf), assets/logo.png
  * (20 px toolbar, plus 30/40 px for 1.5x/2x displays), assets/logo-96.png
  * (empty-state hero, plus 144/192 px) -- each drawn at its own size, so the
- * pixelated rendering rule never upscales a bitmap.
+ * pixelated rendering rule never upscales a bitmap -- and the retro cursors
+ * assets/cursor-{default,pointer,text}.png (32 px, the same pixel art as
+ * markdown-viewer / general-utils), referenced from theme.json.
  */
 
 const fs = require("fs");
@@ -21,7 +24,7 @@ const path = require("path");
 const zlib = require("zlib");
 
 // -- Palette (background mirrors theme.json --bg) ------------------------------
-const BODY = [0x1b, 0x1c, 0x1f];
+const BODY = [0x1c, 0x1c, 0x1c];
 const CUBE = [0xf2, 0xf3, 0xf5];
 const BAR = [0xef, 0x2b, 0x2b];
 
@@ -68,17 +71,56 @@ function layers(size) {
   return L;
 }
 
-function render(size) {
+// -- Raised frame (index.html --bevel-out around a --face band) -----------------
+// The in-app logo gets this frame from CSS (padding + box-shadow), so only the
+// desktop icon bakes it in. Proportions of the 96 px logo in its 108 px frame:
+// two 1 px bevel rings + a 4 px face band; <= 24 px keeps the outer ring only.
+const HI_OUTER = [0x73, 0x73, 0x73];
+const HI_INNER = [0x4f, 0x4f, 0x4f];
+const SH_INNER = [0x1f, 0x1f, 0x1f];
+const SH_OUTER = [0x00, 0x00, 0x00];
+const FACE = [0x3a, 0x3a, 0x3a];
+
+function frameOf(size) {
+  const w = Math.max(1, Math.round(size / 108));
+  const rings = size <= 24 ? 1 : 2;
+  const band = size <= 24 ? 0 : Math.max(1, Math.round((size * 4) / 108));
+  return { w, rings, margin: w * rings + band };
+}
+
+// Shadow sides are listed first in --bevel-out, so they win the corner pixels.
+function framePixel(f, size, x, y) {
+  const lit = Math.min(x, y);
+  const shade = Math.min(size - 1 - x, size - 1 - y);
+  if (shade < f.w) return SH_OUTER;
+  if (lit < f.w) return HI_OUTER;
+  if (f.rings > 1 && shade < 2 * f.w) return SH_INNER;
+  if (f.rings > 1 && lit < 2 * f.w) return HI_INNER;
+  return Math.min(lit, shade) < f.margin ? FACE : null;
+}
+
+function render(size, framed) {
   const px = Buffer.alloc(size * size * 4);
   const L = layers(size);
   const SS = size <= 64 ? 8 : 4;
+  const f = framed ? frameOf(size) : { margin: 0 };
+  const inner = size - 2 * f.margin;
   for (let py = 0; py < size; py++) {
     for (let pxl = 0; pxl < size; pxl++) {
+      const edge = framed && framePixel(f, size, pxl, py);
+      if (edge) {
+        const i = (py * size + pxl) * 4;
+        px[i] = edge[0];
+        px[i + 1] = edge[1];
+        px[i + 2] = edge[2];
+        px[i + 3] = 255;
+        continue;
+      }
       let r = 0, g = 0, b = 0, a = 0;
       for (let sy = 0; sy < SS; sy++) {
         for (let sx = 0; sx < SS; sx++) {
-          const x = (pxl + (sx + 0.5) / SS) / size;
-          const y = (py + (sy + 0.5) / SS) / size;
+          const x = (pxl - f.margin + (sx + 0.5) / SS) / inner;
+          const y = (py - f.margin + (sy + 0.5) / SS) / inner;
           let hit = null;
           for (let k = L.length - 1; k >= 0 && !hit; k--) if (L[k].hit(x, y)) hit = L[k].color;
           if (hit) { r += hit[0]; g += hit[1]; b += hit[2]; a += 1; }
@@ -92,6 +134,83 @@ function render(size) {
       }
       px[i + 3] = Math.round((a / (SS * SS)) * 255);
     }
+  }
+  return px;
+}
+
+// -- Retro cursors (32 px, hard pixels, no supersampling) -------------------------
+// Black outline, white body, one red accent mark (theme.json --accent).
+const CUR_BLACK = [0x00, 0x00, 0x00];
+const CUR_WHITE = [0xf2, 0xf2, 0xf2];
+const CUR_RED = [0xff, 0x44, 0x44];
+
+function renderCursor(type) {
+  const size = 32;
+  const px = Buffer.alloc(size * size * 4);
+  const fill = (x0, y0, x1, y1, c) => {
+    for (let y = Math.max(0, y0); y <= Math.min(size - 1, y1); y++) {
+      for (let x = Math.max(0, x0); x <= Math.min(size - 1, x1); x++) {
+        const i = (y * size + x) * 4;
+        px[i] = c[0];
+        px[i + 1] = c[1];
+        px[i + 2] = c[2];
+        px[i + 3] = 255;
+      }
+    }
+  };
+  const box = (x0, y0, x1, y1) => {
+    fill(x0, y0, x1, y1, CUR_BLACK);
+    fill(x0 + 1, y0 + 1, x1 - 1, y1 - 1, CUR_WHITE);
+  };
+  const line = (x0, y0, x1, y1, c) => {
+    const dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+    const dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    for (;;) {
+      fill(x0, y0, x0, y0, c);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  };
+  const poly = (pts, c) => {
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        let inside = false;
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+          const [xi, yi] = pts[i], [xj, yj] = pts[j];
+          if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+        }
+        if (inside) fill(x, y, x, y, c);
+      }
+    }
+  };
+  const outlined = (pts, c) => {
+    poly(pts, c);
+    pts.forEach((p, i) => line(p[0], p[1], pts[(i + 1) % pts.length][0], pts[(i + 1) % pts.length][1], CUR_BLACK));
+  };
+  if (type === "default") {
+    outlined([[1, 1], [1, 24], [7, 18], [12, 29], [16, 27], [11, 17], [20, 17]], CUR_BLACK);
+    poly([[3, 4], [3, 20], [7, 15], [12, 26], [13, 25], [9, 15], [16, 15]], CUR_WHITE);
+    line(4, 5, 4, 16, CUR_WHITE);
+    fill(10, 24, 12, 26, CUR_RED);
+  } else if (type === "pointer") {
+    box(10, 1, 15, 17);
+    box(15, 8, 20, 18);
+    box(20, 10, 25, 19);
+    box(24, 13, 29, 21);
+    outlined([[10, 13], [7, 10], [3, 10], [2, 13], [8, 21], [11, 24]], CUR_WHITE);
+    outlined([[7, 14], [28, 14], [28, 22], [24, 29], [11, 29], [7, 23]], CUR_WHITE);
+    line(15, 10, 15, 16, CUR_BLACK);
+    line(20, 12, 20, 17, CUR_BLACK);
+    line(24, 15, 24, 19, CUR_BLACK);
+    fill(11, 27, 23, 29, CUR_RED);
+  } else if (type === "text") {
+    box(6, 2, 25, 6);
+    box(14, 5, 18, 26);
+    box(6, 25, 25, 29);
+    fill(15, 6, 17, 25, CUR_RED);
   }
   return px;
 }
@@ -164,7 +283,7 @@ function encodeIco(frames) {
 
 const outDir = path.join(__dirname, "assets");
 fs.mkdirSync(outDir, { recursive: true });
-const frames = [16, 24, 32, 48, 64, 128, 256].map((size) => ({ size, png: encodePng(size, render(size)) }));
+const frames = [16, 24, 32, 48, 64, 128, 256].map((size) => ({ size, png: encodePng(size, render(size, true)) }));
 fs.writeFileSync(path.join(outDir, "icon.ico"), encodeIco(frames));
 fs.writeFileSync(path.join(outDir, "icon-256.png"), frames[frames.length - 1].png);
 fs.writeFileSync(path.join(outDir, "logo.png"), encodePng(20, render(20)));
@@ -173,3 +292,4 @@ fs.writeFileSync(path.join(outDir, "logo-40.png"), encodePng(40, render(40)));
 fs.writeFileSync(path.join(outDir, "logo-96.png"), encodePng(96, render(96)));
 fs.writeFileSync(path.join(outDir, "logo-144.png"), encodePng(144, render(144)));
 fs.writeFileSync(path.join(outDir, "logo-192.png"), encodePng(192, render(192)));
+for (const type of ["default", "pointer", "text"]) fs.writeFileSync(path.join(outDir, "cursor-" + type + ".png"), encodePng(32, renderCursor(type)));
