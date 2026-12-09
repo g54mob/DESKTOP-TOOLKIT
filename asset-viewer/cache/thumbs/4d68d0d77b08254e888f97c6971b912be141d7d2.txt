@@ -1,1 +1,0 @@
-data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAABCAYAAAC/iqxnAAAAjUlEQVR4AQCBAH7/AvJy2f/zddn/9nzZ//uI2f//j9X//4bR//p3z//2a8z/9GbM//NkyfPzXsLG9kmvdvY4lzvuXaEeypXBHbGn0zSuqNVVtafQcbWryY61osTKro+79pZ+vv+IesP/i3rC/5l7uv+pd67/u2iY/+NKbv/9LEf//x0z//8YLv//GS//AAAA///49um/AAAABklEQVQDAHkyWJgLDHmsAAAAAElFTkSuQmCC
