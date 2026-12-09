@@ -1370,9 +1370,11 @@
   viewport.addEventListener("scroll", () => {
     const tab = activeTab();
     if (tab && (isDraggingBar || performance.now() - userScrollAt < 400)) {
+      // -> scrolling can only pause Follow; reaching the bottom never turns it back on
+      //    (user, 2026-12-10): only the Follow button or End does
       const atBottom = viewport.scrollTop + viewport.clientHeight >= viewport.scrollHeight - ROW_H;
-      if (tab.follow !== atBottom) {
-        tab.follow = atBottom;
+      if (tab.follow && !atBottom) {
+        tab.follow = false;
         refreshChrome();
       }
     }

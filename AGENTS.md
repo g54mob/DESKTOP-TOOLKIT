@@ -734,6 +734,8 @@ deviations: its `README.md`. Rules with teeth:
   `set_auto_tick` on and restores it at the end.
 - **`playmode start` right after a domain reload is silently ignored** (unity-cli
   trap 35): wait for `status: ready`, start, then poll `playMode: playing`.
+- **Scrolling only ever turns Follow OFF** (user, 2026-12-10): reaching the bottom by wheel or
+  scrollbar never re-enables it; only the Follow button or End does (harness A14c2).
 - **Every app-made scroll goes through `setScrollTop()`** (renderer.js) so the scroll
   handler can tell it from the user's; a raw `scrollTop =` flipped Follow and moved
   rows under a CDP click. Keyboard mode ignores Chromium's synthetic mousemoves

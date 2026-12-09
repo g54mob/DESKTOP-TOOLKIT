@@ -149,6 +149,16 @@ async function phaseA() {
     clearInterval(streamer);
     const topInfo = await J("__ccon.rowsInfo()");
     check("A14c wheel up while logs stream reaches the top and stays", topInfo.scrollTop === 0 && !(await state()).tabs[0].follow, "scrollTop " + topInfo.scrollTop);
+    // Scrolling back down to the bottom must NOT re-enable Follow; only the button or End does.
+    for (let i = 0; i < 60; i++) await cdp.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: vp.x, y: vp.y, deltaX: 0, deltaY: 2000 });
+    await sleep(500);
+    const atBottomNow = await J("(() => { const v = document.getElementById('viewport'); return v.scrollTop + v.clientHeight >= v.scrollHeight - 40; })()");
+    const followAfterScroll = (await state()).tabs[0].follow;
+    await J("document.body.focus(), 0");
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "End", code: "End", windowsVirtualKeyCode: 35 });
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "End", code: "End", windowsVirtualKeyCode: 35 });
+    await sleep(200);
+    check("A14c2 scrolling to the bottom leaves Follow off; End turns it on", atBottomNow && followAfterScroll === false && (await state()).tabs[0].follow === true, "atBottom " + atBottomNow + ", follow after scroll " + followAfterScroll);
 
     // Alt+click on an open row collapses its whole subtree.
     await J("__ccon.expand('follow.board', ['B_flat','[0]','NEIGHBOUR'])");
