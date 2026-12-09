@@ -236,6 +236,11 @@ async function phaseA() {
     const mine = await waitFor(() => J("__ccon.entry('twin.check', " + q(st.tabs[0].key) + ")"), 3000, "entry on the first tab");
     const tabsNow = (await state()).tabs;
     check("A17b same project, other process -> its own tab; the first stays live", tabsNow.length === 3 && tabsNow[0].session === fake.session && !mine.stale && tabsNow[2].sub === "Editor " + twin.pid, q(tabsNow.map((t) => t.title + "/" + t.sub)));
+    // The GUI serves ccon-query on Unity port + 1: an agent can query while the user watches.
+    const guiStatus = await queryAt(PORT_A + 1, "status");
+    const guiExpand = await queryAt(PORT_A + 1, "expand", "dict", "--project", "FakeGame");
+    const guiQuit = await queryAt(PORT_A + 1, "quit");
+    check("A17d GUI serves the control port: status + expand work, quit refused", guiStatus.code === 0 && guiStatus.value.controlPort === PORT_A + 1 && guiExpand.code === 0 && guiExpand.value.items.length > 0 && guiQuit.code !== 0 && /GUI viewer/.test(guiQuit.value.error), JSON.stringify(guiExpand.value).slice(0, 120) + " | " + guiQuit.value.error);
     twin.close();
     await waitFor(async () => !(await state()).tabs[2].connected, 3000, "twin gone");
     await J("__ccon.closeTab(" + q(tabsNow[2].key) + ")");
@@ -576,9 +581,13 @@ async function phaseB() {
 const PORT_C = 47396;
 const CONTROL_C = 47397;
 function query(...args) {
+  return queryAt(CONTROL_C, ...args);
+}
+
+function queryAt(controlPort, ...args) {
   return new Promise((resolve) => {
     const env = Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: "1" });
-    execFile(process.execPath, [path.join(APP_DIR, "tools", "ccon-query.js"), ...args, "--control-port", String(CONTROL_C)], { env, timeout: 40000 }, (err, stdout) => {
+    execFile(process.execPath, [path.join(APP_DIR, "tools", "ccon-query.js"), ...args, "--control-port", String(controlPort)], { env, timeout: 40000 }, (err, stdout) => {
       let value = null;
       try {
         value = JSON.parse(stdout);
@@ -637,6 +646,18 @@ async function phaseC() {
     const fullRes = await query("copy", "day06.board", "--full", "--out", outFile);
     const fileText = fs.existsSync(outFile) ? fs.readFileSync(outFile, "utf8") : "";
     check("C08b copy --full --out writes the whole value to a file, answers with a summary", fullRes.code === 0 && fullRes.value.full && fullRes.value.note === "complete" && fullRes.value.chars === fileText.length && /BULK/.test(fileText) && !fullRes.value.text && fullRes.value.head.length <= 400, JSON.stringify(fullRes.value).slice(0, 160));
+    // Two Editors (two projects) at once: never a silent pick; --project routes.
+    const second = await new FakeUnity({ port: PORT_C, project: "U:/Projects/SecondGame" }).connect();
+    second.log(sp.board, "day06.board");
+    await waitFor(async () => (await query("entries", "--label", "day06.board")).value.total === 2, 5000, "second project entry");
+    const both = (await query("entries", "--label", "day06.board")).value.entries.map((e) => e.project);
+    const ambiguous = await query("expand", "day06.board");
+    const routed = await query("expand", "day06.board", "B_flat", "--project", "SecondGame");
+    const callAmbiguous = await query("call", "Game.CCONIns.Add(1, 1)");
+    const callRouted = await query("call", "Game.CCONIns.Add(1, 1)", "--project", "HeadlessGame");
+    check("C08c two projects: entries name their project; unqualified expand/call refused; --project routes", both.join(",") === "U:/Projects/HeadlessGame,U:/Projects/SecondGame" && ambiguous.code !== 0 && /2 projects: .* -- add --project/.test(ambiguous.value.error) && routed.code === 0 && routed.value.total === 6 && callAmbiguous.code !== 0 && /2 connected projects/.test(callAmbiguous.value.error) && callRouted.code === 0 && callRouted.value.result.preview === "2", ambiguous.value.error + " | " + callAmbiguous.value.error);
+    second.close();
+    await waitFor(async () => (await query("status")).value.connections.filter((c) => c.connected).length === 1, 5000, "second gone");
     const since = list.value.entries[0].entryId;
     setTimeout(() => fake.log("done!", "late.label"), 600);
     const waited = await query("wait", "late.label", "--since", String(since), "--timeout", "5000");

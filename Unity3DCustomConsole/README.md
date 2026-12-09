@@ -91,6 +91,10 @@ node_modules/electron/dist/electron.exe . --headless [--ccon-log=<file.jsonl>] [
 "/mnt/c/Program Files/nodejs/node.exe" tools/ccon-query.js expand day06.board B_flat "[0]" NEIGHBOUR
 ```
 
+The GUI viewer serves the same control port (Unity port + 1) while it is open, so agents can
+query it as you watch (`--no-ccon-control` turns that off). With several Editors connected, add
+`--project <part of the path>`; an ambiguous query is refused, never guessed.
+
 No window; every message is appended to the JSONL file, and `tools/ccon-query.js` (Windows
 node: WSL cannot reach Windows loopback) answers `status`, `entries`, `wait`, `expand`,
 `invoke`, `copy` (`--full --out <file>` writes the whole value to a file), `call`, `commands`, `stats`, `quit` with one bounded JSON reply. The agent
@@ -147,7 +151,7 @@ well, red accent, Consolas, and the generated pixel cursors (`assets/cursor-*.pn
 | syntax | `for f in *.js lib/*.js tools/*.js; do node --check $f; done` | silent |
 | ASCII | `LC_ALL=C grep -rlP '[^\x00-\x7F]' --include=*.js --include=*.html --include=*.json --include=*.cs --include=*.md . --exclude-dir=node_modules --exclude-dir=dist` | no files |
 | CoreLogic | `cd _harness && "/mnt/c/Program Files/dotnet/dotnet.exe" run -- test` | `146 passed, 0 failed`, transcript MATCH, 17 compile items |
-| app + fake Unity, headless | `ELECTRON_RUN_AS_NODE=1 WSLENV=ELECTRON_RUN_AS_NODE node_modules/electron/dist/electron.exe tools/harness.js` | `ALL PASS (54 checks)` (phase A 41 + C 13) |
+| app + fake Unity, headless | `ELECTRON_RUN_AS_NODE=1 WSLENV=ELECTRON_RUN_AS_NODE node_modules/electron/dist/electron.exe tools/harness.js` | `ALL PASS (57 checks)` (phase A 43 + C 14) |
 | app + live Editor | same, plus `--unity-project 'U:\WORKSPACE\Unity3D-Projects\@CHALLENGE\advent'` (Editor open, stopped, `custom-console-test` scene active) | adds phase B (live Play, pause, prompt commands, domain reload) |
 | UPM copy | `node tools/upm-sync.js` | `in sync` |
 | screenshots | `... electron.exe tools/shoot.js --tag <name> [--width --height --scale 1.5]` | `shots/<name>/*.png`, `report.json` pass |

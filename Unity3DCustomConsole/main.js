@@ -310,7 +310,12 @@ if (isHeadless) {
   });
   app.whenReady().then(async () => {
     createWindow();
-    await startServer(configuredPort());
+    const status = await startServer(configuredPort());
+    // -> the window and agents share Unity's connections: ccon-query works while the user watches
+    if (status.listening && !process.argv.includes("--no-ccon-control")) {
+      const controlPort = parseInt(argValue("ccon-control") || "", 10);
+      require("./lib/headless.js").startHeadless({ server, logPath: argValue("ccon-log"), controlPort: isValidPort(controlPort) ? controlPort : status.port + 1, onQuit: null, isGui: true });
+    }
   });
   app.on("window-all-closed", () => {
     server.stop();

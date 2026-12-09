@@ -781,6 +781,12 @@ deviations: its `README.md`. Rules with teeth:
   (a 10,000-node chain recurses 10,000 deep), never touches the Unity API (Unity objects ->
   `"[Type]"`), caps indent at 32 levels (else a deep chain is quadratic: 500M chars measured)
   and streams `copyChunk` lines of <= 128K chars under the 1 MB line cap.
+- **The GUI serves the control port too** (`startHeadless(..., isGui: true)`, Unity port + 1;
+  `--no-ccon-control` turns it off): agents query while the user watches. Its reqIds start at
+  1,000,000,000 so they never collide with the window's; `quit` is refused in GUI mode.
+- **Several Editors, one viewer: never guess** (headless `findEntry` / `pickConn`): a label logged
+  by two live projects, or `call` with two connected projects, is refused with the project list
+  until `--project` names one; entries carry `project` (harness C08c).
 - **Headless** (`--headless`, `lib/headless.js`): no window, JSONL log, loopback control
   port (Unity port + 1); `tools/ccon-query.js` is the client and must run under Windows
   node. Agent recipe: `WORKSPACE/.agents/skills/unity-ccon/SKILL.md`.
@@ -788,7 +794,7 @@ deviations: its `README.md`. Rules with teeth:
   projects install `WORKSPACE/UPM/com.space_upm.custom_console/`. `node tools/upm-sync.js`
   (dry run, exit 1 = drift; `--write` copies, `.meta` files flow to the side lacking one).
 - Verify: `node --check`; `_harness` `dotnet run -- test` (146 checks, compile items
-  17); `tools/harness.js` (54 checks: phase A fake Unity 41 + phase C headless 13;
+  17); `tools/harness.js` (57 checks: phase A fake Unity 43 + phase C headless 14;
   phase B with `--unity-project` against the advent Editor in `custom-console-test.unity`);
   `tools/shoot.js --tag x` (15 states, `report.json` pass = zero console errors). All must
   print ALL PASS.

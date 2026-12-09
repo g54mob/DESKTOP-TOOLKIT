@@ -18,12 +18,13 @@ const MAX_CONTROL_LINE = 64 * 1024;
 const MAX_LIST = 500;
 const REPLY_OP = { getProps: "props", invoke: "props", ping: "ack", copy: "copied", stats: "stats", call: "called", commands: "commandList" };
 
-function startHeadless({ server, logPath, controlPort, onQuit }) {
+function startHeadless({ server, logPath, controlPort, onQuit, isGui }) {
   const conns = new Map();
   const entries = [];
   const pending = new Map();
   const waiters = new Set();
-  let reqSeq = 0;
+  // -> in GUI mode the window shares these connections: start far above its reqIds so replies never mix
+  let reqSeq = 1000000000;
   let logStream = null;
   if (logPath) {
     fs.mkdirSync(path.dirname(path.resolve(logPath)), { recursive: true });
@@ -119,11 +120,18 @@ function startHeadless({ server, logPath, controlPort, onQuit }) {
   };
 
   // -> the newest connected Unity, optionally the one whose project path contains `project`
+  // -> several Editors at once: never guess -- with more than one live project, --project is required
   function pickConn(project) {
     const live = [...conns.values()].filter((c) => c.connected && c.hello && (!project || c.hello.project.toLowerCase().includes(String(project).toLowerCase())));
     if (!live.length) throw new Error(project ? "no connected Unity whose project contains " + project : "no Unity connected (is Play running with the package installed?)");
+    const projects = [...new Set(live.map((c) => c.hello.project))];
+    if (projects.length > 1) throw new Error((project ? "--project " + project + " matches " : "") + projects.length + " connected projects: " + projects.join(", ") + " -- add --project <part of the path>");
     return live[live.length - 1];
   }
+  const projectOf = (connId) => {
+    const c = conns.get(connId);
+    return c && c.hello ? c.hello.project : "";
+  };
 
   function request(connId, body, timeoutMs) {
     const reqId = ++reqSeq;
@@ -137,19 +145,21 @@ function startHeadless({ server, logPath, controlPort, onQuit }) {
   }
 
   const summarize = (e) => ({
-    entryId: e.entryId, label: e.label, level: e.level, time: new Date(e.time).toISOString(), stale: !isLive(e),
+    entryId: e.entryId, project: projectOf(e.connId), label: e.label, level: e.level, time: new Date(e.time).toISOString(), stale: !isLive(e),
     type: e.root.type, preview: e.text !== undefined ? e.text : e.root.preview, handle: e.root.handle, hasChildren: e.root.hasChildren,
     src: (/\(at ([^)]+)\)/.exec(e.stack || "") || [])[1] || "",
   });
   const summarizeItem = (it) => ({ name: it.name, kind: it.kind, type: it.type, preview: it.preview, hasChildren: !!(it.child && it.child.hasChildren), error: it.error || undefined, truncated: it.truncated || undefined });
 
   function findEntry(label, project) {
-    const conn = project ? pickConn(project) : null;
-    for (let i = entries.length - 1; i >= 0; i--) {
-      const e = entries[i];
-      if (e.label === label && (!conn || e.connId === conn.connId)) return e;
-    }
-    throw new Error("no entry labelled " + JSON.stringify(label));
+    // -> match entries by their project path, across every connection of that project
+    const want = project ? String(project).toLowerCase() : null;
+    const HIT = entries.filter((e) => e.label === label && (!want || projectOf(e.connId).toLowerCase().includes(want)));
+    if (!HIT.length) throw new Error("no entry labelled " + JSON.stringify(label) + (project ? " in a project containing " + project : ""));
+    // -> the same label from two live projects is ambiguous: say so instead of picking one
+    const liveProjects = [...new Set(HIT.filter(isLive).map((e) => projectOf(e.connId)))];
+    if (liveProjects.length > 1) throw new Error(JSON.stringify(label) + " is logged by " + liveProjects.length + " projects: " + liveProjects.join(", ") + " -- add --project <part of the path>" + (project ? " that matches only one" : ""));
+    return HIT[HIT.length - 1];
   }
 
   // -> one getProps per path step; a step names an item (field, getter result, "[3]", "[0 ... 99]", key)
@@ -246,6 +256,7 @@ function startHeadless({ server, logPath, controlPort, onQuit }) {
         });
       }
       case "quit":
+        if (isGui) throw new Error("the GUI viewer is serving this control port: close its window to stop it");
         setTimeout(onQuit, 50);
         return { quitting: true };
       default:
@@ -280,7 +291,7 @@ function startHeadless({ server, logPath, controlPort, onQuit }) {
     });
   });
   control.on("error", (err) => console.error("[ccon] control port " + controlPort + ": " + err.message));
-  control.listen(controlPort, HOST, () => console.log("[ccon] headless: Unity port " + server.status.port + ", control port " + controlPort + (logPath ? ", log " + logPath : "")));
+  control.listen(controlPort, HOST, () => console.log("[ccon] " + (isGui ? "GUI" : "headless") + ": Unity port " + server.status.port + ", control port " + controlPort + (logPath ? ", log " + logPath : "")));
   return { stop: () => control.close() };
 }
 
