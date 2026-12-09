@@ -3,14 +3,12 @@
  * Renders the Unity3DCustomConsole icon set into assets/ with no dependencies
  * (Node zlib for PNG deflate, a hand-built ICO container around PNG frames).
  *
- * Design: a dark console window whose prompt is the 2017-2021 Unity cube --
- * title strip with the three level lights (error / warning / log), the white
- * cube outline, and an accent "_" cursor after it. Sizes <= 40 px (16..32 ico
- * frames, the 20/30/40 toolbar logo) drop the title strip and enlarge the
- * cube so it stays legible; every srcset set falls on one side of that line.
- * Every shape is drawn from normalised coordinates with supersampling (8x8 up
- * to 64 px, 4x4 above, which keeps a dev launch fast), so each size is
- * rendered natively instead of being scaled from one bitmap.
+ * Design (user reference, 2026-12-09): minimal -- a full-bleed dark square, the
+ * white 2017-2021 Unity cube in the upper middle and a red bar under it (the
+ * console line). Sizes <= 40 px (16..32 ico frames, the 20/30/40 toolbar logo)
+ * enlarge both so they stay legible; every srcset set falls on one side of that
+ * line. Every shape is drawn from normalised coordinates with supersampling (8x8
+ * up to 64 px, 4x4 above), so each size is rendered natively, not scaled.
  *
  * Outputs: assets/icon.ico (16..256), assets/icon-256.png, assets/logo.png
  * (20 px toolbar, plus 30/40 px for 1.5x/2x displays), assets/logo-96.png
@@ -22,13 +20,10 @@ const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
 
-// -- Palette (mirrors theme.json dark tokens) ---------------------------------
-const FRAME_EDGE = [0x3d, 0x40, 0x48];
+// -- Palette (background mirrors theme.json --bg) ------------------------------
 const BODY = [0x1b, 0x1c, 0x1f];
-const TITLE = [0x14, 0x15, 0x18];
 const CUBE = [0xf2, 0xf3, 0xf5];
-const CURSOR = [0x7a, 0xa2, 0xf7];
-const LIGHTS = [[0xff, 0x7b, 0x72], [0xf2, 0xc9, 0x4c], [0x5f, 0xd3, 0x8d]];
+const BAR = [0xef, 0x2b, 0x2b];
 
 // -- Unity cube, 2017-2021 mark ------------------------------------------------
 // Rings of simple-icons 5.0.0 icons/unity.svg (CC0, 24x24 viewBox, all straight
@@ -42,17 +37,6 @@ const CUBE_RINGS = [
 ];
 
 // -- Shapes in unit space ([0,1] x [0,1]) -------------------------------------
-function inRoundRect(x, y, x0, y0, x1, y1, r) {
-  if (x < x0 || x > x1 || y < y0 || y > y1) return false;
-  const cx = Math.min(Math.max(x, x0 + r), x1 - r);
-  const cy = Math.min(Math.max(y, y0 + r), y1 - r);
-  return (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r;
-}
-
-function inCircle(x, y, cx, cy, r) {
-  return (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r;
-}
-
 // Even-odd ray cast over every ring, the cube placed at (ox, oy) with side s.
 function inCube(x, y, ox, oy, s) {
   const u = ((x - ox) / s) * 24;
@@ -69,25 +53,18 @@ function inCube(x, y, ox, oy, s) {
   return inside;
 }
 
-// Layers drawn in order; later layers cover earlier ones.
+// Layers drawn in order; later layers cover earlier ones. Positions measured on
+// the 256 px reference: cube 50..186 x 36..168; the bar is wider and lower (31..225 x 192..215).
 function layers(size) {
   const small = size <= 40;
-  const edge = Math.max(1 / size, 0.035);
-  const r = small ? 0.2 : 0.15;
-  const inner = (x, y) => inRoundRect(x, y, 0.03 + edge, 0.03 + edge, 0.97 - edge, 0.97 - edge, r - edge);
-  const L = [];
-  L.push({ color: FRAME_EDGE, hit: (x, y) => inRoundRect(x, y, 0.03, 0.03, 0.97, 0.97, r) });
-  L.push({ color: BODY, hit: inner });
+  const L = [{ color: BODY, hit: () => true }];
   if (small) {
-    L.push({ color: CUBE, hit: (x, y) => inCube(x, y, 0.07, 0.14, 0.7) });
-    L.push({ color: CURSOR, hit: (x, y) => x >= 0.78 && x <= 0.91 && y >= 0.75 && y <= 0.85 });
+    L.push({ color: CUBE, hit: (x, y) => inCube(x, y, 0.13, 0.06, 0.66) });
+    L.push({ color: BAR, hit: (x, y) => x >= 0.07 && x <= 0.93 && y >= 0.8 && y <= 0.94 });
     return L;
   }
-  L.push({ color: TITLE, hit: (x, y) => y <= 0.2 && inner(x, y) });
-  L.push({ color: FRAME_EDGE, hit: (x, y) => y > 0.2 && y <= 0.2 + edge * 0.6 && inner(x, y) });
-  LIGHTS.forEach((color, i) => L.push({ color, hit: (x, y) => inCircle(x, y, 0.15 + i * 0.09, 0.118, 0.032) }));
-  L.push({ color: CUBE, hit: (x, y) => inCube(x, y, 0.12, 0.31, 0.52) });
-  L.push({ color: CURSOR, hit: (x, y) => x >= 0.68 && x <= 0.85 && y >= 0.75 && y <= 0.815 });
+  L.push({ color: CUBE, hit: (x, y) => inCube(x, y, 0.195, 0.135, 0.53) });
+  L.push({ color: BAR, hit: (x, y) => x >= 0.12 && x <= 0.88 && y >= 0.75 && y <= 0.84 });
   return L;
 }
 
