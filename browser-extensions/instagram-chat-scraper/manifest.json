@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "Instagram Chat Scraper",
+  "short_name": "IG Chat Scraper",
+  "version": "1.0.0",
+  "description": "Export the Instagram DM conversation you have open to JSON, CSV, TXT or HTML. Runs locally; nothing leaves your browser.",
+  "minimum_chrome_version": "102",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["https://www.instagram.com/*"],
+  "action": {
+    "default_title": "Instagram Chat Scraper",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "assets/icon16.png",
+      "32": "assets/icon32.png",
+      "48": "assets/icon48.png",
+      "128": "assets/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "assets/icon16.png",
+    "32": "assets/icon32.png",
+    "48": "assets/icon48.png",
+    "128": "assets/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.instagram.com/*"],
+      "js": ["lib/format.js", "content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

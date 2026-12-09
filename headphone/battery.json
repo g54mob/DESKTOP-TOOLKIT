@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "device": "WH-CH720N",
+  "mac": "E4:98:E0:17:2F:5E",
+  "ratedCycles": 500,
+  "windowMinPct": 25,
+  "windowMaxPct": 80,
+  "minsPerPct": 1.8,
+  "chargeSource": "pc-usb",
+  "autoStartOnPcUsb": true,
+  "lastKnownPct": 45,
+  "lastSeenIso": "2026-11-12T20:51:54.927Z",
+  "totalChargedPct": 0,
+  "totalDepletedPct": 7,
+  "chargeTimer": {
+    "active": false,
+    "source": "pc-usb",
+    "startPct": 50,
+    "targetPct": 80,
+    "startedAtMs": 0,
+    "targetAtMs": 0
+  },
+  "daily": {
+    "2026-11-13": {
+      "date": "2026-11-13",
+      "startPct": 52,
+      "endPct": 45,
+      "minPct": 45,
+      "maxPct": 52,
+      "depletedPct": 7,
+      "chargedPct": 0,
+      "chargeCount": 0
+    }
+  },
+  "chargeEvents": [],
+  "samples": [
+    {
+      "ts": "2026-11-12T19:42:02.069Z",
+      "pct": 52,
+      "event": "initial"
+    },
+    {
+      "ts": "2026-11-12T20:42:02.069Z",
+      "pct": 47,
+      "event": "usage"
+    },
+    {
+      "ts": "2026-11-12T20:51:54.927Z",
+      "pct": 45,
+      "event": "-2% used"
+    }
+  ]
+}

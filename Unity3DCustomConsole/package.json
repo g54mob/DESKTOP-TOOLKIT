@@ -1,0 +1,43 @@
+{
+  "name": "unity3d-custom-console",
+  "version": "0.1.0",
+  "description": "Chrome-DevTools-style console for Unity: CCON.Log(anyObject) in a running game shows a lazily expandable row here.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "prebuild": "node generate-icon.js",
+    "build": "electron-builder --win"
+  },
+  "build": {
+    "appId": "com.unity3dcustomconsole.app",
+    "productName": "Unity3DCustomConsole",
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer.js",
+      "index.html",
+      "theme.json",
+      "theme-bootstrap.js",
+      "lib/server.js",
+      "lib/protocol.js",
+      "lib/headless.js",
+      "assets/**/*"
+    ],
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    }
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "electron": "44.3.0",
+    "electron-builder": "26.15.3"
+  }
+}

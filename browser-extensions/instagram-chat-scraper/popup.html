@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Instagram Chat Scraper</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="top">
+    <img class="logo" src="assets/icon128.png" width="32" height="32" alt="">
+    <div class="brand">
+      <h1>Instagram Chat Scraper</h1>
+      <p id="subtitle">Export a DM conversation</p>
+    </div>
+    <span id="chip" class="chip">&#8230;</span>
+  </header>
+
+  <section id="target" class="card target">
+    <div class="target-label">Conversation</div>
+    <div id="target-title" class="target-title">Checking this tab&#8230;</div>
+    <div id="target-sub" class="target-sub"></div>
+    <button id="open-dms" class="btn ghost hidden" type="button">Open Instagram messages</button>
+  </section>
+
+  <section id="options" class="card options">
+    <div class="field">
+      <span class="field-label">Format</span>
+      <div id="format" class="seg" role="radiogroup" aria-label="Format">
+        <button type="button" role="radio" data-value="json">JSON</button>
+        <button type="button" role="radio" data-value="csv">CSV</button>
+        <button type="button" role="radio" data-value="txt">TXT</button>
+        <button type="button" role="radio" data-value="html">HTML</button>
+      </div>
+    </div>
+    <div class="row3">
+      <label class="field">
+        <span class="field-label">Method</span>
+        <select id="method">
+          <option value="auto">Auto</option>
+          <option value="api">Instagram API</option>
+          <option value="dom">Page scroll</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">Days back</span>
+        <input id="days" type="number" min="0" step="1" placeholder="All" title="Fetch messages from now back to N days ago (empty = all time)">
+      </label>
+      <label class="field">
+        <span class="field-label">Max messages</span>
+        <input id="max" type="number" min="0" step="100" placeholder="All" title="Keep only the newest N messages (empty = all)">
+      </label>
+    </div>
+    <label class="check">
+      <input id="media" type="checkbox" checked>
+      <span>Include photo / video / voice links</span>
+    </label>
+  </section>
+
+  <button id="go" class="btn primary" type="button" disabled>Export conversation</button>
+
+  <section id="progress" class="card progress hidden" aria-live="polite">
+    <div id="bar" class="bar"><div id="bar-fill" class="bar-fill"></div></div>
+    <div class="progress-row">
+      <span id="phase" class="phase"></span>
+      <span id="count" class="count"></span>
+    </div>
+    <div id="hint" class="hint"></div>
+    <div id="saved" class="saved hidden">
+      <div id="saved-name" class="saved-name"></div>
+      <div class="saved-again">
+        <span>Also save as</span>
+        <button type="button" class="mini" data-save="json">JSON</button>
+        <button type="button" class="mini" data-save="csv">CSV</button>
+        <button type="button" class="mini" data-save="txt">TXT</button>
+        <button type="button" class="mini" data-save="html">HTML</button>
+      </div>
+    </div>
+    <details id="log-box">
+      <summary>Activity</summary>
+      <pre id="log"></pre>
+    </details>
+  </section>
+
+  <footer class="foot">
+    Processed locally. Nothing is uploaded. Export responsibly.
+  </footer>
+  <script src="popup.js"></script>
+</body>
+</html>

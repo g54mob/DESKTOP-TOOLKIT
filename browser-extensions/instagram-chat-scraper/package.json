@@ -1,0 +1,13 @@
+{
+  "name": "instagram-chat-scraper",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Brave/Chrome MV3 extension that exports the open Instagram DM conversation to JSON, CSV, TXT or HTML.",
+  "scripts": {
+    "icons": "node generate-icon.js",
+    "prebuild": "node generate-icon.js",
+    "build": "node build.js",
+    "test": "node test/format.test.js"
+  },
+  "license": "MIT"
+}

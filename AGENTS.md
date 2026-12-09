@@ -79,11 +79,11 @@ Rules:
 
 ### Windows launchers: `node-paths.cmd`
 
-> **WARNING (last checked):** `node-paths.cmd` is currently **missing** from the
-> repo root, but every `<app>/<app>.cmd` launcher still `call`s it, so
-> double-click launches fail until it is recreated. The
-> `C:\Users\PAVANK1\Documents\nodeJs\node-v24` path it used also does not
-> exist on this machine; Windows Node is at `C:\Program Files\nodejs`.
+> **Last checked 2026-12-09:** `node-paths.cmd` was missing and was recreated
+> (user-approved) with `NODE_HOME=C:\Program Files\nodejs` (the old
+> `C:\Users\PAVANK1\Documents\nodeJs\node-v24` does not exist here). Verified:
+> a `call` from a probe batch resolves node v24.13.1 / npx 11.8.0. CRLF line
+> endings, like every launcher.
 
 The absolute Windows Node paths live in **one** file at the repo root: `node-paths.cmd`. To move or upgrade Node, edit the single `NODE_HOME` line in that file -- nothing else.
 
@@ -105,6 +105,7 @@ Current consumers -- every Electron app in the tree has a double-clickable launc
 - `note-stash/note-stash.cmd`
 - `screen-dimmer/screen-dimmer.cmd`
 - `yt-transcript/yt-transcript.cmd`
+- `Unity3DCustomConsole/unity3d-custom-console.cmd`
 
 ### Windows prompt (a human in PowerShell)
 
@@ -696,6 +697,123 @@ Rules with teeth, learned the hard way:
 - **A paste preventDefault must be synchronous.** After an `await` it is a
   no-op, and text+image clipboards (Word/Excel) paste twice. Decide text-
   field vs image-note before the first await.
+
+## Unity3DCustomConsole
+
+Chrome-DevTools-style console for Unity: `CCON.Log(anyObject)` in a game shows a
+row that expands lazily, one level per click. Electron app + a local UPM package
+(`unity-package/`, `com.space_upm.custom_console`, C# 7.0) + a dotnet harness for
+its engine-free half. Wire format: `Unity3DCustomConsole/protocol.md`; usage and
+deviations: its `README.md`. Rules with teeth:
+
+- **Electron main is the TCP server (127.0.0.1 only), Unity is the client.** Unity's
+  Mono cannot host a WebSocket server. Every inbound line goes through
+  `lib/protocol.js` (typed copy of known keys; >1 MB lines dropped whole) and every
+  renderer request is validated again in main. Renderer text is `textContent` only.
+- **Getters never run on expand** -- only on an explicit `invoke`. `Renderer.material`
+  instantiates a copy (harness B31/B32 prove expand = +0 Materials, invoke = +1).
+- **Handles are deduped per log entry by reference** (`HandleTable`): that is what
+  makes a cyclic graph cost one level per call and what lets the UI say
+  "same as ^N" (equal handle = same object). Mutation-proved in `_harness`.
+- **Never `Application.quitting` in the Editor**: Unity raises it on every Play stop,
+  which silently stopped the transport for the rest of the Editor session. The
+  Editor uses `EditorApplication.quitting` + `beforeAssemblyReload`.
+- **Unity 6000.6 deprecates `DEVELOPMENT_BUILD`** (UAC0009 per use): gate on
+  `UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION` (Instrumented/Checked/Debug
+  variants define it; Release does not). Package floor is therefore 6000.6.
+- **advent has domain reload OFF on Play** (`EnterPlayModeOptions: 3`): statics and
+  the PlayerLoop survive, so the session renews in `SubsystemRegistration` and the
+  pump is inserted only if absent. A real domain reload (harness B42) uses
+  `EditorUtility.RequestScriptReload()`.
+- **In the Editor, `Application.runInBackground = x` writes Player Settings** (the
+  CLI showed `projectValue: true` after an Edit-mode write; a project save would
+  persist it). The client touches it only while playing and restores it on
+  `ExitingPlayMode`.
+- **An unfocused Edit-mode Editor does not tick**, so Edit-mode requests wait;
+  Play mode sets `runInBackground` while connected. Harness phase B keeps
+  `set_auto_tick` on and restores it at the end.
+- **`playmode start` right after a domain reload is silently ignored** (unity-cli
+  trap 35): wait for `status: ready`, start, then poll `playMode: playing`.
+- **Every app-made scroll goes through `setScrollTop()`** (renderer.js) so the scroll
+  handler can tell it from the user's; a raw `scrollTop =` flipped Follow and moved
+  rows under a CDP click. Keyboard mode ignores Chromium's synthetic mousemoves
+  (`movementX/Y == 0`) that fire when content scrolls under a still pointer.
+- **Electron's CDP has no `Browser.setWindowBounds`**: harness/shoot size the window
+  with the test-only `--ccon-size=WxH` flag (like `--ccon-port`, `--ccon-data`);
+  other scales are `Emulation.setDeviceMetricsOverride` + a page reload so `srcset`
+  picks the asset drawn for that scale (logos are rendered at 1x/1.5x/2x, so
+  `image-rendering: pixelated` never upscales).
+- Saved sessions: main names the file; the renderer writes `savedAt`, `tab`, `count`
+  before `entries` so `session-list` reads only the first 4 KB of each file.
+- **Plain C# expands without Unity's main thread**: `getProps/copy/stats/release` are
+  answered on the socket thread; meeting any `UnityEngine.Object` (even `== null` is
+  native code) throws `MainThreadRequiredException` and the request goes to the main
+  thread instead. A frozen Play (unfocused, Run In Background off) showed "loading"
+  forever before this; Run In Background is also re-asserted every tick now.
+- **The `>` prompt is not an eval, and has ONE form**: `ClassName.CCONIns.MethodName(args)`,
+  Play mode only. `CommandParser` reads one call with literal args; `CommandRegistry` reaches
+  only instance methods declared in user code on classes with a static `CCONIns`. Static
+  commands, `[CconCommand]` and `ICconCallable` were removed (user, 2026-12-09: keep it
+  simple). Never widen it to arbitrary code: anything reaching the port would run it.
+- **Unity's asset import workers load editor scripts too** (`Unity.exe -batchMode -name
+  AssetImportWorkerHW1`, own pids). Each ran `[InitializeOnLoadMethod]`, connected as
+  "advent / Editor" with its own session and took the Editor's tab over, so after a
+  recompile the real Editor's new logs showed stale. `HandleEditorLoad` now returns when
+  `AssetDatabase.IsAssetImportWorkerProcess()`; `hello` carries `pid` and a second live
+  process of one project gets its own tab. Proof: netstat showed 3 connections (1 Editor
+  + 2 workers) before, 1 after.
+- **Recompile And Continue Playing** (`ScriptCompilationDuringPlay = 0`) reloads the domain
+  mid-Play: `RuntimeInitializeOnLoadMethod`s (the player-loop pump insert) do not run
+  again, only `InitializeOnLoad`. So the Editor pumps from `EditorApplication.update` in
+  both modes (it also answers while Play is paused); the player loop pumps only in builds.
+  The forced-runInBackground flag lives in `SessionState` so the reload cannot lose it.
+  Verified live: codeLoadCount 2 -> 3 while playing, then log, Transform expand, getter,
+  `call` and the `Debug.Log` mirror all worked.
+- **No Play / Stop from the viewer** (built, then removed 2026-12-09): `unity command editor.playmode
+  start` sent from the viewer entered Play in an unfocused Editor WITHOUT recompiling changed
+  scripts -- Unity's Auto Refresh only runs when its window gets focus. Re-adding it needs an
+  `asset refresh` + `script recompile` (and a wait for it) before `start`.
+- **Copy value (full depth) writes every object ONCE** (`FullCopyBuilder`: scan for shared
+  objects, then `"$id"` on first sight, `{"$ref": n}` after) -- following references without
+  that is the Newtonsoft self-avoiding-walk explosion. It runs on its own 256 MB-stack thread
+  (a 10,000-node chain recurses 10,000 deep), never touches the Unity API (Unity objects ->
+  `"[Type]"`), caps indent at 32 levels (else a deep chain is quadratic: 500M chars measured)
+  and streams `copyChunk` lines of <= 128K chars under the 1 MB line cap.
+- **Headless** (`--headless`, `lib/headless.js`): no window, JSONL log, loopback control
+  port (Unity port + 1); `tools/ccon-query.js` is the client and must run under Windows
+  node. Agent recipe: `WORKSPACE/.agents/skills/unity-ccon/SKILL.md`.
+- **Two package copies**: develop in `unity-package/` (the `_harness` compiles it);
+  projects install `WORKSPACE/UPM/com.space_upm.custom_console/`. `node tools/upm-sync.js`
+  (dry run, exit 1 = drift; `--write` copies, `.meta` files flow to the side lacking one).
+- Verify: `node --check`; `_harness` `dotnet run -- test` (146 checks, compile items
+  17); `tools/harness.js` (54 checks: phase A fake Unity 41 + phase C headless 13;
+  phase B with `--unity-project` against the advent Editor in `custom-console-test.unity`);
+  `tools/shoot.js --tag x` (15 states, `report.json` pass = zero console errors). All must
+  print ALL PASS.
+- Critic score history: 7.1 -> 8.2 -> 8.5 -> 8.8 (pass is > 8.5).
+
+## browser-extensions/instagram-chat-scraper (Brave/Chrome MV3 extension, not Electron)
+
+Exports the open Instagram DM thread to JSON/CSV/TXT/HTML. No launcher, no
+electron-builder; `npm run build` (dependency-free) regenerates `assets/`
+icons and copies an explicit file list to `dist/instagram-chat-scraper/` for
+`brave://extensions` -> Load unpacked. ASCII-only and generated icons apply.
+
+- The export runs in `content.js` (the tab), never in the popup: a popup
+  dies when it loses focus. The popup only polls `igcs:status`.
+- Page-scroll mode (`scrapeDom`) steps by `-stepPx` / `+stepPx` rather than
+  setting `scrollTop = 0`, because Instagram's Comet chat uses
+  `flex-direction: column-reverse` (where `scrollTop === 0` is the bottom and
+  upward scroll is negative) and virtualises the message list (~7 rows mounted
+  at a time). Every viewport step is harvested on the way up and merged by DOM
+  node identity + content-signature overlap.
+- `lib/format.js` is the ONE record shape + serialisers (UMD, shared with
+  `test/format.test.js`). CSV cells starting `= + - @` get a `'` prefix;
+  HTML export escapes everything and drops non-https URLs. Keep both.
+- Nothing leaves the browser: no background fetches to third parties.
+- Verify: `npm test`, then `tools/harness.js` under any app's electron.exe
+  (fake instagram.com with lazy-loading history + paged direct_v2 API; real
+  content script in api / auto->dom / cancel modes). Must print ALL PASS.
 
 ## power.js (root CLI: close-all / sleep / hibernate / shutdown / restart)
 

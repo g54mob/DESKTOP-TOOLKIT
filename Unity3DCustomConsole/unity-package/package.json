@@ -1,0 +1,9 @@
+{
+  "name": "com.space_upm.custom_console",
+  "version": "0.1.0",
+  "displayName": "SPACE UPM CustomConsole",
+  "description": "CCON.Log(anyObject) streams an entry to the Unity3DCustomConsole Electron viewer over loopback TCP; the viewer expands it lazily, one level per click, however deep or cyclic the object is. Owns the client, the handle table and the reflection expander; never owns UI. Editor and players built with an instrumented, checked or debug Managed Code Variant only (Release variant gets empty stubs). Dependencies: none.",
+  "unity": "6000.6",
+  "keywords": ["console", "debug", "inspector", "log", "devtools"],
+  "author": { "name": "SPACE_UPM" }
+}

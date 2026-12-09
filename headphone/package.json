@@ -1,0 +1,46 @@
+{
+  "name": "headphone",
+  "version": "1.0.0",
+  "description": "Sony WH-CH720N Bluetooth ANC/EQ & Android-style Smart Audio Router for Windows 10",
+  "main": "main.js",
+  "author": "desktop-toolkit",
+  "license": "ISC",
+  "type": "commonjs",
+  "scripts": {
+    "start": "electron .",
+    "postinstall": "node generate-icon.js",
+    "prebuild": "node generate-icon.js",
+    "build": "electron-builder --win",
+    "postbuild": "node -e \"const fs=require('fs'),p=require('path');if(fs.existsSync('.env')){fs.mkdirSync('dist',{recursive:true});fs.copyFileSync('.env',p.join('dist','.env'));if(fs.existsSync(p.join('dist','win-unpacked')))fs.copyFileSync('.env',p.join('dist','win-unpacked','.env'));}\""
+  },
+  "build": {
+    "appId": "com.desktoptoolkit.headphone",
+    "productName": "Sony WH-CH720N Hub",
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer.js",
+      "bridge.js",
+      "index.html",
+      "assets/**/*"
+    ],
+    "extraFiles": [
+      {
+        "from": ".env",
+        "to": ".env"
+      }
+    ],
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    }
+  },
+  "devDependencies": {
+    "electron": "44.3.0",
+    "electron-builder": "^26.15.3"
+  }
+}

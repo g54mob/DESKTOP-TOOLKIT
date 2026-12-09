@@ -1,0 +1,188 @@
+# Unity3DCustomConsole
+
+A Chrome-DevTools-style console for Unity. `CCON.Log(anyObject)` in a running game
+(Editor or a development player) shows a row in this Electron window. The row expands
+lazily, **one level per click**, however deep or cyclic the object is: fields are read
+on expand, properties show as `(...)` and run only when clicked, lists are chunked
+(`[0 ... 99]`), dictionaries list their keys, statics sit under `[static]`, and a cycle
+back to an ancestor says `same as ^N`.
+
+Why lazy: serializing an object graph up front explodes on real data. Day-06's cyclic
+`Node.NEIGHBOUR` grid through Newtonsoft (`ReferenceLoopHandling.Ignore`) writes every
+self-avoiding walk -- 2,111 Node objects on a 4x4 grid, 13,591 on 4x5 -- and runs out of
+memory on 14x9. Here the same Board expands 51 levels deep with about 180 handles and
+2.4 MB of managed growth (harness checks B09-B12).
+
+```
+Unity3DCustomConsole/
+  main.js preload.js renderer.js index.html theme.json theme-bootstrap.js generate-icon.js
+  lib/server.js lib/protocol.js     TCP server + validation of every message (protocol.md)
+  tools/harness.js fake-unity.js shoot.js cdp.js
+  unity-package/                    com.space_upm.custom_console (the Unity client)
+  _harness/                         dotnet tests for unity-package/Runtime/CoreLogic
+  unity3d-custom-console.cmd        double-click launcher (needs ..\node-paths.cmd)
+```
+
+## Run the app
+
+```bash
+cd /mnt/u/DESKTOP-TOOLKIT/Unity3DCustomConsole
+cmd.exe /c "npm install"
+cmd.exe /c "npx install-electron --no"   # Electron 43+ fetches its binary lazily
+cmd.exe /c "npx electron ."              # or double-click unity3d-custom-console.cmd
+cmd.exe /c "npm run build"               # -> dist/Unity3DCustomConsole Setup 0.1.0.exe
+```
+
+Never run the Linux `npm` in this folder (see the root AGENTS.md). Settings
+(`settings.json`, the port) and saved sessions (`sessions/`) live next to the app in
+dev and in `%APPDATA%\unity3d-custom-console` when packaged. The server listens on
+`127.0.0.1:47321` (Settings -> Port).
+
+## Use it from Unity
+
+1. Projects install the copy in `WORKSPACE/UPM/com.space_upm.custom_console/` (Package
+   Manager -> `+` -> Install package from disk -> its `package.json`; advent uses
+   `"file:../../../../UPM/com.space_upm.custom_console"`). `unity-package/` here is where the
+   package is developed and tested; after changing it run `node tools/upm-sync.js` (dry run,
+   exit 1 = drift) and then `--write`. Unity 6000.6 or newer.
+2. In any script: `using SPACE_UPM.CustomConsole;` then
+   `CCON.Log(obj, "label")`, `CCON.Warn(...)`, `CCON.Error(...)` -- any thread.
+3. Every Unity console line (`Debug.Log*`) is mirrored too.
+
+### The `>` prompt: call game code from the viewer
+
+One rule, Play mode only: **`ClassName.CCONIns.MethodName(args)`**. A class opts in by declaring a
+static field or property named `CCONIns` (any visibility) and setting it, usually in `Awake`.
+Type the call at the prompt under the log and press Enter; the return value arrives as a normal,
+expandable row labelled `> <your text>`.
+
+```csharp
+public class Advent_Day_06 : MonoBehaviour
+{
+    /// <summary>Prompt target.</summary>
+    static Advent_Day_06 CCONIns;
+    /// <summary>Called as Advent_Day_06.CCONIns.Rerun()</summary>
+    void Rerun() { StopAllCoroutines(); StartCoroutine(STIMULATE()); }
+    /// <summary>Called as Advent_Day_06.CCONIns.Spawn("Box")</summary>
+    GameObject Spawn(string name) { var c = GameObject.CreatePrimitive(PrimitiveType.Cube); c.name = name; return c; }
+    /// <summary>Registers the prompt instance.</summary>
+    void Awake() => CCONIns = this;
+}
+```
+
+- Callable: every instance method declared in that class (private too) and in its own-code base
+  classes. Never static methods, never inherited `MonoBehaviour` / `System` methods.
+- `CCONIns` is read on every call: null (no `Awake` yet) or destroyed -> a clear error. Keeping
+  it to one instance is the class's job; CCON calls whatever it holds.
+- Anything else (`Name()`, `Type.Name()`, `Type.Ins.Name()`) is refused with the rule spelled out.
+- Up/Down recalls history, Tab completes, the hint shows the signature, and typing anywhere in
+  the log focuses the prompt. Arguments: numbers, `"strings"`, `true/false`, `null`, enum value
+  names; optional parameters work. Calls run on Unity's main thread.
+
+This is deliberately **not** a C# eval like a browser console's JavaScript: whatever reaches the
+port could then run any code inside your game, and players have no runtime C# compiler. Only
+the methods you mark are reachable. For arbitrary Editor code use the Unity CLI `script eval`.
+
+### Headless mode (agents and scripts)
+
+```bash
+node_modules/electron/dist/electron.exe . --headless [--ccon-log=<file.jsonl>] [--ccon-port=47321] [--ccon-control=47322]
+"/mnt/c/Program Files/nodejs/node.exe" tools/ccon-query.js status
+"/mnt/c/Program Files/nodejs/node.exe" tools/ccon-query.js expand day06.board B_flat "[0]" NEIGHBOUR
+```
+
+No window; every message is appended to the JSONL file, and `tools/ccon-query.js` (Windows
+node: WSL cannot reach Windows loopback) answers `status`, `entries`, `wait`, `expand`,
+`invoke`, `copy` (`--full --out <file>` writes the whole value to a file), `call`, `commands`, `stats`, `quit` with one bounded JSON reply. The agent
+recipe is the workspace skill `unity-ccon` (`WORKSPACE/.agents/skills/unity-ccon/SKILL.md`).
+
+Details that matter:
+
+- Classes are logged as **live references** (expanding later shows the current
+  values); structs are **boxed snapshots** (the value at log time).
+- Getters never run on expand. `Renderer.material`, `MeshFilter.mesh` and
+  `Camera.main` have side effects; they run only when you click `(...)`. Proven by
+  harness B31/B32: expanding a MeshRenderer leaves the Material count unchanged,
+  invoking `.material` adds exactly one `(Instance)`.
+- A destroyed `UnityEngine.Object` reads `null (destroyed)`.
+- A new Unity session (Play start/stop, domain reload) makes older rows **stale**:
+  everything already expanded stays readable, nothing new can be fetched. A dashed
+  divider marks the boundary.
+- Requests are answered on Unity's main thread. In Play mode the client sets
+  `Application.runInBackground = true` while connected so a focused viewer does not
+  freeze the game. An unfocused Edit-mode Editor does not tick, so Edit-mode
+  expansions wait until it does.
+- Logging stays cheap and safe: a log written right before a main-thread stall is
+  delivered during the stall (B39), because a background thread owns the socket.
+- Release builds: the client compiles only under
+  `UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION` (the Instrumented, Checked and Debug
+  Managed Code Variants). `CCON.*` calls are `[Conditional]`, so in a Release variant
+  the call sites and their arguments vanish.
+
+## The UI
+
+Tabs (one per Unity instance: project + Editor/player), filter (label, value, type;
+Ctrl+F, Esc clears), Logs/Warnings/Errors toggles with counts, Follow (End; scrolling up
+pauses it), Clear (Ctrl+L), Save/Load sessions (Load lists title, date, entry count;
+Delete takes two clicks). Rows: click to expand, `(...)` to run a getter, the source
+link opens the stack, right-click for Copy value (3 levels, fields only), Copy message /
+stack, Ping in Unity Editor (selects the object), and **Copy value (full depth)**: the whole object
+graph, every object written once (`"$id"` / `{"$ref": n}` for repeats, so cycles stay finite),
+streamed from Unity with a progress bar and Cancel, capped at 32M characters. Keyboard: Up/Down select,
+Right expands or runs a getter, Left collapses or goes to the parent. The status bar
+shows connection, instance, Unity version, session, the selected path, entries/s,
+entry counts and follow state.
+
+The list is virtual: 100,000 rows scroll at ~8 ms per frame with 44 DOM rows (A22/A23).
+
+Colours, fonts and metrics all live in `theme.json` (dark palette); `index.html` only
+aliases them.
+
+## Verify it yourself
+
+| What | Command (from this folder) | Expect |
+|---|---|---|
+| syntax | `for f in *.js lib/*.js tools/*.js; do node --check $f; done` | silent |
+| ASCII | `LC_ALL=C grep -rlP '[^\x00-\x7F]' --include=*.js --include=*.html --include=*.json --include=*.cs --include=*.md . --exclude-dir=node_modules --exclude-dir=dist` | no files |
+| CoreLogic | `cd _harness && "/mnt/c/Program Files/dotnet/dotnet.exe" run -- test` | `146 passed, 0 failed`, transcript MATCH, 17 compile items |
+| app + fake Unity, headless | `ELECTRON_RUN_AS_NODE=1 WSLENV=ELECTRON_RUN_AS_NODE node_modules/electron/dist/electron.exe tools/harness.js` | `ALL PASS (54 checks)` (phase A 41 + C 13) |
+| app + live Editor | same, plus `--unity-project 'U:\WORKSPACE\Unity3D-Projects\@CHALLENGE\advent'` (Editor open, stopped, `custom-console-test` scene active) | adds phase B (live Play, pause, prompt commands, domain reload) |
+| UPM copy | `node tools/upm-sync.js` | `in sync` |
+| screenshots | `... electron.exe tools/shoot.js --tag <name> [--width --height --scale 1.5]` | `shots/<name>/*.png`, `report.json` pass |
+
+Harness phase B drives the Editor through the Unity CLI (Play, stop, a forced domain
+reload, Play again) and restores auto-tick / run-in-background afterwards.
+
+## Deviations, stated out loud
+
+- **Hand-written JSON writer/reader** in the package (`JsonWriter`, `JsonReader`)
+  instead of the house "never manual JSON / `.ToNSJson()`" rule: the package has no
+  dependencies by rule, Newtonsoft is exactly what fails on these graphs, and the wire
+  must stay ASCII with capped lines. No `PhaseXLOG` either (no DataService
+  collections to snapshot); `HandleTable.GetSnapShotForTest()` uses the same writer.
+- **`DEVELOPMENT_BUILD` replaced by `UNITY_INCLUDE_INSTRUMENTATION`**: Unity 6000.6
+  deprecates `DEVELOPMENT_BUILD` (analyzer warning UAC0009 on every use), so the
+  brief's `#if UNITY_EDITOR || DEVELOPMENT_BUILD` would have left 13 warnings in the
+  console. Consequence: the package floor is `"unity": "6000.6"`, not the skill
+  default 6000.5.
+- **No GameEvents / SubManager / Orchestrator roles**: a tool package has no game
+  systems to decouple; the outbound seam is plain delegates (`SetDestroyedProbe`,
+  `SetPingHandler`) set once by `CconRuntime`.
+- **`CCON` is all caps** (the name the brief asked for), not PascalCase.
+- **Static state in Core** (`TypeMemberCache`, `ValueFormatter` caches and the
+  destroyed probe) -- per-type reflection caches are the point of the design.
+- **Threads, not async/await**, in the transport (the brief allowed async there; plain
+  threads were simpler and need no SynchronizationContext).
+- Test fixtures in advent use C# properties on purpose (the getter path is what is
+  under test) and share one file (`CCON_TestFixtures.cs`, each type < 20 lines).
+- Extra files beyond the planned layout: `theme-bootstrap.js` (house theming
+  pattern), `tools/cdp.js` (shared by harness and shoot), package `CHANGELOG.md` and
+  `LICENSE.md` (UPM skill), `.gitignore`.
+
+## Known limits
+
+- An unfocused Edit-mode Editor answers requests only when it ticks.
+- `ToString()` overrides are called for previews; a pathological `ToString` is the
+  one thing the expander cannot protect against.
+- Dictionaries and `[enumerate]` results are snapshots taken at expansion time; lists
+  and objects are live.

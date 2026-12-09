@@ -2,7 +2,7 @@
  * generate-icon.js
  * Creates the General.Utils application icon (assets/icon.ico) and in-app
  * pixel-art assets (logo.png, yt.png, hub.png, save.png, download.png,
- * copy.png, and the 10 retro cursor PNGs).
+ * copy.png, devin.png, and the 10 retro cursor PNGs).
  *
  * Design: a chunky retro-Windows utility workbench window rendered in the
  * markdown-viewer dark/red bevel palette -- a hard-cornered 3D-beveled frame,
@@ -276,6 +276,60 @@ function createYtIcon(size) {
   return cv.data;
 }
 
+// -- IG Reel icon: retro beveled camera/reel badge + lens + play/captions --
+function createIgIcon(size) {
+  const cv = makeCanvas(size);
+  const m = Math.max(1, Math.round(size * 0.08));
+  const x0 = m, x1 = size - 1 - m;
+  const y0 = m, y1 = size - 1 - m;
+  const band = Math.max(1, Math.round(size / 36));
+
+  bevelRect(cv, x0, y0, x1, y1, 2, band, true, RED_FACE, RED_PAL);
+
+  // Top clapper/reel stripe inside badge
+  const inX0 = x0 + 2 * band + 2, inX1 = x1 - 2 * band - 2;
+  const inY0 = y0 + 2 * band + 2;
+  const inY1 = inY0 + Math.max(3, Math.round((y1 - y0) * 0.16));
+  fillRect(cv, inX0, inY0, inX1, inY1, ACCENT_DK);
+
+  // Diagonal clapper ticks on top stripe
+  const tickW = Math.max(2, Math.round(size * 0.06));
+  for (let i = 0; i < 3; i++) {
+    const tx = inX0 + Math.round((i + 0.35) * ((inX1 - inX0) / 3.2));
+    fillRect(cv, tx, inY0 + 1, Math.min(inX1 - 1, tx + tickW), inY1 - 1, WHITE);
+  }
+
+  // Camera viewfinder dot at top-right below stripe
+  const dotSize = Math.max(2, Math.round(size * 0.06));
+  const dotX = inX1 - dotSize - Math.max(1, Math.round(size * 0.04));
+  const dotY = inY1 + Math.max(2, Math.round(size * 0.05));
+  fillRect(cv, dotX, dotY, dotX + dotSize, dotY + dotSize, WHITE);
+
+  // Center circular lens ring with play triangle inside
+  const cx = (x0 + x1) / 2;
+  const cy = y0 + Math.round((y1 - y0) * 0.58);
+  const rOuter = Math.round(size * 0.23);
+  const rInner = Math.round(size * 0.16);
+  for (let y = Math.floor(cy - rOuter - 1); y <= Math.ceil(cy + rOuter + 1); y++) {
+    for (let x = Math.floor(cx - rOuter - 1); x <= Math.ceil(cx + rOuter + 1); x++) {
+      const d = Math.sqrt((x - cx) ** 2 + (y - cy) ** 2);
+      if (d <= rOuter && d >= rInner) {
+        cv.set(x, y, WHITE, 1);
+      } else if (d < rInner) {
+        cv.set(x, y, SCREEN, 1);
+      }
+    }
+  }
+
+  const triX0 = Math.round(cx - rInner * 0.36);
+  const triX1 = Math.round(cx + rInner * 0.52);
+  const triY0 = Math.round(cy - rInner * 0.48);
+  const triY1 = Math.round(cy + rInner * 0.48);
+  drawPlayTriangle(cv, triX0, triY0, triX1, triY1, ACCENT);
+
+  return cv.data;
+}
+
 // -- Video File (.mp4/.mkv) icon: retro film frame + waveform/captions ----
 function createVideoIcon(size) {
   const cv = makeCanvas(size);
@@ -323,6 +377,38 @@ function createVideoIcon(size) {
     const bx1 = Math.round(barX0 + (barMax - barX0) * b.wf);
     fillRect(cv, barX0, by, bx1, by + barH - 1, b.c);
   });
+
+  return cv.data;
+}
+
+// -- X.com icon: dark beveled badge + crisp white/red X monogram ----------
+function createXIcon(size) {
+  const cv = makeCanvas(size);
+  const m = Math.max(1, Math.round(size * 0.08));
+  const x0 = m, x1 = size - 1 - m;
+  const y0 = m, y1 = size - 1 - m;
+  const band = Math.max(1, Math.round(size / 36));
+
+  bevelRect(cv, x0, y0, x1, y1, 2, band, true, SCREEN);
+
+  const pad = Math.round(size * 0.23);
+  const ax0 = pad, ay0 = pad;
+  const ax1 = size - 1 - pad, ay1 = size - 1 - pad;
+  const span = Math.max(1, ay1 - ay0);
+  const stroke = Math.max(2, Math.round(size * 0.095));
+
+  for (let y = ay0; y <= ay1; y++) {
+    const t = (y - ay0) / span;
+    const cx1 = ax0 + t * (ax1 - ax0);
+    const cx2 = ax1 - t * (ax1 - ax0);
+    for (let x = ax0; x <= ax1; x++) {
+      if (Math.abs(x - cx1) <= stroke * 0.65) {
+        cv.set(x, y, WHITE, 1);
+      } else if (Math.abs(x - cx2) <= stroke * 0.48) {
+        cv.set(x, y, ACCENT, 1);
+      }
+    }
+  }
 
   return cv.data;
 }
@@ -461,6 +547,97 @@ function createDownloadIcon(size) {
   bevelRect(cv, x0, trayY0, x0 + postW - 1, y1, 1, band, true, FACE);
   bevelRect(cv, x1 - postW + 1, trayY0, x1, y1, 1, band, true, FACE);
   bevelRect(cv, x0, y1 - barH + 1, x1, y1, 1, band, true, FACE);
+
+  return cv.data;
+}
+
+// -- Devin Sessions icon: terminal window + chat lines + database drum ----
+function createDevinIcon(size) {
+  const cv = makeCanvas(size);
+  const band = Math.max(1, Math.round(size / 40));
+  const m = Math.max(1, Math.round(size * 0.04));
+
+  // Terminal window (raised frame, red title strip, sunken screen)
+  const wx0 = m, wy0 = m + Math.round(size * 0.02);
+  const wx1 = size - 1 - m - Math.round(size * 0.10), wy1 = size - 1 - m - Math.round(size * 0.16);
+  bevelRect(cv, wx0, wy0, wx1, wy1, 2, band, true, FACE);
+  const tY0 = wy0 + 2 * band, tY1 = tY0 + Math.max(3, Math.round(size * 0.11));
+  fillRect(cv, wx0 + 2 * band, tY0, wx1 - 2 * band, tY1, ACCENT_DK);
+  const dot = Math.max(1, Math.round(size * 0.04));
+  for (let i = 0; i < 3; i++) {
+    const dx = wx1 - 2 * band - Math.round(size * 0.05) - i * (dot + Math.max(1, Math.round(size * 0.035)));
+    const dy = tY0 + Math.round((tY1 - tY0 - dot) / 2);
+    fillRect(cv, dx - dot + 1, dy, dx, dy + dot - 1, i === 0 ? WHITE : DIM_TEXT);
+  }
+  const sx0 = wx0 + 2 * band, sx1 = wx1 - 2 * band;
+  const sy0 = tY1 + band, sy1 = wy1 - 2 * band;
+  bevelRect(cv, sx0, sy0, sx1, sy1, 1, band, false, SCREEN);
+
+  // ">" prompt chevron (accent) + chat transcript lines
+  const sw = sx1 - sx0, sh = sy1 - sy0;
+  const chX = sx0 + Math.round(sw * 0.10);
+  const chY = sy0 + Math.round(sh * 0.16);
+  const chH = Math.max(4, Math.round(sh * 0.30));
+  const stroke = Math.max(2, Math.round(size * 0.05));
+  for (let y = 0; y <= chH; y++) {
+    const t = 1 - Math.abs(y - chH / 2) / (chH / 2);
+    const x = chX + Math.round(t * chH * 0.55);
+    fillRect(cv, x, chY + y, x + stroke - 1, chY + y, ACCENT);
+  }
+  const lineH = Math.max(2, Math.round(size * 0.05));
+  const lx0 = chX + Math.round(chH * 0.55) + stroke + Math.round(sw * 0.08);
+  fillRect(cv, lx0, chY + Math.round(chH / 2) - Math.floor(lineH / 2), lx0 + Math.round(sw * 0.30), chY + Math.round(chH / 2) - Math.floor(lineH / 2) + lineH - 1, WHITE);
+  [
+    { yf: 0.66, x0f: 0.10, wf: 0.62, c: BODY_LINE },
+    { yf: 0.82, x0f: 0.10, wf: 0.44, c: DIM_TEXT },
+  ].forEach((b) => {
+    const by = sy0 + Math.round(sh * b.yf);
+    const bx0 = sx0 + Math.round(sw * b.x0f);
+    fillRect(cv, bx0, by, bx0 + Math.round(sw * b.wf), by + lineH - 1, b.c);
+  });
+
+  // Database drum (silver cylinder with two ring seams), bottom-right
+  const cw = Math.round(size * 0.42);
+  const cx0 = size - 1 - m - cw, cx1 = size - 1 - m;
+  const ccx = (cx0 + cx1) / 2, rx = cw / 2;
+  const ry = Math.max(2, Math.round(size * 0.07));
+  const cTop = size - 1 - m - Math.round(size * 0.44), cBot = size - 1 - m - ry;
+  const SILVER_DK = { r: 0x7c, g: 0x7c, b: 0x7c };
+  const SILVER_HI = { r: 0xe6, g: 0xe6, b: 0xe6 };
+  const inEllipse = (x, y, cy) => ((x - ccx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
+  for (let y = cTop - ry - 1; y <= cBot + ry + 1; y++) {
+    for (let x = cx0 - 1; x <= cx1 + 1; x++) {
+      const inBody = (x >= cx0 && x <= cx1 && y >= cTop && y <= cBot) || inEllipse(x, y, cBot);
+      const inTop = inEllipse(x, y, cTop);
+      if (!inBody && !inTop) continue;
+      // 1-px black outline where a neighbour falls outside the drum
+      const outside = (xx, yy) => !(((xx >= cx0 && xx <= cx1 && yy >= cTop && yy <= cBot) || inEllipse(xx, yy, cBot)) || inEllipse(xx, yy, cTop));
+      if (outside(x - 1, y) || outside(x + 1, y) || outside(x, y - 1) || outside(x, y + 1)) {
+        cv.set(x, y, SH_OUTER, 1);
+        continue;
+      }
+      if (inTop) {
+        cv.set(x, y, y < cTop ? SILVER_HI : LABEL_FACE, 1);
+        continue;
+      }
+      // Body shading: lighter on the left, darker on the right
+      const t = (x - cx0) / Math.max(1, cx1 - cx0);
+      cv.set(x, y, mixColor(SILVER_HI, SILVER_DK, t), 1);
+    }
+  }
+  // top-ellipse rim + two seams (lower halves of ellipses) in dark grey
+  const seams = [cTop, cTop + Math.round((cBot - cTop) / 2), cBot];
+  seams.forEach((cy, idx) => {
+    for (let x = Math.ceil(cx0 + 1); x <= Math.floor(cx1 - 1); x++) {
+      const dy = ry * Math.sqrt(Math.max(0, 1 - ((x - ccx) / rx) ** 2));
+      const y = Math.round(cy + dy);
+      cv.set(x, y, idx === 0 ? SILVER_DK : SH_INNER, 1);
+    }
+  });
+  // red accent dot on the drum (the "live" session)
+  const ad = Math.max(2, Math.round(size * 0.05));
+  const adx = Math.round(cx1 - rx * 0.55), ady = Math.round(cTop + (cBot - cTop) * 0.30);
+  fillRect(cv, adx, ady, adx + ad - 1, ady + ad - 1, ACCENT);
 
   return cv.data;
 }
@@ -727,11 +904,14 @@ const writePng = (name, size, rgba) => {
 
 writePng('logo.png', 256, createIcon(256));
 writePng('yt.png', 64, createYtIcon(64));
+writePng('ig.png', 64, createIgIcon(64));
+writePng('x.png', 64, createXIcon(64));
 writePng('video.png', 64, createVideoIcon(64));
 writePng('hub.png', 64, createHubIcon(64));
 writePng('copy.png', 64, createCopyIcon(64));
 writePng('save.png', 64, createSaveIcon(64));
 writePng('download.png', 64, createDownloadIcon(64));
+writePng('devin.png', 64, createDevinIcon(64));
 
 for (const cursorName of ['default', 'pointer', 'text', 'resize', 'grab', 'grabbing', 'copy', 'wait', 'blocked', 'help']) {
   writePng('cursor-' + cursorName + '.png', 32, createCursorIcon(cursorName, 32));

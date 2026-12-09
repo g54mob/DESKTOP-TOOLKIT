@@ -1,0 +1,6 @@
+settings.json
+sessions/
+shots/
+_harness/bin/
+_harness/obj/
+_harness/log/actual/*.txt

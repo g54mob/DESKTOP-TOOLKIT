@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The purity gate. This project compiles ONLY the package CoreLogic folder, so a UnityEngine
+       reference that leaks into Core fails the build in about a second. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>7.0</LangVersion>
+    <AssemblyName>CustomConsole.Cli</AssemblyName>
+    <RootNamespace></RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NoWarn>CS1591;CS0649</NoWarn>
+  </PropertyGroup>
+
+  <!-- ONE glob: every engine-free file of the package. Program.cs is the only harness source. -->
+  <ItemGroup>
+    <Compile Include="..\unity-package\Runtime\CoreLogic\**\*.cs" />
+    <Compile Include="Program.cs" />
+  </ItemGroup>
+
+</Project>

@@ -1231,6 +1231,679 @@ body.drag-over .drop-well { background: var(--accent-dk); color: var(--on-accent
 }
 #vdivider:hover, #vdivider.dragging { background: var(--accent-dk); }
 
+/* -- Media Downloader Panel (#panel-downloader) -------------- */
+#panel-downloader {
+    flex-direction: row;
+    gap: 8px;
+    padding: 8px;
+    background: var(--field);
+    box-shadow: var(--bevel-field);
+    overflow-y: auto;
+}
+.dl-stage-card {
+    flex: 1.15;
+    min-width: 280px;
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    padding: 3px;
+    display: flex;
+    flex-direction: column;
+}
+.dl-stage-well {
+    flex: 1;
+    background: var(--stage);
+    box-shadow: var(--bevel-field);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    gap: 10px;
+    min-height: 280px;
+}
+#dl-video-player {
+    max-width: 100%;
+    max-height: 460px;
+    background: var(--sh-outer);
+    box-shadow: var(--bevel-out);
+    display: none;
+}
+#dl-video-player.show { display: block; }
+#dl-stage-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    text-align: center;
+    color: var(--text-dim);
+    padding: 20px;
+}
+#dl-stage-placeholder img {
+    width: 44px;
+    height: 44px;
+    image-rendering: pixelated;
+}
+.dl-info-card {
+    flex: 1;
+    min-width: 300px;
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    padding: 3px;
+    display: flex;
+    flex-direction: column;
+}
+.dl-info-well {
+    flex: 1;
+    background: var(--field);
+    box-shadow: var(--bevel-field);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow-y: auto;
+}
+.dl-title-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+.dl-title-row img {
+    width: 28px;
+    height: 28px;
+    image-rendering: pixelated;
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+#dl-card-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text-bright);
+    word-break: break-word;
+}
+#dl-card-author {
+    font-size: 11px;
+    color: var(--accent);
+    margin-top: 2px;
+}
+.dl-kv-grid {
+    display: grid;
+    grid-template-columns: 110px 1fr;
+    gap: 5px 10px;
+    padding: 8px 10px;
+    background: var(--face-lo);
+    box-shadow: var(--bevel-field);
+    font-family: var(--font-code);
+    font-size: 11px;
+}
+.dl-kv-grid .k { color: var(--text-muted); }
+.dl-kv-grid .v {
+    color: var(--text-bright);
+    word-break: break-all;
+    user-select: text;
+}
+.dl-desc-box {
+    flex: 1;
+    min-height: 70px;
+    max-height: 160px;
+    padding: 8px 10px;
+    background: var(--face-lo);
+    box-shadow: var(--bevel-field);
+    font-family: var(--font-prose);
+    font-size: 11.5px;
+    color: var(--text);
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-y: auto;
+    user-select: text;
+}
+.dl-actions-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding-top: 4px;
+}
+.dl-formats-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.dl-fmt-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 8px;
+    background: var(--field-hi);
+    box-shadow: var(--bevel-groove);
+    font-family: var(--font-code);
+    font-size: 11px;
+}
+.dl-fmt-row.active {
+    box-shadow: inset 2px 0 0 var(--accent), var(--bevel-groove);
+    background: var(--paper);
+}
+
+/* -- Devin Sessions Panel (#panel-devin) --------------------- */
+#view-panels { container: devin-panels / inline-size; }
+#panel-devin {
+    flex-direction: row;
+    padding: 2px;
+    background: var(--face);
+    min-height: 0;
+}
+#devin-list-pane {
+    flex: 0 0 42%;
+    min-width: 280px;
+    min-height: 0;
+    display: flex;
+    container-type: inline-size;
+}
+#devin-detail-pane {
+    flex: 1;
+    min-width: 440px;
+    min-height: 0;
+    display: flex;
+    container-type: inline-size;
+}
+#devin-divider {
+    width: 6px;
+    flex-shrink: 0;
+    cursor: var(--cursor-resize-ew);
+}
+#devin-divider:hover, #devin-divider.dragging { background: var(--accent-dk); }
+/* The reading pane needs ~440 px; below that side by side, stack. */
+@container devin-panels (max-width: 740px) {
+    #panel-devin { flex-direction: column; }
+    #devin-list-pane { flex: 0 0 44% !important; min-width: 0; min-height: 190px; }
+    #devin-divider { display: none; }
+    #devin-detail-pane { min-width: 0; margin-top: 6px; }
+    /* header .md / Copy MD and Ctrl+S cover these when space is short */
+    .devin-title-row img, #btn-devin-copy-md, #btn-devin-copy-id { display: none; }
+    #devin-kv:not(.compact-open) { display: none; }
+}
+/* Narrow reading pane: the details grid folds away until asked for. */
+@container (max-width: 520px) {
+    #devin-kv:not(.compact-open) { display: none; }
+}
+@media (max-width: 1000px) {
+    .devin-long { display: none; }
+    /* small viewport: the file strip and truncate box give their rows to the reader */
+    body[data-util="devin-sessions"] #video-meta-strip.show { display: none; }
+    body[data-util="devin-sessions"] #devin-opts-row .deck-sep,
+    body[data-util="devin-sessions"] .devin-trunc .devin-hint { display: none; }
+    body[data-util="devin-sessions"] #sb .sp:has(#sb-view),
+    body[data-util="devin-sessions"] #sb .sp:has(#sb-blocks),
+    body[data-util="devin-sessions"] #sb .sp:has(#sb-l) { display: none; }
+}
+.devin-card {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    padding: 3px;
+    display: flex;
+    flex-direction: column;
+}
+.devin-table-wrap {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    background: var(--field);
+    /* the field bevel as a border: outside the scrollport, so scrolled rows
+       can never show above the sticky header */
+    border: 2px solid;
+    border-color: var(--sh-outer) var(--hi-inner) var(--hi-inner) var(--sh-outer);
+    padding: 0;
+    outline: none;
+    scrollbar-gutter: stable;
+    scroll-padding-top: 26px;
+}
+.devin-table-wrap:focus-visible { border-color: var(--accent-dk); }
+.devin-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-family: var(--font-code);
+    font-size: 11px;
+}
+.devin-table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 4px 6px;
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    color: var(--text-dim);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: var(--cursor-pointer);
+}
+.devin-table th:hover { background: var(--face-hi); color: var(--text); }
+.devin-table th.sorted { color: var(--accent); }
+.devin-table th.sorted.asc::after { content: " \25B2"; font-size: 8px; }
+.devin-table th.sorted.desc::after { content: " \25BC"; font-size: 8px; }
+.devin-table td {
+    padding: 3px 6px;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    border-bottom: 1px solid var(--hairline);
+}
+.devin-table tbody tr { cursor: var(--cursor-pointer); }
+.devin-table tbody tr:nth-child(even) td { background: var(--field-hi); }
+.devin-table tbody tr:hover td { background: var(--face-lo); }
+.devin-table td.c-id { color: var(--text-dim); }
+.devin-table td.c-title { color: var(--text-bright); }
+.devin-table mark { background: var(--sel); color: inherit; }
+.devin-table tbody tr.sel mark { background: transparent; color: var(--on-accent); text-decoration: underline; text-underline-offset: 2px; font-weight: 700; }
+.devin-table td.c-time, .devin-table td.c-title { padding-top: 3px; padding-bottom: 3px; }
+.devin-table .t1, .devin-table .t2 { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.devin-table .t1 { font-size: 11.5px; }
+.devin-table .t2 { margin-top: 1px; font-size: 10.5px; color: var(--text-dim); }
+.devin-table td.c-title .t1 { color: var(--text-bright); }
+.devin-table td.c-time .t1 { color: var(--text-dim); }
+.devin-table tbody tr.sel .t1, .devin-table tbody tr.sel td.c-title .t1 { color: var(--on-accent); }
+.devin-table tbody tr.sel .t2 { color: var(--title-dim); }
+.devin-table td.c-num, .devin-table td.c-dir, .devin-table td.c-model { vertical-align: top; padding-top: 4px; }
+.devin-table .tag-match {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 4px;
+    background: var(--face-lo);
+    box-shadow: inset 0 0 0 1px var(--hairline);
+    color: var(--text-dim);
+    font-size: 9.5px;
+    font-weight: 700;
+}
+.devin-table tbody tr.sel .tag-match { background: transparent; color: var(--on-accent); box-shadow: inset 0 0 0 1px var(--title-dim); }
+.devin-table .t2 .snip { color: var(--text-dim); }
+.devin-find {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 26px 16px;
+    color: var(--text-dim);
+    white-space: normal;
+}
+.devin-find .prog-track { flex: none; width: min(320px, 90%); height: 14px; }
+.devin-find .prog-fill { min-width: 6px; }
+.devin-table td.devin-find-cell { border-bottom: none; }
+.devin-find code { color: var(--text-bright); font-family: var(--font-code); white-space: nowrap; }
+.devin-table td.c-time, .devin-table td.c-dir, .devin-table td.c-model { color: var(--text-dim); }
+.devin-table tbody tr.sel td { background: var(--accent-dk); color: var(--on-accent); }
+.devin-table tbody tr.hit td.c-title { box-shadow: inset 3px 0 0 var(--on-accent); }
+.devin-table .c-time { width: 52px; }
+.devin-table .c-dir { width: 22%; }
+.devin-table .c-model { width: 18%; }
+.devin-table .c-num { width: 50px; text-align: right; }
+.devin-table .tag-hidden {
+    margin-right: 5px;
+    display: inline-block;
+    padding: 0 4px;
+    background: var(--face);
+    box-shadow: var(--bevel-out);
+    color: var(--text-muted);
+    font-size: 9px;
+}
+@container (max-width: 760px) { .devin-table .c-model { display: none; } }
+@container (max-width: 600px) { .devin-table .c-dir { display: none; } }
+
+.devin-table-empty {
+    padding: 22px 12px;
+    text-align: center;
+    color: var(--text-muted);
+    white-space: normal;
+}
+.devin-list-foot {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 4px 6px 1px;
+    font-family: var(--font-code);
+    font-size: 10.5px;
+    color: var(--text-dim);
+}
+.devin-list-foot b { color: var(--text); font-weight: 700; }
+#devin-detail-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    background: var(--field);
+    box-shadow: var(--bevel-field);
+    padding: 10px 12px 14px;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+#devin-detail-empty {
+    margin: auto;
+    max-width: 340px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    text-align: center;
+    color: var(--text-muted);
+}
+#devin-detail-empty img { width: 44px; height: 44px; image-rendering: pixelated; }
+#devin-detail-head { display: flex; flex-direction: column; gap: 8px; }
+.devin-title-row { display: flex; align-items: flex-start; gap: 10px; }
+.devin-title-text { flex: 1; min-width: 0; }
+#devin-d-summary {
+    margin-top: 3px;
+    font-family: var(--font-code);
+    font-size: 11px;
+    color: var(--text-dim);
+}
+#devin-d-summary > span {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.devin-opt:disabled { color: var(--text-muted); font-weight: 400; box-shadow: var(--bevel-field); background: var(--face); }
+.devin-opt.active:disabled { color: var(--accent); opacity: 0.55; box-shadow: var(--bevel-in); background: var(--face-lo); }
+body[data-util="devin-sessions"] #search-count { color: var(--text-dim); }
+body[data-util="devin-sessions"] #search-input { width: 400px; max-width: 34vw; }
+#devin-convo.has-hit { padding-bottom: 45vh; }
+button.dv-branch-mini { display: block; width: 100%; text-align: left; border: none; cursor: var(--cursor-pointer); }
+button.dv-branch-mini .dv-caret { display: inline-block; width: 14px; color: var(--text-dim); }
+button.dv-branch-mini:hover { background: var(--face); color: var(--text); }
+.dv-text mark, .dv-pre mark { background: var(--sel); color: inherit; }
+#devin-d-summary b { color: var(--text-bright); font-weight: 700; }
+.devin-title-row .sb-mini-btn { flex-shrink: 0; margin-top: 2px; }
+.devin-title-row .sb-mini-btn.active { box-shadow: var(--bevel-in); color: var(--text-bright); }
+.devin-trunc { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.devin-title-row img {
+    width: 28px;
+    height: 28px;
+    image-rendering: pixelated;
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+#devin-d-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text-bright);
+    word-break: break-word;
+    user-select: text;
+}
+#devin-d-sub {
+    margin-top: 2px;
+    font-family: var(--font-code);
+    font-size: 11px;
+    color: var(--accent);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    user-select: text;
+}
+.devin-kv {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr) 96px minmax(0, 1fr);
+    gap: 4px 10px;
+    padding: 8px 10px;
+    background: var(--face-lo);
+    box-shadow: var(--bevel-field);
+    font-family: var(--font-code);
+    font-size: 11px;
+}
+.devin-kv .k { color: var(--text-muted); }
+.devin-kv .v { color: var(--text-bright); word-break: break-word; user-select: text; }
+.devin-kv .v.wide { grid-column: span 3; }
+.devin-kv .v.clip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; word-break: normal; }
+.devin-kv .v .dim { color: var(--text-muted); }
+@container (max-width: 520px) {
+    .devin-kv { grid-template-columns: 96px minmax(0, 1fr); }
+    .devin-kv .v.wide { grid-column: auto; }
+}
+.devin-note {
+    padding: 6px 10px;
+    background: var(--badge-face);
+    box-shadow: inset 3px 0 0 var(--warn), var(--bevel-groove);
+    color: var(--warn);
+    font-size: 11px;
+}
+.devin-convo-cap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-top: 2px;
+}
+.devin-convo-cap .devin-hint { margin-left: auto; }
+.devin-convo-cap .sb-mini-btn { flex-shrink: 0; }
+#devin-convo { display: flex; flex-direction: column; gap: 6px; }
+.dv-msg {
+    --dv-c: var(--text-muted);
+    padding: 6px 10px 7px 13px;
+    background: var(--field-hi);
+    box-shadow: inset 3px 0 0 var(--dv-c);
+    content-visibility: auto;
+    contain-intrinsic-size: auto 64px;
+}
+.dv-msg.r-user { --dv-c: var(--accent); background: var(--paper-lo); }
+.dv-msg.r-assistant { --dv-c: var(--blue); }
+.dv-msg.r-tool { --dv-c: var(--hi-outer); padding-top: 3px; padding-bottom: 3px; contain-intrinsic-size: auto 26px; }
+.dv-msg.r-system { --dv-c: var(--purple); padding-top: 3px; padding-bottom: 3px; contain-intrinsic-size: auto 26px; }
+.dv-msg.dv-hit { box-shadow: inset 3px 0 0 var(--on-accent), inset 0 0 0 1px var(--on-accent); }
+.dv-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    margin-bottom: 3px;
+    font-family: var(--font-code);
+    font-size: 10px;
+    color: var(--text-dim);
+}
+.dv-role { flex-shrink: 0; font-weight: 700; letter-spacing: 0.6px; color: var(--dv-c); }
+.dv-num { flex-shrink: 0; color: var(--text-dim); }
+.dv-meta {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 10px;
+    height: 1.5em;
+    overflow: hidden;
+}
+.dv-meta-item { white-space: nowrap; }
+.dv-time { flex-shrink: 0; margin-left: auto; white-space: nowrap; }
+.dv-text {
+    font-family: var(--font-prose);
+    font-size: var(--ed-fs);
+    line-height: var(--ed-lh);
+    color: var(--text);
+    white-space: pre-wrap;
+    word-break: break-word;
+    user-select: text;
+    cursor: var(--cursor-text);
+}
+.r-user .dv-text { color: var(--text-bright); }
+.dv-text > * + * { margin-top: 5px; }
+.dv-h { font-weight: 700; color: var(--text-bright); }
+.dv-quote { padding-left: 8px; box-shadow: inset 2px 0 0 var(--hi-inner); color: var(--text-dim); }
+.dv-code {
+    white-space: nowrap;
+    padding: 0 2px;
+    border-radius: 0;
+    box-decoration-break: clone;
+    background: var(--stage);
+    color: var(--text-bright);
+    font-size: 0.92em;
+}
+.dv-code.long { white-space: normal; overflow-wrap: anywhere; }
+.dv-text.clamped {
+    max-height: calc(var(--ed-lh) * 7);
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, var(--sh-outer) 55%, transparent 96%);
+    mask-image: linear-gradient(to bottom, var(--sh-outer) 55%, transparent 96%);
+}
+.dv-more {
+    display: block;
+    margin: 4px auto 0;
+    padding: 1px 8px;
+    background: var(--face-lo);
+    box-shadow: var(--bevel-out);
+    border: none;
+    color: var(--text-dim);
+    font-family: var(--font-code);
+    font-size: 10.5px;
+    cursor: var(--cursor-pointer);
+}
+.dv-more:hover { background: var(--face); color: var(--text-bright); }
+.dv-mdtable-wrap { overflow-x: auto; }
+.dv-mdtable { border-collapse: collapse; font-family: var(--font-code); font-size: 11.5px; line-height: 1.45; }
+.dv-mdtable th, .dv-mdtable td { padding: 2px 8px; border: 1px solid var(--hairline); text-align: left; vertical-align: top; }
+.dv-mdtable th { background: var(--face-lo); color: var(--text-bright); font-weight: 700; }
+#devin-detail-pane.dimmed .devin-card { opacity: 0.45; transition: opacity 120ms; }
+.devin-table-wrap::-webkit-scrollbar-track { margin-top: 24px; }
+body[data-util="devin-sessions"] #btn-copy-md,
+body[data-util="devin-sessions"] #btn-save-md,
+body[data-util="devin-sessions"] #filter-row-sep { display: none; }
+.devin-trunc .deck-lbl { line-height: 1; }
+.dv-meta-item.hit { padding: 0 4px; background: var(--on-accent); color: var(--accent-dk); font-weight: 700; }
+.dv-msg.dv-hit { background: var(--paper); }
+.dv-fold-tags {
+    flex: 0 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 7px;
+    height: 1.5em;
+    overflow: hidden;
+}
+.dv-codeblock {
+    padding: 6px 8px;
+    overflow-x: auto;
+    background: var(--stage);
+    box-shadow: var(--bevel-field);
+    font-family: var(--font-code);
+    font-size: 11px;
+    line-height: 1.5;
+    white-space: pre;
+    color: var(--text);
+}
+.dv-cut, .dv-imgs {
+    margin-top: 3px;
+    font-family: var(--font-code);
+    font-size: 10px;
+    color: var(--amber);
+}
+.dv-imgs { color: var(--text-muted); }
+.dv-fold { margin-top: 4px; }
+.r-tool > .dv-fold, .r-system > .dv-fold { margin-top: 0; }
+.dv-fold-btn {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    padding: 2px 6px;
+    background: var(--face-lo);
+    box-shadow: var(--bevel-out);
+    border: none;
+    color: var(--text-dim);
+    font-family: var(--font-code);
+    font-size: 10.5px;
+    text-align: left;
+    cursor: var(--cursor-pointer);
+}
+.dv-fold-btn:hover { background: var(--face); color: var(--text); }
+.dv-fold.open > .dv-fold-btn { box-shadow: var(--bevel-in); background: var(--face-lo); }
+.dv-caret { flex-shrink: 0; width: 9px; color: var(--dv-c); }
+.dv-fold-think .dv-caret, .dv-fold-think .dv-fold-name { color: var(--pink); }
+.dv-fold-kind { flex-shrink: 0; font-weight: 700; letter-spacing: 0.5px; color: var(--dv-c); }
+.r-tool .dv-fold-kind { color: var(--text-bright); }
+.r-system .dv-fold-kind { color: var(--purple); }
+.dv-fold-name { flex-shrink: 0; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; color: var(--text-bright); }
+.dv-fold-tag { flex-shrink: 0; white-space: nowrap; line-height: 1.5em; color: var(--text-muted); }
+.dv-fold-btn > .dv-fold-tag.ok, .dv-fold-btn > .dv-fold-tag.fail { font-weight: 700; }
+.dv-fold-tag.ok { color: var(--ok); }
+.dv-fold-tag.fail { color: var(--err); }
+.dv-fold-prev {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-dim);
+}
+.dv-fold-time { flex-shrink: 0; color: var(--text-muted); }
+.dv-pre .dv-key { color: var(--accent); font-weight: 700; }
+.dv-pre {
+    margin-top: 3px;
+    max-height: 420px;
+    overflow: auto;
+    padding: 6px 8px;
+    background: var(--stage);
+    box-shadow: var(--bevel-field);
+    font-family: var(--font-code);
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--text);
+    white-space: pre-wrap;
+    word-break: break-word;
+    user-select: text;
+    cursor: var(--cursor-text);
+}
+.dv-branch {
+    margin-top: 8px;
+    padding: 3px 8px;
+    background: var(--face-lo);
+    box-shadow: inset 3px 0 0 var(--hi-outer), var(--bevel-groove);
+    color: var(--text-dim);
+    font-family: var(--font-code);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+}
+.dv-branch-mini { font-weight: 400; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dv-branch-user { color: var(--accent); font-weight: 700; }
+.dv-branch-text { color: var(--text-bright); }
+.devin-hint {
+    font-family: var(--font-code);
+    font-size: 10px;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+.deck-input.devin-num {
+    flex: 0 0 74px;
+    min-width: 74px;
+    text-align: right;
+}
+.devin-num::-webkit-inner-spin-button,
+.devin-num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+#status-msg.warn { color: var(--warn); }
+@media (max-width: 1240px) { #devin-opts-row .devin-hint { display: none; } }
+.meta-chip.warn b { color: var(--warn); }
+.devin-hide { display: none !important; }
+/* Shared shell, Devin mode: no transcript-only controls, no ASR device. */
+body[data-util="devin-sessions"] #btn-copy-txt,
+body[data-util="devin-sessions"] #btn-save-txt,
+body[data-util="devin-sessions"] #sb .sp:has(#sb-device) { display: none; }
+body[data-util="devin-sessions"] #meta-title { flex-shrink: 0; }
+body[data-util="devin-sessions"] #meta-author { flex-shrink: 0; }
+body[data-util="devin-sessions"] #meta-url { flex-shrink: 1; min-width: 0; max-width: none; }
+body[data-util="devin-sessions"] #status-msg { flex: 1 1 0; min-width: 0; max-width: none; text-align: right; }
+body[data-util="devin-sessions"] #sb { overflow: hidden; }
+body[data-util="devin-sessions"] #sb-spacer { min-width: 0; flex-shrink: 1; }
+body[data-util="devin-sessions"] #control-deck .card-chrome .tab-lbl,
+#panel-devin .card-chrome .tab-lbl { flex-shrink: 0; max-width: 72%; }
+
 /* -- Status Bar (#sb, matches markdown-viewer) --------------- */
 #sb {
     height: var(--sb);
@@ -1357,7 +2030,7 @@ body.drag-over .drop-well { background: var(--accent-dk); color: var(--on-accent
 
         <div class="sb-section-cap">
             <span>Utilities</span>
-            <span class="cap-sub" id="util-count">2 active</span>
+            <span class="cap-sub" id="util-count">4 active</span>
             <button class="sb-mini-btn" id="btn-hub" title="Open Utility Hub overview (Alt+H)">Hub</button>
         </div>
         <div class="sb-filter-row">
@@ -1366,15 +2039,15 @@ body.drag-over .drop-well { background: var(--accent-dk); color: var(--on-accent
         <div id="util-list"></div>
 
         <div class="sb-section-cap">
-            <span>Recent Transcripts</span>
+            <span id="hist-section-title">Recent Transcripts</span>
             <span class="cap-sub" id="hist-count">0</span>
-            <button class="sb-mini-btn" id="btn-clear-history" title="Clear transcript history (click twice)" disabled>Clear</button>
+            <button class="sb-mini-btn" id="btn-clear-history" title="Clear history (click twice)" disabled>Clear</button>
         </div>
         <div id="history-list"></div>
 
         <div id="sidebar-footer">
-            <span id="sidebar-stat">2 utilities &#183; 0 cached</span>
-            <span>v1.1</span>
+            <span id="sidebar-stat">4 utilities &#183; 0 cached</span>
+            <span>v1.2</span>
         </div>
     </aside>
 
@@ -1397,31 +2070,32 @@ body.drag-over .drop-well { background: var(--accent-dk); color: var(--on-accent
                     <div class="card-chrome">
                         <img class="chrome-ico" src="assets/hub.png" alt="">
                         <span class="tab-lbl">UTILITY DIRECTORY // INSTALLED MODULES</span>
-                        <span class="chrome-sub">2 MODULES READY</span>
+                        <span class="chrome-sub">4 MODULES READY</span>
                         <span class="dot dot-r"></span>
                         <span class="dot dot-y"></span>
                         <span class="dot dot-g"></span>
                     </div>
                     <div class="hub-well">
-                        <!-- Module 1: YouTube Transcript -->
+                        <!-- Module 1: YouTube & Instagram Reel Transcript -->
                         <div class="hub-tool-card">
                             <div class="hub-tool-top">
                                 <img src="assets/yt.png" alt="">
                                 <div>
                                     <div class="hub-tool-title">
-                                        <span>YouTube Transcript</span>
+                                        <span>YouTube &amp; IG Reel Transcript</span>
                                         <span class="util-item-tag">MODULE #01</span>
                                     </div>
                                     <div class="hub-tool-desc">
-                                        Fetch captions for any YouTube video by URL or 11-character ID, group cues into timestamped paragraphs, search inline, and export clean Markdown.
+                                        Fetch transcripts for any YouTube video (URL / 11-char ID) or Instagram Reel (GraphQL stream + local Whisper ONNX ASR &amp; post caption), group cues into paragraphs, and export clean Markdown.
                                     </div>
                                 </div>
                             </div>
                             <div class="hub-quick-row">
-                                <input type="text" class="sb-input" id="hub-url-input" placeholder="Paste YouTube URL or video ID to launch..." spellcheck="false" />
+                                <input type="text" class="sb-input" id="hub-url-input" placeholder="Paste YouTube URL / ID or Instagram Reel URL..." spellcheck="false" />
                                 <button class="hbtn primary" id="btn-hub-fetch">Fetch &rarr;</button>
                                 <button class="hbtn" id="btn-hub-open-yt">Open Tool</button>
-                                <button class="hbtn" id="btn-hub-sample-yt">Sample</button>
+                                <button class="hbtn" id="btn-hub-sample-yt">Sample YT</button>
+                                <button class="hbtn" id="btn-hub-sample-reel">Sample Reel</button>
                             </div>
                         </div>
 
@@ -1447,7 +2121,54 @@ body.drag-over .drop-well { background: var(--accent-dk); color: var(--on-accent
                             </div>
                             <div class="hub-spec-grid">
                                 <div><b>Tier 1 (Subtitles):</b> MKV EBML (UTF8/ASS/VTT) &amp; MP4 (tx3g/wvtt/stpp)</div>
-                                <div><b>Tier 2 (Audio ASR):</b> 16 kHz Web Audio + Local Whisper ONNX (int8)</div>
+                                <div><b>Tier 2 (Audio ASR):</b> GPU (DirectML / WebGPU) or CPU int8 + VAD Whisper ONNX</div>
+                            </div>
+                        </div>
+
+                        <!-- Module 3: Media Downloader (IG Reel, YT Short/Video, X.com) -->
+                        <div class="hub-tool-card">
+                            <div class="hub-tool-top">
+                                <img src="assets/download.png" alt="">
+                                <div>
+                                    <div class="hub-tool-title">
+                                        <span>Media Downloader (IG / YT / X.com)</span>
+                                        <span class="util-item-tag">MODULE #03</span>
+                                    </div>
+                                    <div class="hub-tool-desc">
+                                        Download Instagram Reels, YouTube Shorts &amp; Videos, and X.com (Twitter) status videos directly to MP4/M4A by URL &#8212; with pure-JS fMP4 HD video+audio muxing and built-in player preview.
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="hub-quick-row">
+                                <input type="text" class="sb-input" id="hub-dl-url-input" placeholder="Paste IG Reel, YouTube Short/Video, or X.com video link..." spellcheck="false" />
+                                <button class="hbtn primary" id="btn-hub-download">Download &rarr;</button>
+                                <button class="hbtn" id="btn-hub-open-dl">Open Tool</button>
+                                <button class="hbtn" id="btn-hub-sample-dl">Sample Clip</button>
+                            </div>
+                        </div>
+
+                        <!-- Module 4: Devin Sessions (sessions.db browser & Markdown export) -->
+                        <div class="hub-tool-card">
+                            <div class="hub-tool-top">
+                                <img src="assets/devin.png" alt="">
+                                <div>
+                                    <div class="hub-tool-title">
+                                        <span>Devin Sessions (sessions.db)</span>
+                                        <span class="util-item-tag">MODULE #04</span>
+                                    </div>
+                                    <div class="hub-tool-desc">
+                                        Drop a Devin CLI sessions.db to browse every session &#8212; prompts, replies, tool calls, ACUs and token totals &#8212; find one by its /session-stats request_id, and export them all to Markdown: one .md per session in a single .zip.
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="hub-quick-row">
+                                <button class="hbtn primary" id="btn-hub-devin-pick">Open sessions.db &rarr;</button>
+                                <button class="hbtn" id="btn-hub-open-devin">Open Tool</button>
+                                <button class="hbtn" id="btn-hub-devin-reopen">Reopen Last</button>
+                            </div>
+                            <div class="hub-spec-grid">
+                                <div><b>Read-only:</b> live -wal databases are read via a cached copy that re-copies only what changed</div>
+                                <div><b>Export:</b> .md per session + INDEX.md, streamed into one .zip</div>
                             </div>
                         </div>
                     </div>
@@ -1481,15 +2202,16 @@ body.drag-over .drop-well { background: var(--accent-dk); color: var(--on-accent
                     <span class="dot dot-g"></span>
                 </div>
                 <div class="deck-body">
-                    <!-- Row 1A: YouTube Input Row -->
+                    <!-- Row 1A: YouTube & Instagram Reel Input Row -->
                     <div class="deck-row" id="yt-input-row">
-                        <span class="deck-lbl">YouTube</span>
-                        <input type="text" class="deck-input" id="url-input" placeholder="Paste a YouTube video URL (https://www.youtube.com/watch?v=...) or 11-char video ID" spellcheck="false" autofocus />
+                        <span class="deck-lbl">YT / Reel</span>
+                        <input type="text" class="deck-input" id="url-input" placeholder="Paste a YouTube URL / 11-char ID or Instagram Reel link (https://www.instagram.com/reels/...)" spellcheck="false" autofocus />
                         <button class="hbtn" id="btn-paste" title="Paste link from clipboard">Paste</button>
-                        <button class="hbtn primary" id="btn-fetch" title="Fetch transcript from YouTube (Enter)">
-                            <img class="btn-ico" src="assets/yt.png" alt=""> <span id="fetch-btn-lbl">Get Transcript</span>
+                        <button class="hbtn primary" id="btn-fetch" title="Fetch transcript from YouTube or Instagram Reel (Enter)">
+                            <img class="btn-ico" id="fetch-btn-ico" src="assets/yt.png" alt=""> <span id="fetch-btn-lbl">Get Transcript</span>
                         </button>
-                        <button class="hbtn" id="btn-sample" title="Load built-in sample YouTube transcript">Sample</button>
+                        <button class="hbtn" id="btn-sample" title="Load built-in sample YouTube transcript">Sample YT</button>
+                        <button class="hbtn" id="btn-sample-reel" title="Load built-in sample Instagram Reel transcript">Sample Reel</button>
                     </div>
 
                     <!-- Row 1B: Local Video (.mp4 / .mkv) Input Row -->
@@ -1502,10 +2224,37 @@ body.drag-over .drop-well { background: var(--accent-dk); color: var(--on-accent
                             <option value="subtitles">Mode: Subtitles</option>
                             <option value="whisper">Mode: Whisper ASR</option>
                         </select>
-                        <select class="hdr-select" id="whisper-model" title="Offline ONNX Whisper model for audio speech-to-text">
-                            <option value="whisper-tiny.en">Whisper Tiny.en</option>
-                            <option value="whisper-tiny">Whisper Tiny Multi</option>
-                            <option value="whisper-base.en">Whisper Base.en</option>
+                        <select class="hdr-select" id="whisper-device" title="Compute device for Whisper ONNX inference (DirectML/WebGPU for RTX GPU or CPU int8)">
+                            <option value="auto">Device: Auto (GPU/CPU)</option>
+                            <option value="dml">Device: GPU (DirectML DX12)</option>
+                            <option value="webgpu">Device: GPU (WebGPU)</option>
+                            <option value="cpu">Device: CPU (int8)</option>
+                        </select>
+                        <select class="hdr-select" id="whisper-model" title="Offline ONNX ASR model for audio speech-to-text">
+                            <option value="distil-small.en">Distil-Small.en (~165MB, Fast &amp; Accurate)</option>
+                            <option value="lite-whisper-turbo">Lite-Whisper Turbo Multi (~500MB, 99 Langs)</option>
+                            <option value="distil-large-v3.5">Distil-Large-v3.5 (~650MB, Best EN)</option>
+                            <option value="moonshine-base">Moonshine Base (~61MB, Ultra-Fast EN)</option>
+                            <option value="whisper-small.en">Whisper Small.en (~240MB)</option>
+                            <option value="whisper-small">Whisper Small Multi (~240MB)</option>
+                            <option value="whisper-base.en">Whisper Base.en (~75MB)</option>
+                            <option value="whisper-base">Whisper Base Multi (~75MB)</option>
+                            <option value="whisper-tiny.en">Whisper Tiny.en (~40MB)</option>
+                            <option value="whisper-tiny">Whisper Tiny Multi (~40MB)</option>
+                        </select>
+                        <select class="hdr-select" id="whisper-lang" title="Spoken language &amp; task for Whisper ASR (Translate converts foreign speech to English)">
+                            <option value="en">Lang: English</option>
+                            <option value="auto">Lang: Auto-Detect</option>
+                            <option value="translate">Task: Translate -&gt; EN</option>
+                            <option value="es">Lang: Spanish</option>
+                            <option value="fr">Lang: French</option>
+                            <option value="de">Lang: German</option>
+                            <option value="ja">Lang: Japanese</option>
+                            <option value="ko">Lang: Korean</option>
+                            <option value="zh">Lang: Chinese</option>
+                            <option value="hi">Lang: Hindi</option>
+                            <option value="pt">Lang: Portuguese</option>
+                            <option value="ru">Lang: Russian</option>
                         </select>
                         <button class="hbtn primary" id="btn-video-extract" title="Extract transcript from video file (Enter)">
                             <img class="btn-ico" src="assets/video.png" alt=""> <span id="video-extract-lbl">Extract</span>
@@ -1514,20 +2263,65 @@ body.drag-over .drop-well { background: var(--accent-dk); color: var(--on-accent
                         <button class="hbtn" id="btn-sample-mp4" title="Generate &amp; extract a sample .mp4 file">Sample .mp4</button>
                     </div>
 
-                    <!-- Progress Bar Row (active during container/audio decode & Whisper ASR) -->
+                    <!-- Row 1C: Media Downloader (IG Reel, YT Short/Video, X.com) Input Row -->
+                    <div class="deck-row hidden" id="dl-input-row">
+                        <span class="deck-lbl">Media URL</span>
+                        <input type="text" class="deck-input" id="dl-url-input" placeholder="Paste Instagram Reel, YouTube Short / Video, or X.com (Twitter) status video URL..." spellcheck="false" />
+                        <button class="hbtn" id="btn-dl-paste" title="Paste URL from clipboard">Paste</button>
+                        <button class="hbtn" id="btn-dl-inspect" title="Resolve available quality streams &amp; metadata">Inspect</button>
+                        <select class="hdr-select" id="dl-format-select" title="Select target video/audio stream quality">
+                            <option value="best">Quality: Best MP4 (Video + Audio)</option>
+                        </select>
+                        <button class="hbtn primary" id="btn-dl-download" title="Download video to Downloads folder (Enter)">
+                            <img class="btn-ico" id="dl-btn-ico" src="assets/download.png" alt=""> <span id="dl-btn-lbl">Download MP4</span>
+                        </button>
+                        <button class="hbtn" id="btn-dl-save-as" title="Choose destination path and filename">Save As...</button>
+                        <button class="hbtn" id="btn-dl-sample" title="Load built-in sample downloaded clip">Sample Clip</button>
+                    </div>
+
+                    <!-- Row 1D: Devin Sessions (sessions.db) Input Row -->
+                    <div class="deck-row hidden" id="devin-input-row">
+                        <span class="deck-lbl">Sessions DB</span>
+                        <input type="text" class="deck-input" id="devin-path-input" placeholder="Drop or paste a sessions.db path (or its folder), then Enter" spellcheck="false" />
+                        <button class="hbtn" id="btn-devin-pick" title="Pick a sessions.db in File Explorer (Ctrl+O)">Open<span class="devin-long"> sessions.db</span>...</button>
+                        <button class="hbtn" id="btn-devin-reopen" title="Open the last sessions.db again">Reopen<span class="devin-long"> Last</span></button>
+                        <button class="hbtn primary" id="btn-devin-export-all" title="Export every session to Markdown, one .md per session, in a single .zip" disabled>
+                            <img class="btn-ico" src="assets/download.png" alt=""> <span id="devin-export-all-lbl">Export ALL<span class="devin-long"> (.zip)</span></span>
+                        </button>
+                        <button class="hbtn devin-hide" id="btn-devin-show-export" title="Show the exported .zip in File Explorer">Show in Folder</button>
+                    </div>
+
+                    <!-- Row 1E: Devin Sessions view / export options (the toggles drive both) -->
+                    <div class="deck-row hidden" id="devin-opts-row">
+                        <span class="deck-lbl">Show</span>
+                        <button class="hbtn devin-opt" data-opt="includeTools" title="Tool calls and tool results (view and export)">Tools</button>
+                        <button class="hbtn devin-opt" data-opt="includeThinking" title="Assistant thinking (view and export)">Thinking</button>
+                        <button class="hbtn devin-opt" data-opt="includeSystem" title="System messages (view and export)">System</button>
+                        <button class="hbtn devin-opt" data-opt="allBranches" title="Side branches as well as the main chain: forks, subagents, summaries (view and export)"><span class="devin-long">All </span>Branches</button>
+                        <button class="hbtn devin-opt" data-opt="includeHidden" title="Sessions marked hidden in Devin (list and Export ALL)">Hidden Sessions</button>
+                        <div class="deck-sep"></div>
+                        <span class="devin-trunc">
+                            <span class="deck-lbl" style="min-width:0;">Trunc<span class="devin-long">ate</span></span>
+                            <input type="number" class="deck-input devin-num" id="devin-truncate" min="0" step="500" value="2000" title="Characters of each tool argument / result kept in exports (0 = unlimited)" />
+                            <span class="devin-hint">chars per tool payload in exports (0 = all)</span>
+                        </span>
+                    </div>
+
+                    <!-- Progress Bar Row (active during container/audio decode, Whisper ASR & Media Download) -->
                     <div id="progress-row">
                         <span class="deck-lbl">Stage</span>
                         <div class="prog-track"><div class="prog-fill" id="progress-fill"></div></div>
                         <span id="progress-label">Inspecting container...</span>
+                        <button class="hbtn" id="btn-cancel-job" title="Cancel active job">Cancel</button>
                     </div>
 
                     <!-- Row 2: Shared Filter + Timestamps + Status -->
-                    <div class="deck-row">
-                        <span class="deck-lbl">Filter</span>
+                    <div class="deck-row" id="filter-row">
+                        <span class="deck-lbl" id="filter-row-lbl">Filter</span>
                         <input type="text" id="search-input" placeholder="Search transcript lines... (Ctrl+F)" spellcheck="false" />
                         <button class="hbtn" id="btn-clear-search" title="Clear search filter">&#10005;</button>
                         <span id="search-count"></span>
-                        <div class="deck-sep"></div>
+                        <div class="deck-sep" id="filter-row-sep"></div>
                         <button class="hbtn active" id="btn-timestamps" title="Toggle [mm:ss] timestamps in Reader and TXT export">Timestamps</button>
                         <span id="status-msg">Paste a YouTube link or click Sample to inspect a transcript.</span>
                     </div>
@@ -1549,11 +2343,11 @@ body.drag-over .drop-well { background: var(--accent-dk); color: var(--on-accent
 
                 <!-- Empty State (adapts to YT Transcript vs Video Transcript) -->
                 <div id="empty-state">
-                    <!-- Empty State A: YouTube Transcript -->
+                    <!-- Empty State A: YouTube & Instagram Reel Transcript -->
                     <div class="empty-box" id="empty-yt-box">
                         <div class="card-chrome">
                             <img class="chrome-ico" src="assets/yt.png" alt="">
-                            <span class="tab-lbl">YT TRANSCRIPT // QUICK START</span>
+                            <span class="tab-lbl">YT &amp; IG REEL TRANSCRIPT // QUICK START</span>
                             <span class="chrome-sub">UTILITY #01</span>
                             <span class="dot dot-r"></span>
                             <span class="dot dot-y"></span>
@@ -1563,15 +2357,15 @@ body.drag-over .drop-well { background: var(--accent-dk); color: var(--on-accent
                             <div class="empty-hero">
                                 <img src="assets/yt.png" alt="">
                                 <div>
-                                    <h2>Extract &amp; Format YouTube Transcripts</h2>
-                                    <p>Paste any YouTube video URL above and press Enter to generate a timestamped transcript and clean Markdown document.</p>
+                                    <h2>Extract &amp; Format YouTube &amp; Instagram Reel Transcripts</h2>
+                                    <p>Paste any YouTube video URL/ID or Instagram Reel URL above and press Enter to generate a timestamped transcript and clean Markdown document.</p>
                                 </div>
                             </div>
                             <div class="empty-formats">
-                                <span class="k">Watch URL</span><span>https://www.youtube.com/watch?v=dQw4w9WgXcQ</span>
-                                <span class="k">Short Link</span><span>https://youtu.be/dQw4w9WgXcQ</span>
-                                <span class="k">Shorts / Live</span><span>https://www.youtube.com/shorts/... or /live/...</span>
-                                <span class="k">Bare Video ID</span><span>11-character video ID (e.g. dQw4w9WgXcQ)</span>
+                                <span class="k">YouTube Watch</span><span>https://www.youtube.com/watch?v=dQw4w9WgXcQ</span>
+                                <span class="k">YT Short / ID</span><span>https://youtu.be/dQw4w9WgXcQ or 11-char ID</span>
+                                <span class="k">Instagram Reel</span><span>https://www.instagram.com/reels/DdD9Kb6qZt5/</span>
+                                <span class="k">IG Post / Share</span><span>https://www.instagram.com/reel/... or /p/...</span>
                             </div>
                             <div class="empty-actions">
                                 <div class="kbd-hint">
@@ -1579,7 +2373,8 @@ body.drag-over .drop-well { background: var(--accent-dk); color: var(--on-accent
                                 </div>
                                 <div style="display:flex;gap:6px;">
                                     <button class="hbtn" id="btn-empty-paste">Paste &amp; Fetch</button>
-                                    <button class="hbtn primary" id="btn-empty-sample">Load Sample Transcript &rarr;</button>
+                                    <button class="hbtn" id="btn-empty-sample-reel">Sample Reel</button>
+                                    <button class="hbtn primary" id="btn-empty-sample">Sample YT &rarr;</button>
                                 </div>
                             </div>
                         </div>
@@ -1609,7 +2404,7 @@ body.drag-over .drop-well { background: var(--accent-dk); color: var(--on-accent
                             <div class="empty-formats">
                                 <span class="k">MKV Subtitles</span><span>EBML S_TEXT/UTF8, S_TEXT/ASS, S_TEXT/SSA, S_TEXT/WEBVTT</span>
                                 <span class="k">MP4 Subtitles</span><span>ISO BMFF tx3g, text, wvtt (WebVTT), stpp (TTML) + sidecar .srt/.vtt</span>
-                                <span class="k">Audio Speech ASR</span><span>Chromium 16 kHz mono decode + local quantized ONNX Whisper</span>
+                                <span class="k">Audio Speech ASR</span><span>GPU (DirectML DX12 / WebGPU) or CPU int8 + VAD Whisper ONNX</span>
                             </div>
                             <div class="empty-actions">
                                 <div class="kbd-hint">
@@ -1619,6 +2414,81 @@ body.drag-over .drop-well { background: var(--accent-dk); color: var(--on-accent
                                     <button class="hbtn" id="btn-empty-browse-video">Browse .mp4 / .mkv</button>
                                     <button class="hbtn" id="btn-empty-sample-mp4">Sample .mp4</button>
                                     <button class="hbtn primary" id="btn-empty-sample-mkv">Sample .mkv &rarr;</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Empty State C: Media Downloader (IG Reel, YT Short/Video, X.com) -->
+                    <div class="empty-box" id="empty-dl-box" style="display:none;">
+                        <div class="card-chrome">
+                            <img class="chrome-ico" src="assets/download.png" alt="">
+                            <span class="tab-lbl">MEDIA DOWNLOADER (IG REEL / YT SHORT / X.COM) // QUICK START</span>
+                            <span class="chrome-sub">UTILITY #03</span>
+                            <span class="dot dot-r"></span>
+                            <span class="dot dot-y"></span>
+                            <span class="dot dot-g"></span>
+                        </div>
+                        <div class="empty-inner">
+                            <div class="empty-hero">
+                                <img src="assets/download.png" alt="">
+                                <div>
+                                    <h2>Download Instagram Reels, YouTube Shorts/Videos &amp; X.com Videos</h2>
+                                    <p>Paste any Instagram Reel, YouTube Short or watch URL, or X.com (Twitter) status link above to inspect quality variants and save a self-contained .mp4 or .m4a file.</p>
+                                </div>
+                            </div>
+                            <div class="empty-formats">
+                                <span class="k">Instagram Reel</span><span>https://www.instagram.com/reel/... or /reels/... or /p/...</span>
+                                <span class="k">YouTube Short</span><span>https://www.youtube.com/shorts/... or watch?v=... (fMP4 HD Mux)</span>
+                                <span class="k">X.com / Twitter</span><span>https://x.com/&lt;user&gt;/status/&lt;id&gt; or https://twitter.com/.../status/...</span>
+                                <span class="k">Pipeline</span><span>Direct MP4 + Pure-JS ISO-BMFF H.264/AAC Fast-Start Muxer</span>
+                            </div>
+                            <div class="empty-actions">
+                                <div class="kbd-hint">
+                                    <kbd>Enter</kbd> Download &#183; <kbd>Inspect</kbd> List Qualities &#183; <kbd>Alt+H</kbd> Hub
+                                </div>
+                                <div style="display:flex;gap:6px;">
+                                    <button class="hbtn" id="btn-empty-dl-paste">Paste &amp; Download</button>
+                                    <button class="hbtn primary" id="btn-empty-dl-sample">Sample Clip &rarr;</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Empty State D: Devin Sessions (sessions.db) -->
+                    <div class="empty-box" id="empty-devin-box" style="display:none;">
+                        <div class="card-chrome">
+                            <img class="chrome-ico" src="assets/devin.png" alt="">
+                            <span class="tab-lbl">DEVIN SESSIONS (SESSIONS.DB) // QUICK START</span>
+                            <span class="chrome-sub">UTILITY #04</span>
+                            <span class="dot dot-r"></span>
+                            <span class="dot dot-y"></span>
+                            <span class="dot dot-g"></span>
+                        </div>
+                        <div class="empty-inner">
+                            <div class="empty-hero">
+                                <img src="assets/devin.png" alt="">
+                                <div>
+                                    <h2>Browse &amp; Export Devin CLI Sessions</h2>
+                                    <p>Drop a Devin CLI sessions.db (or the folder holding it) to browse every session &#8212; prompts, replies, tool calls, ACUs and tokens &#8212; and export them to Markdown: one .md per session, packed into a single .zip.</p>
+                                </div>
+                            </div>
+                            <div class="drop-well" id="devin-drop-zone" title="Click to pick a sessions.db, or drag and drop the file or its folder here">
+                                <b>Drop sessions.db or its folder here</b> &#183; or click to open File Explorer
+                            </div>
+                            <div class="empty-formats">
+                                <span class="k">WSL (Windows)</span><span>\\wsl$\&lt;distro&gt;\home\&lt;user&gt;\.local\share\devin\cli\sessions.db</span>
+                                <span class="k">Linux / macOS</span><span>~/.local/share/devin/cli/sessions.db</span>
+                                <span class="k">Live database</span><span>read through a cached copy: a re-open copies the -wal and only the changed parts of sessions.db; the original is never written</span>
+                                <span class="k">Export</span><span>devin-sessions-YYYY-MM-DD.zip: one .md per session + INDEX.md</span>
+                            </div>
+                            <div class="empty-actions">
+                                <div class="kbd-hint">
+                                    <kbd>Ctrl+O</kbd> Open &#183; <kbd>Ctrl+F</kbd> Filter / request_id &#183; <kbd>Ctrl+S</kbd> Export .md &#183; <kbd>Alt+H</kbd> Hub
+                                </div>
+                                <div style="display:flex;gap:6px;">
+                                    <button class="hbtn" id="btn-empty-devin-reopen">Reopen Last</button>
+                                    <button class="hbtn primary" id="btn-empty-devin-pick">Open sessions.db &rarr;</button>
                                 </div>
                             </div>
                         </div>
@@ -1652,6 +2522,149 @@ body.drag-over .drop-well { background: var(--accent-dk); color: var(--on-accent
                     </div>
                 </div>
 
+                <!-- Panel 4: Media Downloader Workbench -->
+                <div class="panel" id="panel-downloader">
+                    <div class="dl-stage-card">
+                        <div class="card-chrome">
+                            <img class="chrome-ico" id="dl-stage-ico" src="assets/video.png" alt="">
+                            <span class="tab-lbl" id="dl-stage-title">VIDEO PREVIEW STAGE</span>
+                            <span class="chrome-sub" id="dl-stage-badge">READY</span>
+                            <span class="dot dot-r"></span>
+                            <span class="dot dot-y"></span>
+                            <span class="dot dot-g"></span>
+                        </div>
+                        <div class="dl-stage-well">
+                            <video id="dl-video-player" controls preload="metadata"></video>
+                            <div id="dl-stage-placeholder">
+                                <img id="dl-placeholder-ico" src="assets/download.png" alt="">
+                                <div id="dl-placeholder-text">Stream resolved. Click <b>Download MP4</b> to save and preview locally.</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="dl-info-card">
+                        <div class="card-chrome">
+                            <img class="chrome-ico" src="assets/save.png" alt="">
+                            <span class="tab-lbl">STREAM METADATA &amp; AVAILABLE FORMATS</span>
+                            <span class="chrome-sub" id="dl-info-badge">MP4 / M4A</span>
+                            <span class="dot dot-r"></span>
+                            <span class="dot dot-y"></span>
+                            <span class="dot dot-g"></span>
+                        </div>
+                        <div class="dl-info-well">
+                            <div class="dl-title-row">
+                                <img id="dl-platform-ico" src="assets/download.png" alt="">
+                                <div>
+                                    <div id="dl-card-title">No media loaded</div>
+                                    <div id="dl-card-author"></div>
+                                </div>
+                            </div>
+
+                            <div class="dl-kv-grid">
+                                <span class="k">Platform</span><span class="v" id="dl-kv-platform">&#8212;</span>
+                                <span class="k">Media ID</span><span class="v" id="dl-kv-id">&#8212;</span>
+                                <span class="k">Duration</span><span class="v" id="dl-kv-duration">&#8212;</span>
+                                <span class="k">Saved File</span><span class="v" id="dl-kv-saved">Not downloaded yet</span>
+                                <span class="k">File Size</span><span class="v" id="dl-kv-size">&#8212;</span>
+                            </div>
+
+                            <div class="dl-actions-bar">
+                                <button class="hbtn primary" id="btn-dl-card-save">
+                                    <img class="btn-ico" src="assets/download.png" alt=""> <span id="dl-card-save-lbl">Download Selected Format</span>
+                                </button>
+                                <button class="hbtn" id="btn-dl-open-folder" disabled>Show in Explorer</button>
+                                <button class="hbtn" id="btn-dl-send-to-transcript" disabled title="Open this downloaded MP4 in Video Transcript (.mp4/.mkv) for subtitle/Whisper extraction">Transcribe Video &rarr;</button>
+                                <button class="hbtn" id="btn-dl-copy-url">Copy Source URL</button>
+                            </div>
+
+                            <div class="deck-lbl">Available Streams</div>
+                            <div class="dl-formats-list" id="dl-formats-list"></div>
+
+                            <div class="deck-lbl">Caption / Description</div>
+                            <div class="dl-desc-box" id="dl-desc-box"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Panel 5: Devin Sessions (session table | detail + conversation) -->
+                <div class="panel" id="panel-devin">
+                    <div id="devin-list-pane">
+                        <div class="devin-card">
+                            <div class="card-chrome">
+                                <img class="chrome-ico" src="assets/devin.png" alt="">
+                                <span class="tab-lbl">SESSIONS</span>
+                                <span class="chrome-sub" id="devin-list-count">0 SESSIONS</span>
+                                <span class="dot dot-r"></span>
+                                <span class="dot dot-y"></span>
+                                <span class="dot dot-g"></span>
+                            </div>
+                            <div class="devin-table-wrap" id="devin-table-wrap" tabindex="0" title="Up / Down to move, Home / End to jump">
+                                <table class="devin-table">
+                                    <thead>
+                                        <tr>
+                                            <th class="c-time" data-sort="lastActivityAt" title="Last activity (local time)">When</th>
+                                            <th class="c-title" data-sort="title" title="Title (session id below); sorts by title">Session</th>
+                                            <th class="c-dir" data-sort="dir">Directory</th>
+                                            <th class="c-model" data-sort="model">Model</th>
+                                            <th class="c-num" data-sort="acu" title="Agent Compute Units (session total)">ACU</th>
+                                            <th class="c-num" data-sort="nodeCount" title="Message nodes stored for the session: every branch, fork copies included (the reading pane counts the main chain)">Nodes</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="devin-tbody"></tbody>
+                                </table>
+                            </div>
+                            <div class="devin-list-foot" id="devin-list-foot"></div>
+                        </div>
+                    </div>
+                    <div id="devin-divider" title="Drag to resize"></div>
+                    <div id="devin-detail-pane">
+                        <div class="devin-card">
+                            <div class="card-chrome">
+                                <img class="chrome-ico" src="assets/devin.png" alt="">
+                                <span class="tab-lbl" id="devin-detail-title">SESSION DETAIL</span>
+                                <span class="chrome-sub" id="devin-detail-badge">NONE SELECTED</span>
+                                <span class="dot dot-r"></span>
+                                <span class="dot dot-y"></span>
+                                <span class="dot dot-g"></span>
+                            </div>
+                            <div id="devin-detail-scroll">
+                                <div id="devin-detail-empty">
+                                    <img src="assets/devin.png" alt="">
+                                    <div>Select a session on the left to read its conversation.</div>
+                                </div>
+                                <div id="devin-detail-head" class="devin-hide">
+                                    <div class="devin-title-row">
+                                        <img src="assets/devin.png" alt="">
+                                        <div class="devin-title-text">
+                                            <div id="devin-d-title"></div>
+                                            <div id="devin-d-sub"></div>
+                                            <div id="devin-d-summary"></div>
+                                        </div>
+                                        <button class="sb-mini-btn" id="btn-devin-details" title="Show or hide the session details grid">Details</button>
+                                    </div>
+                                    <div class="devin-kv" id="devin-kv"></div>
+                                    <div class="devin-note devin-hide" id="devin-note"></div>
+                                    <div class="dl-actions-bar">
+                                        <button class="hbtn primary" id="btn-devin-export-one" title="Save this session as Markdown (Ctrl+S)">
+                                            <img class="btn-ico" src="assets/save.png" alt=""> Export this session (.md)
+                                        </button>
+                                        <button class="hbtn" id="btn-devin-copy-md" title="Copy this session's Markdown (Ctrl+Shift+C)">
+                                            <img class="btn-ico" src="assets/copy.png" alt=""> Copy Markdown
+                                        </button>
+                                        <button class="hbtn" id="btn-devin-copy-id" title="Copy the session id">Copy ID</button>
+                                    </div>
+                                </div>
+                                <div class="devin-convo-cap devin-hide" id="devin-convo-cap">
+                                    <span class="deck-lbl" id="devin-convo-lbl">Main chain</span>
+                                    <span class="devin-hint" id="devin-convo-hint"></span>
+                                    <button class="sb-mini-btn" id="btn-devin-expand" title="Expand or collapse every tool call, result and system message">Expand All</button>
+                                </div>
+                                <div id="devin-convo"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
             </div><!-- #view-panels -->
 
         </div><!-- #workspace -->
@@ -1664,12 +2677,13 @@ body.drag-over .drop-well { background: var(--accent-dk); color: var(--on-accent
 <div id="sb">
     <div class="sp"><span class="l">Util</span><span class="v" id="sb-util">yt-transcript</span></div>
     <div class="sp"><span class="l">Status</span><span class="v" id="sb-status">ready</span></div>
-    <div class="sp"><span class="l">Cues</span><span class="v" id="sb-cues">0</span></div>
-    <div class="sp"><span class="l">Blocks</span><span class="v" id="sb-blocks">0</span></div>
-    <div class="sp"><span class="l">Words</span><span class="v" id="sb-w">0</span></div>
-    <div class="sp"><span class="l">Lines</span><span class="v" id="sb-l">0</span></div>
-    <div class="sp"><span class="l">Chars</span><span class="v" id="sb-c">0</span></div>
-    <div class="sp"><span class="l">Read</span><span class="v" id="sb-r">&#8212;</span></div>
+    <div class="sp" title="Active ONNX compute execution provider"><span class="l">Compute</span><span class="v" id="sb-device">Auto GPU/CPU</span></div>
+    <div class="sp"><span class="l" id="sb-cues-l">Cues</span><span class="v" id="sb-cues">0</span></div>
+    <div class="sp"><span class="l" id="sb-blocks-l">Blocks</span><span class="v" id="sb-blocks">0</span></div>
+    <div class="sp"><span class="l" id="sb-w-l">Words</span><span class="v" id="sb-w">0</span></div>
+    <div class="sp"><span class="l" id="sb-l-l">Lines</span><span class="v" id="sb-l">0</span></div>
+    <div class="sp"><span class="l" id="sb-c-l">Chars</span><span class="v" id="sb-c">0</span></div>
+    <div class="sp"><span class="l" id="sb-r-l">Read</span><span class="v" id="sb-r">&#8212;</span></div>
     <div id="sb-spacer"></div>
     <div class="sp" id="sb-zoom-wrap" title="Click to reset zoom (Ctrl+0)">
         <span class="l">Zoom</span><span class="v" id="sb-zoom">100%</span>
