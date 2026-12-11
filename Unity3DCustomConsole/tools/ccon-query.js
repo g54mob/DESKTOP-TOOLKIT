@@ -7,6 +7,7 @@
 //   entries [--label L] [--level error] [--last 50] [--since ID] [--contains]
 //   wait <label> [--since ID] [--timeout 30000]      block until an entry arrives
 //   expand <label> [step ...] [--start N] [--count 200]
+//   (<label> may be #<entryId>: one entry of a label logged many times; entries shows the ids)
 //   invoke <label> [step ...] <member>      run a getter (main thread)
 //   copy <label> [step ...] [--depth 3]     bounded JSON of fields (depth 1-6, lists capped at 100)
 //   copy <label> [step ...] --full [--out f] full depth: every object once, repeats as {"$ref": n};

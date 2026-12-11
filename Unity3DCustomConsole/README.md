@@ -99,6 +99,7 @@ the methods you mark are reachable. For arbitrary Editor code use the Unity CLI 
 node_modules/electron/dist/electron.exe . --headless [--ccon-log=<file.jsonl>] [--ccon-port=47321] [--ccon-control=47322]
 "/mnt/c/Program Files/nodejs/node.exe" tools/ccon-query.js status
 "/mnt/c/Program Files/nodejs/node.exe" tools/ccon-query.js expand day06.board B_flat "[0]" NEIGHBOUR
+"/mnt/c/Program Files/nodejs/node.exe" tools/ccon-query.js expand "#37"   # entryId 37: one iteration of a repeated label
 ```
 
 The GUI viewer serves the same control port (Unity port + 1) while it is open, so agents can
@@ -161,7 +162,7 @@ well, red accent, Consolas, and the generated pixel cursors (`assets/cursor-*.pn
 | syntax | `for f in *.js lib/*.js tools/*.js; do node --check $f; done` | silent |
 | ASCII | `LC_ALL=C grep -rlP '[^\x00-\x7F]' --include=*.js --include=*.html --include=*.json --include=*.cs --include=*.md . --exclude-dir=node_modules --exclude-dir=dist` | no files |
 | CoreLogic | `cd _harness && "/mnt/c/Program Files/dotnet/dotnet.exe" run -- test` | `155 passed, 0 failed`, transcript MATCH, 18 compile items |
-| app + fake Unity, headless | `ELECTRON_RUN_AS_NODE=1 WSLENV=ELECTRON_RUN_AS_NODE node_modules/electron/dist/electron.exe tools/harness.js` | `ALL PASS (60 checks)` (phase A 46 + C 14) |
+| app + fake Unity, headless | `ELECTRON_RUN_AS_NODE=1 WSLENV=ELECTRON_RUN_AS_NODE node_modules/electron/dist/electron.exe tools/harness.js` | `ALL PASS (61 checks)` (phase A 46 + C 15) |
 | app + live Editor | same, plus `--unity-project 'U:\WORKSPACE\Unity3D-Projects\@CHALLENGE\advent'` (Editor open, stopped, `custom-console-test` scene active) | adds phase B (live Play, pause, prompt commands, domain reload) |
 | UPM copy | `node tools/upm-sync.js` | `in sync` |
 | screenshots | `... electron.exe tools/shoot.js --tag <name> [--width --height --scale 1.5]` | `shots/<name>/*.png`, `report.json` pass |

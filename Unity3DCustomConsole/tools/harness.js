@@ -661,6 +661,14 @@ async function phaseC() {
     check("C03 entries --label returns a bounded summary", list.code === 0 && list.value.total === 1 && list.value.entries[0].hasChildren && /^Board/.test(list.value.entries[0].type), JSON.stringify(list.value).slice(0, 160));
     const flat = await query("expand", "day06.board", "B_flat");
     check("C04 expand one level", flat.code === 0 && flat.value.total === 6 && flat.value.items[0].name === "[0]", JSON.stringify(flat.value).slice(0, 160));
+    // One label per loop iteration: "#<entryId>" reaches an older one; entries carry the snapshot note.
+    fake.log({ type: "Iter", preview: "Iter {n: 1}", fields: () => [["n", 1]] }, "iter");
+    fake.log({ type: "Iter", preview: "Iter {n: 2}", fields: () => [["n", 2]] }, "iter", "log", "", "snapshot, 2 objects");
+    await waitFor(async () => (await query("entries", "--label", "iter")).value.total === 2, 5000, "iter entries");
+    const iters = (await query("entries", "--label", "iter")).value.entries;
+    const older = await query("expand", "#" + iters[0].entryId);
+    const newest = await query("expand", "iter");
+    check("C04b expand #<entryId> reaches an older entry of a repeated label; entries show snap", older.code === 0 && older.value.items[0].preview === "1" && newest.value.items[0].preview === "2" && iters[1].snap === "snapshot, 2 objects" && iters[0].snap === undefined, JSON.stringify(older.value).slice(0, 120));
     const deep = await query("expand", "day06.board", "B_flat", "[0]", "NEIGHBOUR", "[0]", "NEIGHBOUR");
     check("C05 expand walks a cyclic path step by step", deep.code === 0 && deep.value.path.length === 6 && deep.value.items.length === 2, JSON.stringify(deep.value).slice(0, 160));
     const wrong = await query("expand", "day06.board", "nope");

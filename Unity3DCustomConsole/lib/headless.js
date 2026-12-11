@@ -50,7 +50,7 @@ function startHeadless({ server, logPath, controlPort, onQuit, isGui }) {
       return;
     }
     if (msg.op === "log") {
-      const e = { connId, entryId: msg.entryId, session: msg.session, time: msg.time, level: msg.level, label: msg.label, thread: msg.thread, text: msg.text, stack: msg.stack, root: msg.root };
+      const e = { connId, entryId: msg.entryId, session: msg.session, time: msg.time, level: msg.level, label: msg.label, thread: msg.thread, text: msg.text, stack: msg.stack, root: msg.root, snap: msg.snap };
       entries.push(e);
       if (entries.length > ENTRY_CAP) entries.splice(0, entries.length - ENTRY_CAP);
       writeLog({ t: "log", connId, msg });
@@ -148,14 +148,17 @@ function startHeadless({ server, logPath, controlPort, onQuit, isGui }) {
     entryId: e.entryId, project: projectOf(e.connId), label: e.label, level: e.level, time: new Date(e.time).toISOString(), stale: !isLive(e),
     type: e.root.type, preview: e.text !== undefined ? e.text : e.root.preview, handle: e.root.handle, hasChildren: e.root.hasChildren,
     src: (/\(at ([^)]+)\)/.exec(e.stack || "") || [])[1] || "",
+    snap: e.snap,
   });
   const summarizeItem = (it) => ({ name: it.name, kind: it.kind, type: it.type, preview: it.preview, hasChildren: !!(it.child && it.child.hasChildren), error: it.error || undefined, truncated: it.truncated || undefined });
 
   function findEntry(label, project) {
     // -> match entries by their project path, across every connection of that project
     const want = project ? String(project).toLowerCase() : null;
-    const HIT = entries.filter((e) => e.label === label && (!want || projectOf(e.connId).toLowerCase().includes(want)));
-    if (!HIT.length) throw new Error("no entry labelled " + JSON.stringify(label) + (project ? " in a project containing " + project : ""));
+    // -> "#37" picks entryId 37: one label logged per loop iteration still reaches every iteration
+    const byId = /^#(\d+)$/.exec(label);
+    const HIT = entries.filter((e) => (byId ? e.entryId === Number(byId[1]) : e.label === label) && (!want || projectOf(e.connId).toLowerCase().includes(want)));
+    if (!HIT.length) throw new Error((byId ? "no entry with entryId " + byId[1] : "no entry labelled " + JSON.stringify(label)) + (project ? " in a project containing " + project : ""));
     // -> the same label from two live projects is ambiguous: say so instead of picking one
     const liveProjects = [...new Set(HIT.filter(isLive).map((e) => projectOf(e.connId)))];
     if (liveProjects.length > 1) throw new Error(JSON.stringify(label) + " is logged by " + liveProjects.length + " projects: " + liveProjects.join(", ") + " -- add --project <part of the path>" + (project ? " that matches only one" : ""));

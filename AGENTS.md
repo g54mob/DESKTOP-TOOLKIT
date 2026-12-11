@@ -804,6 +804,9 @@ deviations: its `README.md`. Rules with teeth:
   `{op:"mirror", enabled}` on change AND with every hello (a domain reload resets Unity's flag to
   on); Unity gates `HandleUnityLog` on `!isDisabled && session.IsMirrorOn()`, so Disable() always
   wins. Answered off the main thread. Harness A14l, CoreLogic Mirror_RequestFlipsGate.
+- **`#<entryId>` targets** (2026-12-12): headless `findEntry` accepts `#37` for any label/step
+  command, so a label logged once per loop iteration reaches every iteration; `entries` carries
+  `snap` (headless stores it on the entry -- forgetting that field hid it; harness C04b).
 - **Headless** (`--headless`, `lib/headless.js`): no window, JSONL log, loopback control
   port (Unity port + 1); `tools/ccon-query.js` is the client and must run under Windows
   node. Agent recipe: `WORKSPACE/.agents/skills/unity-ccon/SKILL.md`.
@@ -811,7 +814,7 @@ deviations: its `README.md`. Rules with teeth:
   projects install `WORKSPACE/UPM/com.space_upm.custom_console/`. `node tools/upm-sync.js`
   (dry run, exit 1 = drift; `--write` copies, `.meta` files flow to the side lacking one).
 - Verify: `node --check`; `_harness` `dotnet run -- test` (155 checks, compile items
-  18); `tools/harness.js` (60 checks: phase A fake Unity 46 + phase C headless 14;
+  18); `tools/harness.js` (61 checks: phase A fake Unity 46 + phase C headless 15;
   phase B with `--unity-project` against the advent Editor in `custom-console-test.unity`);
   `tools/shoot.js --tag x` (15 states, `report.json` pass = zero console errors). All must
   print ALL PASS.
