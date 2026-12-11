@@ -406,6 +406,71 @@ public static class Program
         Check("Commands_ListSignatures", list.Contains("\"signature\":\"Hx.CCONIns.Add(int a, int b) -> int\"") && list.Contains("\"name\":\"HxManager.CCONIns.Count\"") && !list.Contains("StaticThing") && !list.Contains("HxPlain") && !list.Contains("ToString"), list.Length.ToString());
         Check("OffMain_CallDeferred", s.TryHandleOffMainThread("{\"v\":1,\"op\":\"call\",\"reqId\":9,\"text\":\"Hx.CCONIns.Hello()\"}") == null && Hx.CCONIns.helloCount == 0);
     }
+    /// <summary>Mirror gate.</summary>
+    static void Mirror_RequestFlipsGate()
+    {
+        ConsoleSession s = new ConsoleSession(2000, "mx");
+        bool isDefaultOn = s.IsMirrorOn();
+        // -> answered on the socket thread (works while Play is paused), no reply line
+        string reply = s.TryHandleOffMainThread("{\"v\":1,\"op\":\"mirror\",\"enabled\":false}");
+        bool isOffAfter = !s.IsMirrorOn();
+        s.HandleRequestLine("{\"v\":1,\"op\":\"mirror\"}");
+        bool isKeptWithoutValue = !s.IsMirrorOn();
+        s.HandleRequestLine("{\"v\":1,\"op\":\"mirror\",\"enabled\":true}");
+        Check("Mirror_RequestFlipsGate", isDefaultOn && reply == "" && isOffAfter && isKeptWithoutValue && s.IsMirrorOn());
+    }
+    /// <summary>Anonymous previews.</summary>
+    static void Preview_AnonymousShowsCounts()
+    {
+        // -> the compiler's own ToString would print System.Collections.Generic.List`1[System.Int32] without counts
+        var RED = new List<int> { 1, 2, 3 };
+        var BLUE = new List<int>();
+        object anon = new { RED, BLUE, minRed = (1, "a") };
+        string preview = ValueFormatter.GetPreview(anon, 400);
+        Check("Preview_AnonymousShowsCounts", preview == "{RED: List<int>(3), BLUE: List<int>(0), minRed: (int, string)}" && ValueFormatter.GetTypeName(anon.GetType()) == "anonymous", preview + " | " + ValueFormatter.GetTypeName(anon.GetType()));
+    }
+    /// <summary>LogSnapshot copies.</summary>
+    static void Snapshot_CopiesThisInstant()
+    {
+        // -> the day-06 RED / BLUE case: the same list mutated between two logs
+        var RED = new List<(GraphNode node, int dist, List<int> ANSC)> { (new GraphNode { id = 1 }, 0, new List<int>()) };
+        object full = SnapshotCloner.GetSnapshot(new { RED }, int.MaxValue, 100000, out var fullNote);
+        object depth3 = SnapshotCloner.GetSnapshot(new { RED }, 3, 100000, out var note3);
+        object depth4 = SnapshotCloner.GetSnapshot(new { RED }, 4, 100000, out _);
+        RED.Add((new GraphNode { id = 2 }, 1, new List<int> { 7 }));
+        RED[0].ANSC.Add(9);
+        Func<object, IList> redOf = snap => (IList)snap.GetType().GetProperty("RED").GetValue(snap);
+        var first = ((GraphNode node, int dist, List<int> ANSC))redOf(full)[0];
+        Check("Snapshot_ListKeepsLogTimeState", redOf(full).Count == 1 && first.ANSC.Count == 0 && RED.Count == 2, redOf(full).Count + " vs live " + RED.Count + ", " + fullNote);
+        var d3 = ((GraphNode node, int dist, List<int> ANSC))redOf(depth3)[0];
+        var d4 = ((GraphNode node, int dist, List<int> ANSC))redOf(depth4)[0];
+        Check("Snapshot_DepthCountsVisibleLevels", redOf(depth3).Count == 1 && ReferenceEquals(d3.ANSC, RED[0].ANSC) && !ReferenceEquals(d4.ANSC, RED[0].ANSC) && d4.ANSC.Count == 0 && note3.Contains("depth 3"), note3);
+        GraphNode ring = new GraphNode { id = 1 };
+        ring.next = new GraphNode { id = 2, next = ring };
+        GraphNode ringCopy = (GraphNode)SnapshotCloner.GetSnapshot(ring, int.MaxValue, 100000, out _);
+        Check("Snapshot_CyclesKept", !ReferenceEquals(ringCopy, ring) && ReferenceEquals(ringCopy.next.next, ringCopy) && ringCopy.next.id == 2);
+        FakeComponent unity = new FakeComponent { isAlive = true };
+        FakeHolder holderCopy = (FakeHolder)SnapshotCloner.GetSnapshot(new FakeHolder { target = unity }, int.MaxValue, 100000, out _);
+        HxFinal final = new HxFinal();
+        Check("Snapshot_UnityAndFinalizableStayReferences", ReferenceEquals(holderCopy.target, unity) && ReferenceEquals(SnapshotCloner.GetSnapshot(final, int.MaxValue, 100000, out _), final));
+        var DOC = new Dictionary<string, List<int>> { ["a"] = new List<int> { 1 } };
+        var docCopy = (Dictionary<string, List<int>>)SnapshotCloner.GetSnapshot(DOC, int.MaxValue, 100000, out _);
+        DOC["a"].Add(2);
+        DOC["b"] = new List<int>();
+        int[,] GRID2 = { { 1, 2 }, { 3, 4 } };
+        int[,] gridCopy = (int[,])SnapshotCloner.GetSnapshot(GRID2, int.MaxValue, 100000, out _);
+        GRID2[1, 1] = 99;
+        Check("Snapshot_DictionaryAndArrays", docCopy.Count == 1 && docCopy["a"].Count == 1 && gridCopy[1, 1] == 4 && gridCopy[0, 1] == 2);
+        GraphNode head = new GraphNode { id = 0 };
+        GraphNode tail = head;
+        for (int i = 1; i < 50; i += 1) tail = tail.next = new GraphNode { id = i };
+        SnapshotCloner.GetSnapshot(head, int.MaxValue, 10, out var cutNote);
+        Check("Snapshot_BudgetCuts", cutNote.StartsWith("snapshot cut at"), cutNote);
+        ConsoleSession s = new ConsoleSession(2000, "sx");
+        string line = s.BuildLogLine(LogLevel.log, full, "iter", "", 1, 0, fullNote);
+        string liveLine = s.BuildLogLine(LogLevel.log, RED, "live", "", 1, 0);
+        Check("Snapshot_LogLineCarriesNote", line.Contains("\"snap\":\"snapshot, ") && RootHandle(line) > 0 && !liveLine.Contains("\"snap\""), line.Contains("\"snap\":\"snapshot, ") + " " + RootHandle(line) + " " + liveLine.Substring(0, Math.Min(300, liveLine.Length)));
+    }
     /// <summary>Full-depth copy.</summary>
     static void FullCopy_EveryObjectOnce()
     {
@@ -594,6 +659,9 @@ public static class Program
         Guard(Copy_BoundedAndCycleSafe);
         Guard(Requests_IgnoreJunk);
         Guard(Commands_ParseRegistryCall);
+        Guard(Mirror_RequestFlipsGate);
+        Guard(Preview_AnonymousShowsCounts);
+        Guard(Snapshot_CopiesThisInstant);
         Guard(FullCopy_EveryObjectOnce);
         Guard(OffMainThread_PlainAnsweredUnityDeferred);
         Guard(Threads_ConcurrentLogging);
@@ -731,6 +799,13 @@ public sealed class HxManager : HxSingleton<HxManager>
 {
     /// <summary>Count demo.</summary>
     int Count() => 7;
+}
+
+/// <summary>Finalizable: never copied.</summary>
+public sealed class HxFinal
+{
+    /// <summary>Finalizer marker.</summary>
+    ~HxFinal() { }
 }
 
 /// <summary>Struct-in-class preview fixture.</summary>

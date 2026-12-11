@@ -187,7 +187,7 @@ function startHeadless({ server, logPath, controlPort, onQuit, isGui }) {
       case "status":
         return {
           listening: server.status.listening, port: server.status.port, controlPort, entries: entries.length, log: logPath || null,
-          connections: [...conns.values()].map((c) => ({ connId: c.connId, connected: c.connected, project: c.hello && c.hello.project, isEditor: c.hello && c.hello.isEditor, unityVersion: c.hello && c.hello.unityVersion, session: c.hello && c.hello.session, pid: c.hello && c.hello.pid })),
+          connections: [...conns.values()].map((c) => ({ connId: c.connId, connected: c.connected, project: c.hello && c.hello.project, isEditor: c.hello && c.hello.isEditor, unityVersion: c.hello && c.hello.unityVersion, session: c.hello && c.hello.session, pid: c.hello && c.hello.pid, disabled: !!(c.hello && c.hello.disabled) })),
         };
       case "entries": {
         const last = Math.max(1, Math.min(MAX_LIST, cmd.last | 0 || 50));

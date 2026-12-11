@@ -38,8 +38,8 @@ Obj = { handle: int | null, type: string, preview: string, hasChildren: bool,
 
 | op | fields |
 |---|---|
-| `hello` | `session` (`[A-Za-z0-9_-]{1,64}`), `project`, `unityVersion`, `platform`, `isEditor`, `pid?` (process id: one tab per process), `isPlaying?` (informational) |
-| `log` | `session`, `entryId`, `time` (Unix ms), `level` (`log`/`warn`/`error`), `label`, `stack`, `thread` (managed thread id), `text?` (raw text when the value is a string), `root: Obj` |
+| `hello` | `session` (`[A-Za-z0-9_-]{1,64}`), `project`, `unityVersion`, `platform`, `isEditor`, `pid?` (process id: one tab per process), `isPlaying?` (informational), `disabled?` (true after `CCON.Disable()`: sticky banner; re-sent on every switch) |
+| `log` | `session`, `entryId`, `time` (Unix ms), `level` (`log`/`warn`/`error`), `label`, `stack`, `thread` (managed thread id), `text?` (raw text when the value is a string), `snap?` (LogSnapshot note: the objects are copies taken at log time), `root: Obj` |
 | `props` | `reqId`, `handle`, `start`, `total`, `items: Item[]` (<= 1000), `error?` |
 | `ack` | `reqId`, `handle`, `ok`, `message` (answer to `ping`) |
 | `copied` | `reqId`, `handle`, `text` (answer to `copy`) |
@@ -81,6 +81,7 @@ never sends requests for them.
 | `commands` | `reqId` | `commandList` |
 | `copyFull` | `reqId`, `handle` | `copyProgress`* then `copyChunk`+ (see below) |
 | `copyCancel` | `reqId` | the running copy ends with a `copyChunk` whose `note` is `cancelled` |
+| `mirror` | `enabled` (bool) | no reply; Unity mirrors `Debug.Log*` lines only while true (and CCON is enabled). Sent on the checkbox change and with every hello |
 
 `call` is not an eval. Unity's `CommandParser` accepts exactly one call,
 `ClassName.CCONIns.MethodName(args)`, with an optional `;`; arguments are numbers, `"strings"`

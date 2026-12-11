@@ -9,6 +9,8 @@ namespace SPACE_UPM.CustomConsole
     public sealed class ConsoleSession
     {
         #region private API
+        /// <summary>Debug.Log mirror wanted.</summary>
+        volatile bool isMirrorOn = true;
         /// <summary>Handle table lock.</summary>
         readonly object gate = new object();
         /// <summary>Logged objects.</summary>
@@ -288,7 +290,7 @@ namespace SPACE_UPM.CustomConsole
         /// <summary>Installs the Editor ping callback (returns "selected ..." on success).</summary>
         public void SetPingHandler(Func<object, string> handler) => pingHandler = handler;
         /// <summary>hello line for a fresh connection or session.</summary>
-        public string BuildHelloLine(string project, string unityVersion, string platform, bool isEditor, int processId = 0, bool? isPlaying = null)
+        public string BuildHelloLine(string project, string unityVersion, string platform, bool isEditor, int processId = 0, bool? isPlaying = null, bool isDisabled = false)
         {
             JsonWriter w = BeginLine("hello").Name("session").String(sessionId).Name("project").String(Clip(project, 400)).Name("unityVersion").String(Clip(unityVersion, 64))
                 .Name("platform").String(Clip(platform, 64)).Name("isEditor").Bool(isEditor);
@@ -296,10 +298,12 @@ namespace SPACE_UPM.CustomConsole
             if (processId > 0) w.Name("pid").Number(processId);
             // -> drives the viewer's Play / Stop buttons; every Play start and stop sends a fresh hello
             if (isPlaying.HasValue) w.Name("isPlaying").Bool(isPlaying.Value);
+            // -> CCON.Disable(): the viewer shows a sticky banner, no log row (warnings are usually filtered)
+            if (isDisabled) w.Name("disabled").Bool(true);
             return w.EndObject().ToString();
         }
         /// <summary>log line for value; non-leaf values get a handle (any thread).</summary>
-        public string BuildLogLine(LogLevel level, object value, string label, string stack, int threadId, double timeMs)
+        public string BuildLogLine(LogLevel level, object value, string label, string stack, int threadId, double timeMs, string snapshotNote = null)
         {
             int entryId = Interlocked.Increment(ref lastEntryId);
             string preview = ValueFormatter.GetPreview(value, rootPreviewMax);
@@ -309,11 +313,15 @@ namespace SPACE_UPM.CustomConsole
                     .Name("time").Number(timeMs).Name("level").String(level.ToString()).Name("label").String(Clip(label, labelMax))
                     .Name("stack").String(Clip(stack, stackMax)).Name("thread").Number(threadId);
                 if (value is string text) w.Name("text").String(Clip(text, itemPreviewMax));
+                // -> marks a LogSnapshot row: its objects are copies taken at log time, not live references
+                if (snapshotNote != null) w.Name("snap").String(Clip(snapshotNote, 120));
                 w.Name("root");
                 WriteObj(w, value, entryId, preview);
                 return w.EndObject().ToString();
             }
         }
+        /// <summary>False after the viewer unticks its Debug.Log mirror box.</summary>
+        public bool IsMirrorOn() => isMirrorOn;
         /// <summary>Answers one app request line; null when no reply is due.</summary>
         public string HandleRequestLine(string line)
         {
@@ -333,6 +341,10 @@ namespace SPACE_UPM.CustomConsole
                     case "stats": return BuildStats(reqId);
                     case "commands": return BuildCommandList(reqId);
                     case "call": return HandleCall(JsonReader.GetString(msg, "text"), reqId);
+                    case "mirror":
+                        // -> the viewer's checkbox; sent with every hello, so a domain reload (flag back to true) is re-synced
+                        if (msg.TryGetValue("enabled", out var enabled) && enabled is bool isOn) isMirrorOn = isOn;
+                        return null;
                     case "release":
                         handleTable.RemoveHandles(JsonReader.GetIntList(msg, "handles", 100000));
                         handleTable.RemoveEntries(JsonReader.GetIntList(msg, "entries", 100000));
@@ -347,7 +359,7 @@ namespace SPACE_UPM.CustomConsole
             if (line == null || line.Length > lineCap || !JsonReader.TryParseObject(line, out var msg, out _)) return "";
             string op = JsonReader.GetString(msg, "op");
             // -> getters, prompt commands and ping run user / Editor code: those always go to the main thread
-            if (op != "getProps" && op != "copy" && op != "copyFull" && op != "copyCancel" && op != "stats" && op != "release") return null;
+            if (op != "getProps" && op != "copy" && op != "copyFull" && op != "copyCancel" && op != "stats" && op != "release" && op != "mirror") return null;
             ValueFormatter.SetOffMainThread(true);
             try
             {

@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace SPACE_UPM.CustomConsole
@@ -25,6 +26,8 @@ namespace SPACE_UPM.CustomConsole
         static readonly Dictionary<Type, bool> DOC__Type_HasToString = new Dictionary<Type, bool>();
         /// <summary>Unity object cache.</summary>
         static readonly Dictionary<Type, bool> DOC__Type_IsUnity = new Dictionary<Type, bool>();
+        /// <summary>Anonymous type cache.</summary>
+        static readonly Dictionary<Type, bool> DOC__Type_IsAnonymous = new Dictionary<Type, bool>();
         /// <summary>Cache lock.</summary>
         static readonly object gate = new object();
         /// <summary>Destroyed-object seam.</summary>
@@ -34,6 +37,8 @@ namespace SPACE_UPM.CustomConsole
         static bool isOffMainThread;
         /// <summary>Shallow field count.</summary>
         const int shallowFieldCount = 4;
+        /// <summary>Anonymous member count.</summary>
+        const int anonymousFieldCount = 8;
         /// <summary>Nested preview budget.</summary>
         const int shortPreviewMax = 32;
         /// <summary>Unity base type name.</summary>
@@ -45,6 +50,7 @@ namespace SPACE_UPM.CustomConsole
             if (DOC__Type_Alias.TryGetValue(t, out var alias)) return alias;
             if (t.IsArray) return GetTypeName(t.GetElementType()) + "[" + new string(',', t.GetArrayRank() - 1) + "]";
             if (t.IsPointer) return GetTypeName(t.GetElementType()) + "*";
+            if (IsAnonymous(t)) return "anonymous";
             // -> compiler-generated: "<Infinite>d__10" -> "Infinite() iterator", "<>c__DisplayClass3_0" -> "closure"
             if (t.Name.StartsWith("<", StringComparison.Ordinal))
             {
@@ -75,9 +81,15 @@ namespace SPACE_UPM.CustomConsole
         /// <summary>Declares its own ToString.</summary>
         static bool BuildHasToString(Type t)
         {
+            // -> the compiler's anonymous ToString prints "System.Collections.Generic.List`1[...]": no counts
+            if (IsAnonymous(t)) return false;
             var method = t.GetMethod("ToString", Type.EmptyTypes);
             return method != null && method.DeclaringType != typeof(object) && method.DeclaringType != typeof(ValueType);
         }
+        /// <summary>Compiler-generated new { } type.</summary>
+        static bool BuildIsAnonymous(Type t) => t.Name.StartsWith("<>", StringComparison.Ordinal) && t.Name.Contains("Anon") && t.IsDefined(typeof(CompilerGeneratedAttribute), false);
+        /// <summary>Anonymous type test, cached.</summary>
+        static bool IsAnonymous(Type t) => GetCachedFlag(DOC__Type_IsAnonymous, t, BuildIsAnonymous);
         /// <summary>Derives from UnityEngine.Object.</summary>
         static bool BuildIsUnity(Type t)
         {
@@ -265,6 +277,8 @@ namespace SPACE_UPM.CustomConsole
             }
             var FIELD = TypeMemberCache.GetMembers(t).FIELD;
             if (FIELD.Count == 0) return GetTypeName(t);
+            // -> new { RED, BLUE } reads like its source: every member with its count, no type name
+            if (IsAnonymous(t)) return Truncate("{" + string.Join(", ", FIELD.Take(anonymousFieldCount).Select(slot => slot.name + ": " + GetShortPreview(ReadField(slot, value)))) + (FIELD.Count > anonymousFieldCount ? ", ..." : "") + "}", Math.Min(max, 400));
             string fields = string.Join(", ", FIELD.Take(shallowFieldCount).Select(slot => slot.name + ": " + GetShortPreview(ReadField(slot, value))));
             return Truncate(GetTypeName(t) + " {" + fields + (FIELD.Count > shallowFieldCount ? ", ..." : "") + "}", Math.Min(max, 400));
         }

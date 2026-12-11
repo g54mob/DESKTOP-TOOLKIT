@@ -43,6 +43,7 @@
   const tabsEl = $("tabs");
   const filterEl = $("filter");
   const followBtn = $("btn-follow");
+  const mirrorBox = $("mirror");
   const popover = $("popover");
   const menu = $("menu");
   const toasts = $("toasts");
@@ -135,7 +136,7 @@
   function makeEntry(tab, m, recvAt) {
     const e = {
       isEntry: true, uid: ++uidSeq, tabKey: tab.key, entryId: m.entryId, session: m.session, time: m.time,
-      level: m.level, label: m.label, stack: m.stack, text: m.text, thread: m.thread, root: m.root,
+      level: m.level, label: m.label, stack: m.stack, text: m.text, thread: m.thread, root: m.root, snap: m.snap,
       recvAt, stackOpen: false, stackLines: null, search: null, node: null,
     };
     e.src = firstSource(e.stack);
@@ -344,6 +345,8 @@
       if (e.text !== undefined) appendText(r.val, "", e.textOpen ? textLines(e)[0] : entryMessage(e), mark);
       else fillTokens(r.val, e.root.preview, mark);
       if (!live && !tab.saved && e.node.child) r.extra.appendChild(el("span", "tag", "stale"));
+      // -> LogSnapshot rows hold copies taken at log time: expanding shows that instant, not now
+      if (e.snap) r.extra.appendChild(el("span", "tag", "snapshot")).title = e.snap + " -- values as they were when logged";
       const parts = [];
       if (e.root.unity && live) parts.push(["ping", "ping", "Select in the Unity Editor"]);
       if (e.label.startsWith("Debug.")) parts.push(["origin", "unity"]);
@@ -758,12 +761,14 @@
       tab = makeTab(key, baseName(h.project), sub);
       tabs.set(key, tab);
     }
-    Object.assign(tab, { project: h.project, platform: h.platform, isEditor: h.isEditor, unityVersion: h.unityVersion, pid: h.pid || 0, isPlaying: h.isPlaying === true, connId, connected: true });
+    Object.assign(tab, { project: h.project, platform: h.platform, isEditor: h.isEditor, unityVersion: h.unityVersion, pid: h.pid || 0, isPlaying: h.isPlaying === true, isDisabled: h.disabled === true, connId, connected: true });
     if (tab.session !== h.session) {
       tab.session = h.session;
       tab.dirty = true;
     }
     connTab.set(connId, key);
+    // -> every hello: a domain reload resets Unity's mirror flag to on
+    api.send(connId, { v: 1, op: "mirror", enabled: mirrorBox.checked });
     if (!activeKey) activate(key);
     // -> the command list can change with every domain reload: fetch it per hello
     setTimeout(() => refreshCommands(tab), 0);
@@ -857,6 +862,7 @@
       t.appendChild(el("span", "dot" + (tab.saved ? " saved" : tab.connected ? " on" : "")));
       t.appendChild(el("span", "title", tab.title));
       t.appendChild(el("span", "sub", tab.sub));
+      if (tab.connected && tab.isDisabled) t.appendChild(el("span", "off-tag", "disabled")).title = "CCON.Disable() was called in this Unity process";
       if (tab.counts.error > 0) t.appendChild(el("span", "badge", tab.counts.error.toLocaleString("en-US")));
       if (!tab.connected) {
         const x = t.appendChild(el("span", "x", "\u00D7"));
@@ -882,6 +888,9 @@
     const counts = tab ? tab.counts : { log: 0, warn: 0, error: 0 };
     for (const level of ["log", "warn", "error"]) $("count-" + level).textContent = counts[level].toLocaleString("en-US");
     followBtn.classList.toggle("on", !!tab && tab.follow);
+    const note = $("disabled-note");
+    note.hidden = !(tab && tab.connected && tab.isDisabled);
+    if (!note.hidden) note.textContent = "CCON Is Disabled -- " + baseName(tab.project) + " ignores CCON.Log / Warn / Error / LogSnapshot and the Debug.Log mirror until CCON.Enable()";
     document.body.classList.toggle("no-tab", !tab);
     document.body.classList.toggle("saved-tab", !!tab && tab.saved);
     refreshHint();
@@ -1111,7 +1120,7 @@
       count: tab.entries.length,
       entries: tab.entries.map((e) => ({
         entryId: e.entryId, session: e.session, time: e.time, level: e.level, label: e.label, stack: e.stack,
-        text: e.text, thread: e.thread, root: e.root, recvAt: e.recvAt, stackOpen: e.stackOpen, textOpen: !!e.textOpen, node: serializeNode(e.node),
+        text: e.text, thread: e.thread, root: e.root, snap: e.snap, recvAt: e.recvAt, stackOpen: e.stackOpen, textOpen: !!e.textOpen, node: serializeNode(e.node),
       })),
     };
   }
@@ -1164,7 +1173,7 @@
         if (!raw || typeof raw !== "object" || !raw.root || typeof raw.root !== "object" || !["log", "warn", "error"].includes(raw.level)) continue;
         const m = {
           entryId: raw.entryId | 0, session: asStr(raw.session, ""), time: +raw.time || 0, level: raw.level, label: asStr(raw.label, ""),
-          stack: asStr(raw.stack, ""), text: typeof raw.text === "string" ? raw.text : undefined, thread: raw.thread | 0,
+          stack: asStr(raw.stack, ""), text: typeof raw.text === "string" ? raw.text : undefined, thread: raw.thread | 0, snap: typeof raw.snap === "string" ? raw.snap.slice(0, 124) : undefined,
           root: { handle: null, type: asStr(raw.root.type, ""), preview: asStr(raw.root.preview, ""), hasChildren: !!raw.root.hasChildren },
         };
         const e = makeEntry(tab, m, +raw.recvAt || 0);
@@ -1397,10 +1406,20 @@
   function setFilter(text, levels) {
     filter.text = (text || "").trim().toLowerCase();
     if (levels) Object.assign(filter.levels, levels);
-    document.querySelectorAll("#toolbar .lvl").forEach((b) => b.classList.toggle("on", filter.levels[b.dataset.level]));
+    mirrorBox.addEventListener("change", () => {
+    for (const t of tabs.values()) if (t.connected && !t.saved) api.send(t.connId, { v: 1, op: "mirror", enabled: mirrorBox.checked });
+    toast(mirrorBox.checked ? "Debug.Log mirror on" : "Debug.Log mirror off -- Unity skips its console lines");
+  });
+
+  document.querySelectorAll("#toolbar .lvl").forEach((b) => b.classList.toggle("on", filter.levels[b.dataset.level]));
     for (const tab of tabs.values()) tab.dirty = true;
     scheduleRender();
   }
+
+  mirrorBox.addEventListener("change", () => {
+    for (const t of tabs.values()) if (t.connected && !t.saved) api.send(t.connId, { v: 1, op: "mirror", enabled: mirrorBox.checked });
+    toast(mirrorBox.checked ? "Debug.Log mirror on" : "Debug.Log mirror off -- Unity skips its console lines");
+  });
 
   document.querySelectorAll("#toolbar .lvl").forEach((b) =>
     b.addEventListener("click", () => setFilter(filter.text, { [b.dataset.level]: !filter.levels[b.dataset.level] }))
@@ -1519,7 +1538,7 @@
 
   function summarizeEntry(e, tab) {
     return {
-      uid: e.uid, entryId: e.entryId, label: e.label, level: e.level, text: e.text, session: e.session, thread: e.thread,
+      uid: e.uid, entryId: e.entryId, label: e.label, level: e.level, text: e.text, session: e.session, thread: e.thread, snap: e.snap,
       time: e.time, recvAt: e.recvAt, stack: e.stack, src: e.src, stale: !isLive(tab, e) && !tab.saved,
       rootType: e.root.type, rootPreview: e.root.preview, rootHandle: e.root.handle, rootCount: e.root.count, rootUnity: !!e.root.unity,
     };
@@ -1543,7 +1562,7 @@
 
   window.__ccon = {
     state: () => ({
-      tabs: [...tabs.values()].map((t) => ({ key: t.key, title: t.title, sub: t.sub, connected: t.connected, saved: t.saved, session: t.session, entries: t.entries.length, rows: t.rows.length, counts: t.counts, follow: t.follow, isPlaying: !!t.isPlaying, isEditor: !!t.isEditor })),
+      tabs: [...tabs.values()].map((t) => ({ key: t.key, title: t.title, sub: t.sub, connected: t.connected, saved: t.saved, session: t.session, entries: t.entries.length, rows: t.rows.length, counts: t.counts, follow: t.follow, isPlaying: !!t.isPlaying, isEditor: !!t.isEditor, isDisabled: !!t.isDisabled })), mirror: mirrorBox.checked,
       active: activeKey, server: serverStatus, invalid: invalidCount, lastInvalid, pending: pending.size, filter: JSON.parse(JSON.stringify(filter)),
     }),
     activate: (key) => activate(key),

@@ -116,6 +116,8 @@
   .lvl-dot.warn { background: var(--warn-fg); }
   .lvl-dot.error { background: var(--err-fg); }
   #toolbar button.toggle.on { color: var(--accent); font-weight: 700; }
+  #toolbar label.check { display: inline-flex; align-items: center; gap: 5px; padding: 0 4px; color: var(--text); font-size: 11px; white-space: nowrap; cursor: var(--cursor-pointer); }
+  #toolbar label.check input { margin: 0; accent-color: var(--accent); cursor: var(--cursor-pointer); }
 
   /* -- virtualized log, in a sunken black well -- */
   #viewport { position: relative; flex: 1 1 auto; margin: 4px 5px 2px; overflow: auto; outline: none; background: var(--stage); border: 1px solid; border-color: var(--sh-outer) var(--hi-inner) var(--hi-inner) var(--sh-outer); box-shadow: -1px -1px 0 var(--sh-inner), 1px 1px 0 var(--hi-outer); font: var(--font-size)/var(--row-h) var(--font-mono); }
@@ -218,6 +220,10 @@
   body.no-tab #prompt, body.saved-tab #prompt { opacity: var(--readonly-opacity); pointer-events: none; }
   #copy-progress { position: fixed; right: 14px; bottom: 64px; z-index: 30; display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center; width: 380px; padding: 10px 12px; background: var(--face); box-shadow: var(--bevel-out), 4px 4px 0 var(--shadow-drop); font: 12px var(--font-mono); }
   #copy-progress[hidden] { display: none; }
+  /* Sticky, not a log row: warnings are usually filtered out */
+  #disabled-note { flex: none; padding: 5px 10px; background: var(--warn-bg); color: var(--warn-fg); box-shadow: inset 0 -1px 0 var(--warn-line); font: 700 12px var(--font-ui); user-select: text; }
+  #disabled-note[hidden] { display: none; }
+  .tab .off-tag { font: 700 10px/14px var(--font-ui); padding: 0 4px; color: var(--warn-fg); box-shadow: inset 0 0 0 1px var(--warn-line); }
   #copy-progress .cp-label { grid-column: 1 / span 2; color: var(--text-bright); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #copy-progress .cp-bar { height: 18px; padding: 3px; background: var(--field); box-shadow: var(--bevel-field); overflow: hidden; }
   /* Win95-style progress: discrete blocks, not a smooth bar */
@@ -286,11 +292,14 @@
     <button class="lvl on needs-tab" data-level="error" title="Show errors"><span class="lvl-dot error"></span>Errors <b id="count-error">0</b></button>
     <div class="sep"></div>
     <button id="btn-follow" class="toggle on needs-tab live-only" title="Keep the newest entry in view (End)">&#8615; Follow</button>
+    <div class="sep"></div>
+    <label id="mirror-wrap" class="check" title="Mirror Unity's Debug.Log / LogWarning / LogError lines into CCON (every connected Unity process). Unticked, Unity skips them at the source. CCON.Disable() turns them off regardless."><input id="mirror" type="checkbox" checked>Debug.Log mirror</label>
     <div class="spring"></div>
     <button id="btn-save" class="needs-tab" title="Save this tab, including expanded rows">Save</button>
     <button id="btn-load" title="Open a saved session">Load</button>
     <button id="btn-settings" class="icon" title="Settings">&#9881;</button>
   </div>
+  <div id="disabled-note" role="status" hidden></div>
   <main id="viewport" tabindex="0">
     <div id="spacer"></div>
     <div id="rows"></div>

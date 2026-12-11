@@ -206,6 +206,35 @@ async function phaseA() {
     await J("document.getElementById('cp-cancel').click(), 0");
     const cancelled = await waitFor(() => J("window.__cf"), 5000, "cancelled copy");
     check("A14i Cancel stops a running full copy", !cancelled.ok && cancelled.note === "cancelled" && !(await J("__ccon.copyBox()")).visible, cancelled.note);
+    // LogSnapshot rows carry a note and show a "snapshot" tag.
+    fake.log(s.board, "snap.board", "log", "", "snapshot depth 3, 12 objects");
+    const snapEntry = await waitFor(() => J("__ccon.entry('snap.board')"), 3000, "snapshot entry");
+    const snapIdx = await J("__ccon.rowIndex('snap.board')");
+    await J("__ccon.scrollToRow(" + snapIdx + ")");
+    const snapTag = await J("(() => { const r = [...document.querySelectorAll('.row')].find(x => +x.dataset.idx === " + snapIdx + "); const t = r && [...r.querySelectorAll('.extra .tag')].find(x => x.textContent === 'snapshot'); return t ? t.title : null; })()");
+    check("A14j LogSnapshot row: note arrives, 'snapshot' tag with the note as tooltip", snapEntry.snap === "snapshot depth 3, 12 objects" && /snapshot depth 3, 12 objects -- values as they were when logged/.test(snapTag || ""), snapTag);
+    // CCON.Disable(): a sticky banner + tab tag from hello.disabled, independent of the level filters.
+    fake.isDisabled = true;
+    fake.sendHello();
+    const offNote = await waitFor(() => J("(() => { const n = document.getElementById('disabled-note'); return n && !n.hidden ? n.textContent : null; })()"), 3000, "disabled banner");
+    const offTab = await J("[...document.querySelectorAll('.tab.active .off-tag')].map(x => x.textContent).join()");
+    const offRows = await J("__ccon.state().tabs.find(t => t.isDisabled) ? 1 : 0");
+    fake.isDisabled = false;
+    fake.sendHello();
+    const onHidden = await waitFor(() => J("document.getElementById('disabled-note').hidden && !document.querySelector('.tab .off-tag') ? true : null"), 3000, "banner hidden");
+    check("A14k CCON.Disable(): sticky banner + tab tag (no log row), gone after Enable", /^CCON Is Disabled -- /.test(offNote) && offTab === "disabled" && offRows === 1 && onHidden === true, offNote);
+    // Debug.Log mirror checkbox: on by default, sent to Unity on change and re-sent with every hello.
+    const mirrorOps = () => fake.received.filter((r) => r.op === "mirror").map((r) => r.enabled);
+    const mirrorDefault = await J("__ccon.state().mirror");
+    const before = mirrorOps().length;
+    await J("(() => { const b = document.getElementById('mirror'); b.click(); return b.checked; })()");
+    await waitFor(() => (mirrorOps().length > before ? true : null), 3000, "mirror off sent");
+    fake.sendHello();
+    await waitFor(() => (mirrorOps().length > before + 1 ? true : null), 3000, "mirror re-sent on hello");
+    const sent = mirrorOps().slice(before);
+    await J("document.getElementById('mirror').click()");
+    await waitFor(() => (mirrorOps().slice(-1)[0] === true ? true : null), 3000, "mirror on sent");
+    check("A14l Debug.Log mirror checkbox: on by default; untick sends off, hello re-sends it, tick sends on", mirrorDefault === true && sent[0] === false && sent[1] === false, JSON.stringify(sent));
 
     // Protocol robustness: none of these may reach the UI or kill the app.
     const invalidBefore = (await state()).invalid;

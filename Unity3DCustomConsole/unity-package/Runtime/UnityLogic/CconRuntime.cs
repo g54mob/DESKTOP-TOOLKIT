@@ -29,6 +29,8 @@ namespace SPACE_UPM.CustomConsole
         static bool hasForcedRunInBackground;
         /// <summary>runInBackground before connect.</summary>
         static bool savedRunInBackground;
+        /// <summary>Logging switched off at run time.</summary>
+        static volatile bool isDisabled;
         /// <summary>This process id.</summary>
         static int processId;
         /// <summary>Play state, read on the main thread.</summary>
@@ -103,7 +105,11 @@ namespace SPACE_UPM.CustomConsole
             transport.Send(BuildHello());
         }
         /// <summary>hello line.</summary>
-        static string BuildHello() => session.BuildHelloLine(projectPath, Application.unityVersion, Application.platform.ToString(), Application.isEditor, processId, isPlayingNow);
+        static string BuildHello()
+        {
+            // -> carries the disabled flag, so a viewer launched (or restarted) later still shows the banner
+            return session.BuildHelloLine(projectPath, Application.unityVersion, Application.platform.ToString(), Application.isEditor, processId, isPlayingNow, isDisabled);
+        }
         /// <summary>Queues one line (any thread).</summary>
         static void SendLine(string line)
         {
@@ -166,7 +172,8 @@ namespace SPACE_UPM.CustomConsole
         /// <summary>Unity log mirror.</summary>
         static void HandleUnityLog(string condition, string stackTrace, LogType type)
         {
-            if (session == null) return;
+            // -> CCON.Disable() wins; while enabled, the viewer's mirror checkbox still decides
+            if (isDisabled || session == null || !session.IsMirrorOn()) return;
             LogLevel level = type == LogType.Log ? LogLevel.log : type == LogType.Warning ? LogLevel.warn : LogLevel.error;
             string label = type == LogType.Log ? "Debug.Log" : type == LogType.Warning ? "Debug.LogWarning" : type == LogType.Assert ? "Debug.Assert"
                 : type == LogType.Exception ? "Debug.LogException" : "Debug.LogError";
@@ -231,7 +238,7 @@ namespace SPACE_UPM.CustomConsole
         /// <summary>Builds and queues one entry (any thread); never throws into game code.</summary>
         public static void Submit(LogLevel level, object value, string label)
         {
-            if (session == null) return;
+            if (isDisabled || session == null) return;
             try
             {
                 // -> own frames are dropped by namespace, not by count: the JIT may inline CCON.Log
@@ -241,6 +248,24 @@ namespace SPACE_UPM.CustomConsole
             catch (Exception e)
             {
                 transport.Send(session.BuildLogLine(LogLevel.error, "CCON could not log a " + (value == null ? "null" : value.GetType().Name) + ": " + e.Message, label, "", Thread.CurrentThread.ManagedThreadId, GetNowMs()));
+            }
+        }
+        /// <summary>Object budget per snapshot.</summary>
+        const int snapshotMaxObjects = 100000;
+        /// <summary>Copies obj now (calling thread) and logs the copy; never throws into game code.</summary>
+        public static void SubmitSnapshot(object obj, string label, int depth)
+        {
+            if (isDisabled || session == null) return;
+            try
+            {
+                // -> must run here, synchronously: copying later would not be "this instant"
+                object copy = SnapshotCloner.GetSnapshot(obj, depth, snapshotMaxObjects, out var note);
+                string stack = StackFormatter.GetText(new StackTrace(1, true), packageNamespace, trimPrefix, maxStackFrames);
+                transport.Send(session.BuildLogLine(LogLevel.log, copy, label, stack, Thread.CurrentThread.ManagedThreadId, GetNowMs(), note));
+            }
+            catch (Exception e)
+            {
+                transport.Send(session.BuildLogLine(LogLevel.error, "CCON could not snapshot a " + (obj == null ? "null" : obj.GetType().Name) + ": " + e.Message, label, "", Thread.CurrentThread.ManagedThreadId, GetNowMs()));
             }
         }
         /// <summary>Answers queued viewer requests within a small main-thread budget.</summary>
@@ -265,6 +290,17 @@ namespace SPACE_UPM.CustomConsole
                 }
             }
         }
+        /// <summary>Turns every log call into an immediate return; the viewer shows a banner.</summary>
+        public static void SetEnabled(bool isEnabled)
+        {
+            if (isDisabled == !isEnabled) return;
+            isDisabled = !isEnabled;
+            if (session == null) return;
+            // -> one hello per switch, never a message per call: that would cost what Disable saves
+            transport.Send(BuildHello());
+        }
+        /// <summary>False after Disable() until Enable().</summary>
+        public static bool IsEnabled() => !isDisabled;
         /// <summary>True while the viewer is connected.</summary>
         public static bool IsConnected() => transport != null && transport.IsConnected();
         /// <summary>Reconnects on another port.</summary>

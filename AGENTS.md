@@ -787,14 +787,31 @@ deviations: its `README.md`. Rules with teeth:
 - **Several Editors, one viewer: never guess** (headless `findEntry` / `pickConn`): a label logged
   by two live projects, or `call` with two connected projects, is refused with the project list
   until `--project` names one; entries carry `project` (harness C08c).
+- **Anonymous `new { }` previews** (user, 2026-12-12): the compiler-generated ToString prints
+  `System.Collections.Generic.List`1[...]` (no counts), so `ValueFormatter` ignores it for anonymous
+  types and writes `{RED: List<..>(3), BLUE: ..}` (all members up to 8, type shown as `anonymous`).
+- **`CCON.LogSnapshot` = `SnapshotCloner`** (user, 2026-12-12): lists / dictionaries / arrays are
+  rebuilt through their API so `depth` counts the levels the viewer shows (a field-wise copy of
+  `List<T>` would spend a level on its private `_items`); other types copy field-wise via
+  `MemberwiseClone`. Never copy Unity objects or types with a finalizer (a copied SafeHandle-style
+  object would release the ORIGINAL's native resource when collected). Synchronous on purpose.
+- **`CCON.Disable()` / `Enable()`** (user, 2026-12-12): a volatile flag checked first in every
+  submit path and the `Debug.Log` mirror; never a message per call. The state rides on `hello`
+  (`disabled: true`, re-sent on every switch and every connect) and the viewer shows a STICKY
+  banner + tab tag, not a warn row (user: warnings are filtered out 98% of the time; harness A14k).
+  Gate verified live via `unity command script eval` (nothing logged while disabled arrived).
+- **Debug.Log mirror checkbox** (user, 2026-12-12; on at start, not persisted): the viewer sends
+  `{op:"mirror", enabled}` on change AND with every hello (a domain reload resets Unity's flag to
+  on); Unity gates `HandleUnityLog` on `!isDisabled && session.IsMirrorOn()`, so Disable() always
+  wins. Answered off the main thread. Harness A14l, CoreLogic Mirror_RequestFlipsGate.
 - **Headless** (`--headless`, `lib/headless.js`): no window, JSONL log, loopback control
   port (Unity port + 1); `tools/ccon-query.js` is the client and must run under Windows
   node. Agent recipe: `WORKSPACE/.agents/skills/unity-ccon/SKILL.md`.
 - **Two package copies**: develop in `unity-package/` (the `_harness` compiles it);
   projects install `WORKSPACE/UPM/com.space_upm.custom_console/`. `node tools/upm-sync.js`
   (dry run, exit 1 = drift; `--write` copies, `.meta` files flow to the side lacking one).
-- Verify: `node --check`; `_harness` `dotnet run -- test` (146 checks, compile items
-  17); `tools/harness.js` (57 checks: phase A fake Unity 43 + phase C headless 14;
+- Verify: `node --check`; `_harness` `dotnet run -- test` (155 checks, compile items
+  18); `tools/harness.js` (60 checks: phase A fake Unity 46 + phase C headless 14;
   phase B with `--unity-project` against the advent Editor in `custom-console-test.unity`);
   `tools/shoot.js --tag x` (15 states, `report.json` pass = zero console errors). All must
   print ALL PASS.

@@ -65,7 +65,7 @@ class FakeUnity {
   }
 
   sendHello() {
-    this.send({ v: 1, op: "hello", session: this.session, project: this.project, unityVersion: "6000.6.3f1", platform: this.platform, isEditor: this.isEditor, pid: this.pid, isPlaying: !!this.isPlaying });
+    this.send({ v: 1, op: "hello", session: this.session, project: this.project, unityVersion: "6000.6.3f1", platform: this.platform, isEditor: this.isEditor, pid: this.pid, isPlaying: !!this.isPlaying, ...(this.isDisabled ? { disabled: true } : {}) });
   }
 
   newSession() {
@@ -100,7 +100,7 @@ class FakeUnity {
   }
 
   /** Logs a value (spec or primitive) with label; returns the entry id. */
-  log(value, label, level, stack) {
+  log(value, label, level, stack, snap) {
     const entryId = ++this.entrySeq;
     const leaf = leafOf(value);
     const msg = {
@@ -109,6 +109,7 @@ class FakeUnity {
       thread: 1, root: leaf ? Object.assign({ handle: null, hasChildren: false }, leaf) : this._obj(value),
     };
     if (typeof value === "string") msg.text = value;
+    if (snap) msg.snap = snap;
     this.send(msg);
     return entryId;
   }

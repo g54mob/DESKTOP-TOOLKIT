@@ -6,6 +6,37 @@ namespace SPACE_UPM.CustomConsole
     public static class CCON
     {
         #region Public API
+        /// <summary>Stops all logging at run time (calls return at once); the viewer shows it once.</summary>
+        public static void Disable()
+        {
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
+            CconRuntime.SetEnabled(false);
+#endif
+        }
+        /// <summary>Resumes logging after Disable().</summary>
+        public static void Enable()
+        {
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
+            CconRuntime.SetEnabled(true);
+#endif
+        }
+        /// <summary>False between Disable() and Enable() (and in Release builds).</summary>
+        public static bool IsEnabled()
+        {
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
+            return CconRuntime.IsEnabled();
+#else
+            return false;
+#endif
+        }
+        /// <summary>Logs a deep copy taken now (depth levels; deeper stays live).</summary>
+        [Conditional("UNITY_EDITOR"), Conditional("UNITY_INCLUDE_INSTRUMENTATION")]
+        public static void LogSnapshot(object obj, string label = "", int depth = int.MaxValue)
+        {
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
+            CconRuntime.SubmitSnapshot(obj, label, depth);
+#endif
+        }
         /// <summary>Logs any object; classes stay live, structs are snapshots.</summary>
         [Conditional("UNITY_EDITOR"), Conditional("UNITY_INCLUDE_INSTRUMENTATION")]
         public static void Log(object obj, string label = "")
