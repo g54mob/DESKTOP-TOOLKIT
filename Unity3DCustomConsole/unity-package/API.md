@@ -18,7 +18,8 @@ Every call is safe from any thread and never throws into your code.
 | `CCON.Warn(obj, label)` | same, warning level |
 | `CCON.Error(obj, label)` | same, error level |
 | `CCON.LogSnapshot(obj, label, depth)` | logs a COPY taken now; expanding shows that instant |
-| `CCON.Over(limit)` | loop / recursion guard: `true` past `limit` passes of this line, or after Stop loops |
+| `CCON.Over(limit, id)` | loop / recursion guard: `true` past `limit` passes of this line (or of `id`), or after Stop loops |
+| `CCON.OverTime(seconds, id)` | time guard: `true` once this run of the line (or `id`) lasted past `seconds`, or after Stop loops |
 | `CCON.ShouldStop()` | `true` after the viewer's Stop loops button (manual brake only) |
 | `CCON.ReqStop` | same as `ShouldStop()`, no parentheses: `while (busy && !CCON.ReqStop)` |
 | `CCON.Disable()` / `CCON.Enable()` | switch all logging (and the Debug.Log mirror) off / on |
@@ -83,15 +84,25 @@ while (RED.Count > 0)
 ## Over
 
 ```csharp
-public static bool Over(double limit)   // the compiler fills in the calling method, file and line
+public static bool Over(double limit, object id = null)   // the compiler fills in method, file and line
 ```
 
 The one-line guard for loops and recursion. Returns `true` when this line has run more than
 `limit` times in the current run, or after the viewer's Stop loops button.
 
 - **Each line counts on its own** (the compiler passes file + line): no reset / create / done.
-- **A run ends after a 100 ms pause** in passes, so the next click or call starts at 0.
-  Passes closer than 100 ms (e.g. a coroutine yielding every frame) count as one run.
+  Two loops in different methods, or in the same method, never share a count.
+- **`id` (optional, any value: `1`, `"solver"`, an enum):** every call with an EQUAL id shares ONE
+  budget (cap a whole solver across several loops / methods), and the id is shown in the error
+  row. Equal = same value: `1` and `1` share, `"a"` and `"a"` share however the string was built;
+  `1`, `"1"` and `1L` are three different ids. Without an id the line is the key, and calls
+  without an id never touch an id's budget.
+- **Keep the id fixed.** `CCON.Over(1e5, "step" + i)` inside the loop makes a new id every pass,
+  so no budget ever grows and the guard never trips. Use a constant id, or none.
+- **A run = one Unity frame** (one Editor update in Edit mode). A loop that freezes Unity runs
+  inside one frame, however slow each pass is, so it counts up and trips; your next click or
+  call comes in a later frame and starts at 0. A coroutine that yields gets a fresh count each
+  frame (it does not freeze Unity). On worker threads a run lasts the whole thread.
 - Nested loops: the inner line counts all its passes in the run (outer x inner).
 - Recursion: put it at the top; it counts calls, like Python's recursion limit (1000).
 - When it trips: one error row `CCON.Over` with the line, the count, `recursion depth N`
@@ -105,12 +116,38 @@ while (RED.Count > 0)
     // ...
 }
 
+for (...) { if (CCON.Over(1e6, "solver")) break; /* phase 1 */ }   // one shared budget of 1e6
+for (...) { if (CCON.Over(1e6, "solver")) break; /* phase 2 */ }   // for both loops together
+
 int Walk(Node node, int depth)
 {
     if (CCON.Over(1000)) return depth;  // Python-like recursion limit
     return Walk(node.next, depth + 1);
 }
 ```
+
+## OverTime
+
+```csharp
+public static bool OverTime(double seconds, object id = null)   // caller filled in by the compiler
+```
+
+The time version of `Over`: `true` once this line's run has lasted longer than `seconds`
+(the clock starts at the run's first pass), or after Stop loops. Same rules as `Over`: one
+clock per line, an `id` shares one clock across lines, a new frame starts a new run, one
+`CCON.Over` error row per run (`still running after N ms`), works in Release builds.
+
+```csharp
+while (open.Count > 0)
+{
+    if (CCON.OverTime(5)) break;        // give the path search 5 s, then fail loudly
+    // ...
+}
+if (CCON.Over(1e6) || CCON.OverTime(5)) break;   // both budgets: whichever comes first
+```
+
+Time budgets depend on the machine (a slower PC stops earlier); prefer `Over` when you need
+the same result on every run, and `OverTime` when you only care about not waiting forever.
 
 ## ShouldStop
 

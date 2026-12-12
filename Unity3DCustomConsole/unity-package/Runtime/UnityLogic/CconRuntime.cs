@@ -33,6 +33,10 @@ namespace SPACE_UPM.CustomConsole
         static volatile bool isDisabled;
         /// <summary>This process id.</summary>
         static int processId;
+        /// <summary>Main-thread ticks (frame stamp).</summary>
+        static volatile int frameStamp;
+        /// <summary>Unity main thread id.</summary>
+        static int mainThreadId = -1;
         /// <summary>Play state, read on the main thread.</summary>
         static volatile bool isPlayingNow;
         /// <summary>Forced flag key (survives reloads).</summary>
@@ -68,6 +72,7 @@ namespace SPACE_UPM.CustomConsole
             trimPrefix = projectPath + "/";
             port = int.TryParse(Environment.GetEnvironmentVariable(portVariable), out var fromEnv) && fromEnv > 0 && fromEnv < 65536 ? fromEnv : port;
             processId = GetProcessId();
+            mainThreadId = Thread.CurrentThread.ManagedThreadId;
             isPlayingNow = Application.isPlaying;
 #if UNITY_EDITOR
             // -> a domain reload during Play (Recompile And Continue Playing) resets statics, not Player Settings
@@ -154,14 +159,18 @@ namespace SPACE_UPM.CustomConsole
             string where = depth > 1 ? ", recursion depth " + depth : "";
             return session.BuildLogLine(LogLevel.log, "Stopped by CCON.ShouldStop() at " + site + where, stopLabel, StackFormatter.GetText(trace, packageNamespace, trimPrefix, maxStackFrames), Thread.CurrentThread.ManagedThreadId, GetNowMs());
         }
-        /// <summary>Over() trip row.</summary>
-        static string BuildOverLine(string site, double limit, int count)
+        /// <summary>Over / OverTime trip row.</summary>
+        static string BuildGuardLine(string guard, string site, string what)
         {
             StackTrace trace = new StackTrace(1, true);
             int depth = StackFormatter.GetRecursionDepth(trace, packageNamespace);
             string where = depth > 1 ? ", recursion depth " + depth : "";
-            return session.BuildLogLine(LogLevel.error, "CCON.Over(" + limit + ") tripped at " + site + ": passed " + count + " times in one run" + where + " -- the result after this point is partial", "CCON.Over", StackFormatter.GetText(trace, packageNamespace, trimPrefix, maxStackFrames), Thread.CurrentThread.ManagedThreadId, GetNowMs());
+            return session.BuildLogLine(LogLevel.error, guard + " tripped at " + site + ": " + what + where + " -- the result after this point is partial", "CCON.Over", StackFormatter.GetText(trace, packageNamespace, trimPrefix, maxStackFrames), Thread.CurrentThread.ManagedThreadId, GetNowMs());
         }
+        /// <summary>Run key: frame on the main thread, 0 elsewhere.</summary>
+        static int GetFrame() => Thread.CurrentThread.ManagedThreadId == mainThreadId ? frameStamp : 0;
+        /// <summary>Site text, eg GetPath (Day06.cs:57).</summary>
+        static string GetSite(string member, string file, int line) => member + " (" + Path.GetFileName(file) + ":" + line + ")";
         /// <summary>Flood notice line.</summary>
         static string BuildFloodNotice(int skipped) =>
             session.BuildLogLine(LogLevel.error, "CCON flood guard: skipped " + skipped + " log calls (limit " + flood.GetLimit() + " per second) -- a loop is logging too fast; guard it (ITER / CCON.ShouldStop())", "CCON", "", Thread.CurrentThread.ManagedThreadId, GetNowMs());
@@ -305,6 +314,8 @@ namespace SPACE_UPM.CustomConsole
         /// <summary>Answers queued viewer requests within a small main-thread budget.</summary>
         public static void Pump()
         {
+            // -> one tick per Editor update / player frame: a loop that freezes Unity never sees it change
+            frameStamp += 1;
             if (transport == null) return;
             // -> the socket thread builds hello lines: it reads this cache, never the Unity API
             isPlayingNow = Application.isPlaying;
@@ -338,13 +349,21 @@ namespace SPACE_UPM.CustomConsole
             // -> one hello per switch, never a message per call: that would cost what Disable saves
             transport.Send(BuildHello());
         }
-        /// <summary>Over() guard: Stop loops, or this line's run passed limit.</summary>
-        public static bool IsOver(double limit, string member, string file, int line)
+        /// <summary>Over() guard: Stop loops, or this line's (or id's) run passed limit.</summary>
+        public static bool IsOver(double limit, object id, string member, string file, int line)
         {
             if (IsStopRequested(member, file, line)) return true;
-            if (!SiteBudget.IsOver(file, line, limit, Stopwatch.GetTimestamp(), out var count, out var isFirstTrip)) return false;
+            if (!SiteBudget.IsOver(file, line, limit, GetFrame(), out var count, out var isFirstTrip, id)) return false;
             // -> one error row per run: the guard tripped, so the result after it is partial
-            if (isFirstTrip && session != null && !isDisabled) transport.Send(BuildOverLine(member + " (" + Path.GetFileName(file) + ":" + line + ")", limit, count));
+            if (isFirstTrip && session != null && !isDisabled) transport.Send(BuildGuardLine("CCON.Over(" + limit + SiteBudget.GetIdText(id) + ")", GetSite(member, file, line), "passed " + count + " times in one run"));
+            return true;
+        }
+        /// <summary>OverTime() guard: Stop loops, or this line's (or id's) run lasted past seconds.</summary>
+        public static bool IsOverTime(double seconds, object id, string member, string file, int line)
+        {
+            if (IsStopRequested(member, file, line)) return true;
+            if (!SiteBudget.IsOverTime(file, line, seconds, GetFrame(), Stopwatch.GetTimestamp(), Stopwatch.Frequency, out var elapsedMs, out var isFirstTrip, id)) return false;
+            if (isFirstTrip && session != null && !isDisabled) transport.Send(BuildGuardLine("CCON.OverTime(" + seconds + " s" + SiteBudget.GetIdText(id) + ")", GetSite(member, file, line), "still running after " + elapsedMs + " ms in one run"));
             return true;
         }
         /// <summary>True after the viewer's Stop loops button.</summary>

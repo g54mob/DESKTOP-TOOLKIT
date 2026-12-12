@@ -11,8 +11,10 @@ All notable changes to this package are documented here (Keep a Changelog, SemVe
   mirror; the viewer shows a sticky banner (hello `disabled`).
 - `CCON.ShouldStop()`: the viewer's Stop loops / `stop` request, handled on the socket thread;
   `CCON.Stop` rows name the call site, recursion depth and per-site counts.
-- `CCON.Over(limit)`: one-line loop / recursion guard per call site (100 ms gap = new run), includes
+- `CCON.Over(limit, id = null)`: one-line loop / recursion guard per call site (or one shared budget per
+  equal id; the id is any value: int, string, enum) (a new frame = a new run), includes
   Stop loops, error row `CCON.Over` on trip; works in Release builds.
+- `CCON.OverTime(seconds, id = null)`: time budget per call site / id, same run and report rules.
 - `CCON.ReqStop`: property form of `ShouldStop()` for loop conditions (`while (busy && !CCON.ReqStop)`).
 - Flood guard: 2000 log calls per second, the rest skipped and reported in one error row.
 - `mirror` request: the viewer's Debug.Log mirror checkbox.

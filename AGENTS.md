@@ -820,8 +820,15 @@ deviations: its `README.md`. Rules with teeth:
   live via `script eval` + `Q stop`: nested loop ended at 3.1 s, recursion reported depth 50.
 - **`CCON.Over(limit)`** (user, 2026-12-13: "least API, like ITER.iter_inc"): `SiteBudget` (CoreLogic,
   compiled in Release too) keys a [ThreadStatic] dictionary by caller file reference + line; a
-  100 ms gap starts a new run. Measured 68 ns/call CoreCLR, 53 ns Mono (live). Same line = same
-  counter (a one-line `script eval` shared it -- test with newline-separated code).
+  run key is the FRAME (user, 2026-12-13: the earlier 100 ms gap rule was dropped -- it reset a
+  loop whose single pass took > 100 ms, so a slow synchronous loop never tripped). Frame =
+  CconRuntime.frameStamp (+1 per Pump) on the main thread, Time.frameCount in Release, 0 on
+  workers. `OverTime(seconds, id)` = same keys, a clock per run. Live: OverTime(2) ended at
+  2003 ms; a 150 ms-per-pass loop with Over(10) tripped at 11. ~51-68 ns/call CoreCLR, 53 ns Mono. Same line = same
+  counter (a one-line `script eval` shared it -- test with newline-separated code). Optional
+  `object id` keys the budget instead of the line (shared across lines/methods); ids compare by
+  VALUE (`Equals` / `GetHashCode`: 1 == 1, built strings == literals, 1 != "1" != 1L), lines by
+  literal reference. Live: string id 600 + 400 and int id 700 + 300 = 1000 shared.
 - **`CCON.ReqStop`** (user, 2026-12-13; first named REQS): property alias of ShouldStop() for loop conditions. A property
   by explicit user request (WORKSPACE conventions prefer Get/Is methods: deviation accepted for
   the facade). No caller info on properties -> call site from StackTrace, only while
@@ -835,7 +842,7 @@ deviations: its `README.md`. Rules with teeth:
 - **Two package copies**: develop in `unity-package/` (the `_harness` compiles it);
   projects install `WORKSPACE/UPM/com.space_upm.custom_console/`. `node tools/upm-sync.js`
   (dry run, exit 1 = drift; `--write` copies, `.meta` files flow to the side lacking one).
-- Verify: `node --check`; `_harness` `dotnet run -- test` (162 checks, compile items
+- Verify: `node --check`; `_harness` `dotnet run -- test` (165 checks, compile items
   20); `tools/harness.js` (63 checks: phase A fake Unity 47 + phase C headless 16;
   phase B with `--unity-project` against the advent Editor in `custom-console-test.unity`);
   `tools/shoot.js --tag x` (15 states, `report.json` pass = zero console errors). All must

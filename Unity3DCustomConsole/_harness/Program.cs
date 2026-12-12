@@ -448,16 +448,16 @@ public static class Program
     /// <summary>Over() counter.</summary>
     static void Over_SiteBudget()
     {
-        long t = 1000;
-        long gap = Stopwatch.Frequency / 10;
+        // -> the run key is the FRAME: a loop that freezes Unity stays in one frame however slow it is
+        int t = 1000;
         // -> 1000 passes are fine, the 1001st trips once, later passes stay tripped without a second report
         bool isOverEarly = false;
         for (int i = 0; i < 1000; i += 1) isOverEarly |= SiteBudget.IsOver("Loop.cs", 10, 1e3, t, out _, out _);
         bool isOver = SiteBudget.IsOver("Loop.cs", 10, 1e3, t, out var count, out var isFirstTrip);
         SiteBudget.IsOver("Loop.cs", 10, 1e3, t, out _, out var isSecondTrip);
-        // -> another line has its own count; a 100 ms pause starts a fresh run
+        // -> another line has its own count; a new frame starts a fresh run
         bool isOtherFree = !SiteBudget.IsOver("Loop.cs", 11, 1e3, t, out var otherCount, out _);
-        bool isFreshRun = !SiteBudget.IsOver("Loop.cs", 10, 1e3, t + gap + 1, out var freshCount, out _);
+        bool isFreshRun = !SiteBudget.IsOver("Loop.cs", 10, 1e3, t + 1, out var freshCount, out _);
         // -> nested: the inner line counts every pass of this run (5 outer x 300 inner = 1500 > 1000)
         int innerTrips = 0;
         for (int outer = 0; outer < 5; outer += 1)
@@ -468,9 +468,53 @@ public static class Program
         int depth = OverRecurse(0);
         Check("Over_StopsRecursion", depth == 1000, depth.ToString());
         Stopwatch watch = Stopwatch.StartNew();
-        for (int i = 0; i < 1000000; i += 1) SiteBudget.IsOver("Hot.cs", 1, 1e9, Stopwatch.GetTimestamp(), out _, out _);
+        for (int i = 0; i < 1000000; i += 1) SiteBudget.IsOver("Hot.cs", 1, 1e9, 1, out _, out _);
         double nsPerCall = watch.Elapsed.TotalMilliseconds * 1e6 / 1000000;
         Check("Over_CostPerCall", nsPerCall < 500, nsPerCall.ToString("0") + " ns per call (CoreCLR)");
+    }
+    /// <summary>Over() ids.</summary>
+    static void Over_IdSharesBudget()
+    {
+        int t = 5000;
+        // -> two loops in different files, same id: 600 + 600 passes against one 1000 budget
+        int trips = 0;
+        for (int i = 0; i < 600; i += 1) if (SiteBudget.IsOver("A.cs", 3, 1e3, t, out _, out _, "solver")) trips += 1;
+        for (int i = 0; i < 600; i += 1) if (SiteBudget.IsOver("B.cs", 9, 1e3, t, out _, out _, "solver")) trips += 1;
+        // -> an id built at run time is the same id as the literal
+        string runtimeId = new string("solver".ToCharArray());
+        SiteBudget.IsOver("C.cs", 1, 1e3, t, out var sharedCount, out _, runtimeId);
+        // -> the plain line counter of A.cs:3 is untouched; two ids on one line stay apart
+        bool isLineFree = !SiteBudget.IsOver("A.cs", 3, 1e3, t, out var lineCount, out _);
+        SiteBudget.IsOver("D.cs", 7, 1e3, t, out var countX, out _, "x");
+        SiteBudget.IsOver("D.cs", 7, 1e3, t, out var countY, out _, "y");
+        // -> ids are objects compared by value: two boxed 7s share; 7, "7" and 7L are three ids; enums work
+        int intTrips = 0;
+        for (int i = 0; i < 700; i += 1) if (SiteBudget.IsOver("E.cs", 1, 1e3, t, out _, out _, 7)) intTrips += 1;
+        for (int i = 0; i < 700; i += 1) if (SiteBudget.IsOver("F.cs", 2, 1e3, t, out _, out _, 7)) intTrips += 1;
+        SiteBudget.IsOver("G.cs", 3, 1e3, t, out var textSevenCount, out _, "7");
+        SiteBudget.IsOver("G.cs", 3, 1e3, t, out var longSevenCount, out _, 7L);
+        SiteBudget.IsOver("H.cs", 4, 1e3, t, out _, out _, DayOfWeek.Monday);
+        SiteBudget.IsOver("I.cs", 5, 1e3, t, out var enumCount, out _, DayOfWeek.Monday);
+        Check("Over_IdIsAnyValue", intTrips == 400 && textSevenCount == 1 && longSevenCount == 1 && enumCount == 2 && SiteBudget.GetIdText(7) == ", 7" && SiteBudget.GetIdText("bfs") == ", \"bfs\"" && SiteBudget.GetIdText(null) == "", intTrips + " " + textSevenCount + " " + longSevenCount + " " + enumCount + " " + SiteBudget.GetIdText("bfs"));
+        Check("Over_IdSharesBudget", trips == 200 && sharedCount == 1201 && isLineFree && lineCount == 1 && countX == 1 && countY == 1, trips + " " + sharedCount + " " + lineCount + " " + countX + " " + countY);
+    }
+    /// <summary>OverTime() budget.</summary>
+    static void OverTime_Budget()
+    {
+        long f = Stopwatch.Frequency;
+        // -> one frame (a loop freezing Unity): 4.9 s is fine, 5.1 s trips once, later calls stay tripped
+        bool isEarly = SiteBudget.IsOverTime("T.cs", 1, 5, 7, 0, f, out _, out _);
+        bool isMid = SiteBudget.IsOverTime("T.cs", 1, 5, 7, f * 49 / 10, f, out _, out _);
+        bool isLate = SiteBudget.IsOverTime("T.cs", 1, 5, 7, f * 51 / 10, f, out var lateMs, out var isFirst);
+        SiteBudget.IsOverTime("T.cs", 1, 5, 7, f * 6, f, out _, out var isSecond);
+        // -> a new frame is a new run: the clock starts again
+        bool isFresh = !SiteBudget.IsOverTime("T.cs", 1, 5, 8, f * 100, f, out var freshMs, out _);
+        // -> an id shares one clock across lines: started by the first call of the run
+        SiteBudget.IsOverTime("U.cs", 1, 1, 9, 0, f, out _, out _, "solve");
+        bool isShared = SiteBudget.IsOverTime("V.cs", 2, 1, 9, f * 2, f, out _, out _, "solve");
+        // -> pass and time budgets are separate tables: the same line can use both
+        bool isPassFree = !SiteBudget.IsOver("T.cs", 1, 1e3, 7, out var passCount, out _);
+        Check("OverTime_Budget", !isEarly && !isMid && isLate && lateMs == 5100 && isFirst && !isSecond && isFresh && freshMs == 0 && isShared && isPassFree && passCount == 1, lateMs + " " + freshMs + " " + passCount);
     }
     /// <summary>Recursion probe for Over.</summary>
     static int OverRecurse(int depth) => SiteBudget.IsOver("Rec.cs", 5, 1e3, 1000, out _, out _) ? depth : OverRecurse(depth + 1);
@@ -740,6 +784,8 @@ public static class Program
         Guard(Flood_BudgetPerSecond);
         Guard(Stop_RequestSeenThenExpires);
         Guard(Over_SiteBudget);
+        Guard(Over_IdSharesBudget);
+        Guard(OverTime_Budget);
         Guard(Stop_RecursionDepth);
         Guard(Mirror_RequestFlipsGate);
         Guard(Preview_AnonymousShowsCounts);

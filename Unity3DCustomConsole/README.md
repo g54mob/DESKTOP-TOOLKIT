@@ -55,8 +55,10 @@ dev and in `%APPDATA%\unity3d-custom-console` when packaged. The server listens 
    every connected Unity process; Unity then skips those lines at the source. Order of checks for a
    console line: `CCON.Disable()` first, then the checkbox.
    **Loop guard:** `if (CCON.Over(1e3)) break;` (or `return;` atop a recursive method) trips past
-   1000 passes of that line in one run (a 100 ms pause starts a new run), also on Stop loops, and
+   1000 passes of that line in one run (a new Unity frame starts a new run), also on Stop loops, and
    logs a `CCON.Over` error row with the line and recursion depth. Works in Release builds too.
+   `CCON.Over(1e6, "solver")`: every call with that id shares one budget (several loops / methods).
+   `CCON.OverTime(5)`: the same guard with a time budget (this run of the line lasted > 5 s).
    **Runaway loops:** a flood guard lets 2000 log calls per second through (`CCON.Log*`, snapshots
    and the mirror together); the rest return before any work and one error row reports how many
    were skipped. The toolbar's **Stop loops** button (agents: `ccon-query stop`) makes
@@ -174,7 +176,7 @@ well, red accent, Consolas, and the generated pixel cursors (`assets/cursor-*.pn
 |---|---|---|
 | syntax | `for f in *.js lib/*.js tools/*.js; do node --check $f; done` | silent |
 | ASCII | `LC_ALL=C grep -rlP '[^\x00-\x7F]' --include=*.js --include=*.html --include=*.json --include=*.cs --include=*.md . --exclude-dir=node_modules --exclude-dir=dist` | no files |
-| CoreLogic | `cd _harness && "/mnt/c/Program Files/dotnet/dotnet.exe" run -- test` | `162 passed, 0 failed`, transcript MATCH, 20 compile items |
+| CoreLogic | `cd _harness && "/mnt/c/Program Files/dotnet/dotnet.exe" run -- test` | `165 passed, 0 failed`, transcript MATCH, 20 compile items |
 | app + fake Unity, headless | `ELECTRON_RUN_AS_NODE=1 WSLENV=ELECTRON_RUN_AS_NODE node_modules/electron/dist/electron.exe tools/harness.js` | `ALL PASS (63 checks)` (phase A 47 + C 16) |
 | app + live Editor | same, plus `--unity-project 'U:\WORKSPACE\Unity3D-Projects\@CHALLENGE\advent'` (Editor open, stopped, `custom-console-test` scene active) | adds phase B (live Play, pause, prompt commands, domain reload) |
 | UPM copy | `node tools/upm-sync.js` | `in sync` |
