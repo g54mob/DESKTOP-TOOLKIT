@@ -41,6 +41,10 @@ namespace SPACE_UPM.CustomConsole
         const string savedKey = "SPACE_UPM.CustomConsole.savedRunInBackground";
         /// <summary>Object entries kept alive.</summary>
         const int entryCap = 2000;
+        /// <summary>Log calls per second.</summary>
+        const int floodLimitPerSecond = 2000;
+        /// <summary>Runaway-loop log budget.</summary>
+        static readonly FloodGuard flood = new FloodGuard(floodLimitPerSecond);
         /// <summary>Default viewer port.</summary>
         const int defaultPort = 47321;
         /// <summary>Stack frames per entry.</summary>
@@ -138,7 +142,37 @@ namespace SPACE_UPM.CustomConsole
         }
         /// <summary>Offline drop notice.</summary>
         static string BuildDroppedNotice(int dropped) =>
-            session.BuildLogLine(LogLevel.warn, dropped + " entries were dropped while the viewer was offline", "CCON", "", Thread.CurrentThread.ManagedThreadId, GetNowMs());
+            session.BuildLogLine(LogLevel.error, dropped + " entries were dropped (send queue full, or the viewer was offline)", "CCON", "", Thread.CurrentThread.ManagedThreadId, GetNowMs());
+        /// <summary>Stop rows label.</summary>
+        const string stopLabel = "CCON.Stop";
+        /// <summary>First sighting at a call site: where, how deep, full stack.</summary>
+        static string BuildStopLine(string site)
+        {
+            StackTrace trace = new StackTrace(1, true);
+            // -> recursion depth = frames of the checking method on the stack (1 = not recursive)
+            int depth = StackFormatter.GetRecursionDepth(trace, packageNamespace);
+            string where = depth > 1 ? ", recursion depth " + depth : "";
+            return session.BuildLogLine(LogLevel.log, "Stopped by CCON.ShouldStop() at " + site + where, stopLabel, StackFormatter.GetText(trace, packageNamespace, trimPrefix, maxStackFrames), Thread.CurrentThread.ManagedThreadId, GetNowMs());
+        }
+        /// <summary>Over() trip row.</summary>
+        static string BuildOverLine(string site, double limit, int count)
+        {
+            StackTrace trace = new StackTrace(1, true);
+            int depth = StackFormatter.GetRecursionDepth(trace, packageNamespace);
+            string where = depth > 1 ? ", recursion depth " + depth : "";
+            return session.BuildLogLine(LogLevel.error, "CCON.Over(" + limit + ") tripped at " + site + ": passed " + count + " times in one run" + where + " -- the result after this point is partial", "CCON.Over", StackFormatter.GetText(trace, packageNamespace, trimPrefix, maxStackFrames), Thread.CurrentThread.ManagedThreadId, GetNowMs());
+        }
+        /// <summary>Flood notice line.</summary>
+        static string BuildFloodNotice(int skipped) =>
+            session.BuildLogLine(LogLevel.error, "CCON flood guard: skipped " + skipped + " log calls (limit " + flood.GetLimit() + " per second) -- a loop is logging too fast; guard it (ITER / CCON.ShouldStop())", "CCON", "", Thread.CurrentThread.ManagedThreadId, GetNowMs());
+        /// <summary>Budget check; reports skips of finished windows.</summary>
+        static bool TryPassFlood()
+        {
+            // -> before the stack trace: a skipped call costs one lock, so a runaway loop stays cheap
+            bool isPassed = flood.TryPass(Environment.TickCount, out var skipped);
+            if (skipped > 0) transport.Send(BuildFloodNotice(skipped));
+            return isPassed;
+        }
         /// <summary>Unix ms now.</summary>
         static double GetNowMs() => (DateTime.UtcNow - epoch).TotalMilliseconds;
         /// <summary>Destroyed Unity object.</summary>
@@ -173,7 +207,7 @@ namespace SPACE_UPM.CustomConsole
         static void HandleUnityLog(string condition, string stackTrace, LogType type)
         {
             // -> CCON.Disable() wins; while enabled, the viewer's mirror checkbox still decides
-            if (isDisabled || session == null || !session.IsMirrorOn()) return;
+            if (isDisabled || session == null || !session.IsMirrorOn() || !TryPassFlood()) return;
             LogLevel level = type == LogType.Log ? LogLevel.log : type == LogType.Warning ? LogLevel.warn : LogLevel.error;
             string label = type == LogType.Log ? "Debug.Log" : type == LogType.Warning ? "Debug.LogWarning" : type == LogType.Assert ? "Debug.Assert"
                 : type == LogType.Exception ? "Debug.LogException" : "Debug.LogError";
@@ -238,7 +272,7 @@ namespace SPACE_UPM.CustomConsole
         /// <summary>Builds and queues one entry (any thread); never throws into game code.</summary>
         public static void Submit(LogLevel level, object value, string label)
         {
-            if (isDisabled || session == null) return;
+            if (isDisabled || session == null || !TryPassFlood()) return;
             try
             {
                 // -> own frames are dropped by namespace, not by count: the JIT may inline CCON.Log
@@ -255,7 +289,7 @@ namespace SPACE_UPM.CustomConsole
         /// <summary>Copies obj now (calling thread) and logs the copy; never throws into game code.</summary>
         public static void SubmitSnapshot(object obj, string label, int depth)
         {
-            if (isDisabled || session == null) return;
+            if (isDisabled || session == null || !TryPassFlood()) return;
             try
             {
                 // -> must run here, synchronously: copying later would not be "this instant"
@@ -275,6 +309,11 @@ namespace SPACE_UPM.CustomConsole
             // -> the socket thread builds hello lines: it reads this cache, never the Unity API
             isPlayingNow = Application.isPlaying;
             RefreshRunInBackground();
+            string stopSummary = session.ExpireStopRequest(Environment.TickCount);
+            if (stopSummary != null) transport.Send(session.BuildLogLine(LogLevel.log, stopSummary, stopLabel, "", Thread.CurrentThread.ManagedThreadId, GetNowMs()));
+            // -> a flood that stopped mid-second still gets its notice
+            int skipped = flood.TakeSkipped(Environment.TickCount);
+            if (skipped > 0) transport.Send(BuildFloodNotice(skipped));
             Stopwatch watch = Stopwatch.StartNew();
             for (int handled = 0; handled < requestsPerTick && watch.Elapsed.TotalMilliseconds < tickBudgetMs; handled += 1)
             {
@@ -298,6 +337,47 @@ namespace SPACE_UPM.CustomConsole
             if (session == null) return;
             // -> one hello per switch, never a message per call: that would cost what Disable saves
             transport.Send(BuildHello());
+        }
+        /// <summary>Over() guard: Stop loops, or this line's run passed limit.</summary>
+        public static bool IsOver(double limit, string member, string file, int line)
+        {
+            if (IsStopRequested(member, file, line)) return true;
+            if (!SiteBudget.IsOver(file, line, limit, Stopwatch.GetTimestamp(), out var count, out var isFirstTrip)) return false;
+            // -> one error row per run: the guard tripped, so the result after it is partial
+            if (isFirstTrip && session != null && !isDisabled) transport.Send(BuildOverLine(member + " (" + Path.GetFileName(file) + ":" + line + ")", limit, count));
+            return true;
+        }
+        /// <summary>True after the viewer's Stop loops button.</summary>
+        public static bool IsStopRequested(string member, string file, int line)
+        {
+            // -> the per-iteration cost while no stop is pending: one volatile read, no allocation
+            if (session == null || !session.IsStopPending()) return false;
+            return IsStopRequestedAt(member + " (" + Path.GetFileName(file) + ":" + line + ")");
+        }
+        /// <summary>CCON.ReqStop: same as IsStopRequested, call site read from the stack.</summary>
+        public static bool IsStopRequestedHere()
+        {
+            if (session == null || !session.IsStopPending()) return false;
+            // -> a property gets no caller info: find the first frame outside the package (only while a stop is pending)
+            foreach (StackFrame frame in new StackTrace(1, true).GetFrames() ?? new StackFrame[0])
+            {
+                var method = frame.GetMethod();
+                if (method == null || (method.DeclaringType != null && method.DeclaringType.Namespace == packageNamespace)) continue;
+                string file = frame.GetFileName();
+                // -> coroutine / iterator bodies run as "<STIMULATE>d__2.MoveNext": show "STIMULATE"
+                string name = method.Name;
+                string owner = method.DeclaringType != null ? method.DeclaringType.Name : "";
+                if (name == "MoveNext" && owner.StartsWith("<") && owner.IndexOf('>') > 1) name = owner.Substring(1, owner.IndexOf('>') - 1).TrimStart('<');
+                return IsStopRequestedAt(name + (string.IsNullOrEmpty(file) ? "" : " (" + Path.GetFileName(file) + ":" + frame.GetFileLineNumber() + ")"));
+            }
+            return IsStopRequestedAt("?");
+        }
+        /// <summary>Counts the site; first sighting logs a CCON.Stop row.</summary>
+        static bool IsStopRequestedAt(string site)
+        {
+            if (!session.IsStopRequested(site, out var isFirstAtSite)) return false;
+            if (isFirstAtSite) transport.Send(BuildStopLine(site));
+            return true;
         }
         /// <summary>False after Disable() until Enable().</summary>
         public static bool IsEnabled() => !isDisabled;

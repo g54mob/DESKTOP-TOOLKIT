@@ -807,14 +807,36 @@ deviations: its `README.md`. Rules with teeth:
 - **`#<entryId>` targets** (2026-12-12): headless `findEntry` accepts `#37` for any label/step
   command, so a label logged once per loop iteration reaches every iteration; `entries` carries
   `snap` (headless stores it on the entry -- forgetting that field hid it; harness C04b).
+- **Runaway loops** (user, 2026-12-13): `FloodGuard` (2000 log calls/s, checked BEFORE the stack
+  trace so skipped calls cost one lock) + one error row per window with the skip count; the
+  transport now also reports queue drops while connected. `CCON.ShouldStop()` + **Stop loops** /
+  `Q stop`: op handled off the main thread (the loop holds it); cleared once seen or after 2 s
+  unseen (a frame update may run before the coroutine that checks it). Nothing can stop a loop
+  that does not check (Thread.Abort is unsafe in Unity), nor an endless recursion.
+  Which loop stopped: `ShouldStop([CallerMemberName], [CallerFilePath], [CallerLineNumber])` names
+  the call site at compile time; the site string is built only AFTER the volatile pre-check, so
+  an idle check stays allocation-free. First sight per site -> a `CCON.Stop` row (stack +
+  `StackFormatter.GetRecursionDepth`); expiry -> one summary row with per-site counts. Verified
+  live via `script eval` + `Q stop`: nested loop ended at 3.1 s, recursion reported depth 50.
+- **`CCON.Over(limit)`** (user, 2026-12-13: "least API, like ITER.iter_inc"): `SiteBudget` (CoreLogic,
+  compiled in Release too) keys a [ThreadStatic] dictionary by caller file reference + line; a
+  100 ms gap starts a new run. Measured 68 ns/call CoreCLR, 53 ns Mono (live). Same line = same
+  counter (a one-line `script eval` shared it -- test with newline-separated code).
+- **`CCON.ReqStop`** (user, 2026-12-13; first named REQS): property alias of ShouldStop() for loop conditions. A property
+  by explicit user request (WORKSPACE conventions prefer Get/Is methods: deviation accepted for
+  the facade). No caller info on properties -> call site from StackTrace, only while
+  a stop is pending; `<Name>d__N.MoveNext` frames are shown as `Name` (live: `Initialize (eval.cs:3)`).
+- **Trap: anchor-based edits can match twice.** A replace anchored on `  mirrorBox.addEventListener`
+  also matched inside `setFilter()` and pasted listener code into it (every level click added a
+  listener). Anchor on a unique line; after scripted edits grep that each inserted block occurs once.
 - **Headless** (`--headless`, `lib/headless.js`): no window, JSONL log, loopback control
   port (Unity port + 1); `tools/ccon-query.js` is the client and must run under Windows
   node. Agent recipe: `WORKSPACE/.agents/skills/unity-ccon/SKILL.md`.
 - **Two package copies**: develop in `unity-package/` (the `_harness` compiles it);
   projects install `WORKSPACE/UPM/com.space_upm.custom_console/`. `node tools/upm-sync.js`
   (dry run, exit 1 = drift; `--write` copies, `.meta` files flow to the side lacking one).
-- Verify: `node --check`; `_harness` `dotnet run -- test` (155 checks, compile items
-  18); `tools/harness.js` (61 checks: phase A fake Unity 46 + phase C headless 15;
+- Verify: `node --check`; `_harness` `dotnet run -- test` (162 checks, compile items
+  20); `tools/harness.js` (63 checks: phase A fake Unity 47 + phase C headless 16;
   phase B with `--unity-project` against the advent Editor in `custom-console-test.unity`);
   `tools/shoot.js --tag x` (15 states, `report.json` pass = zero console errors). All must
   print ALL PASS.

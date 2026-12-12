@@ -235,6 +235,12 @@ async function phaseA() {
     await J("document.getElementById('mirror').click()");
     await waitFor(() => (mirrorOps().slice(-1)[0] === true ? true : null), 3000, "mirror on sent");
     check("A14l Debug.Log mirror checkbox: on by default; untick sends off, hello re-sends it, tick sends on", mirrorDefault === true && sent[0] === false && sent[1] === false, JSON.stringify(sent));
+    // Stop loops: the button sends one stop request to the active tab's Unity.
+    const stopsBefore = fake.received.filter((r) => r.op === "stop").length;
+    await J("document.getElementById('btn-stop').click()");
+    const stopTabs = await J("JSON.stringify([__ccon.state().active, __ccon.state().tabs.map(t => [t.key, t.connected, t.saved])])");
+    const stopSent = await waitFor(() => (fake.received.filter((r) => r.op === "stop").length === stopsBefore + 1 ? true : null), 3000, "stop sent " + stopTabs);
+    check("A14m Stop loops button sends one stop request", stopSent === true);
 
     // Protocol robustness: none of these may reach the UI or kill the app.
     const invalidBefore = (await state()).invalid;
@@ -669,6 +675,9 @@ async function phaseC() {
     const older = await query("expand", "#" + iters[0].entryId);
     const newest = await query("expand", "iter");
     check("C04b expand #<entryId> reaches an older entry of a repeated label; entries show snap", older.code === 0 && older.value.items[0].preview === "1" && newest.value.items[0].preview === "2" && iters[1].snap === "snapshot, 2 objects" && iters[0].snap === undefined, JSON.stringify(older.value).slice(0, 120));
+    const stopRes = await query("stop");
+    await waitFor(() => (fake.received.some((r) => r.op === "stop") ? true : null), 3000, "Q stop reaches Unity");
+    check("C04c Q stop reaches Unity and answers at once", stopRes.code === 0 && stopRes.value.ok === true, JSON.stringify(stopRes.value));
     const deep = await query("expand", "day06.board", "B_flat", "[0]", "NEIGHBOUR", "[0]", "NEIGHBOUR");
     check("C05 expand walks a cyclic path step by step", deep.code === 0 && deep.value.path.length === 6 && deep.value.items.length === 2, JSON.stringify(deep.value).slice(0, 160));
     const wrong = await query("expand", "day06.board", "nope");

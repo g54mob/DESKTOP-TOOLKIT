@@ -14,7 +14,7 @@ const MAX_INT = 2147483647;
 const LEVELS = ["log", "warn", "error"];
 const KINDS = ["field", "getter", "index", "key", "chunk", "statics"];
 const INBOUND_OPS = ["hello", "log", "props", "ack", "copied", "stats", "called", "commandList", "copyProgress", "copyChunk"];
-const OUTBOUND_OPS = ["getProps", "invoke", "release", "ping", "copy", "stats", "call", "commands", "copyFull", "copyCancel", "mirror"];
+const OUTBOUND_OPS = ["getProps", "invoke", "release", "ping", "copy", "stats", "call", "commands", "copyFull", "copyCancel", "mirror", "stop"];
 
 class ProtocolError extends Error {}
 
@@ -210,6 +210,7 @@ const OUTBOUND = {
   copyFull: (m) => ({ reqId: int(m.reqId, "reqId", 0, MAX_INT), handle: int(m.handle, "handle", 1, MAX_INT) }),
   copyCancel: (m) => ({ reqId: int(m.reqId, "reqId", 0, MAX_INT) }),
   mirror: (m) => ({ enabled: bool(m.enabled, "enabled") }),
+  stop: () => ({}),
 };
 
 function run(table, ops, msg) {

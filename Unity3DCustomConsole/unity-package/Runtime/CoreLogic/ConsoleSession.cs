@@ -11,6 +11,18 @@ namespace SPACE_UPM.CustomConsole
         #region private API
         /// <summary>Debug.Log mirror wanted.</summary>
         volatile bool isMirrorOn = true;
+        /// <summary>Stop loops pressed.</summary>
+        volatile bool isStopRequested;
+        /// <summary>A loop saw the stop.</summary>
+        volatile bool isStopSeen;
+        /// <summary>Stop request time (TickCount).</summary>
+        int stopRequestedAt;
+        /// <summary>Call sites that saw the stop.</summary>
+        readonly Dictionary<string, int> DOC__StopSite_Count = new Dictionary<string, int>();
+        /// <summary>Stop sites lock.</summary>
+        readonly object stopGate = new object();
+        /// <summary>Unseen stop lifetime.</summary>
+        const int stopUnseenMs = 2000;
         /// <summary>Handle table lock.</summary>
         readonly object gate = new object();
         /// <summary>Logged objects.</summary>
@@ -320,6 +332,38 @@ namespace SPACE_UPM.CustomConsole
                 return w.EndObject().ToString();
             }
         }
+        /// <summary>Cheap pre-check: a stop is pending.</summary>
+        public bool IsStopPending() => isStopRequested;
+        /// <summary>True after the viewer's Stop loops; counts the call site that saw it.</summary>
+        public bool IsStopRequested(string site, out bool isFirstAtSite)
+        {
+            isFirstAtSite = false;
+            if (!isStopRequested) return false;
+            isStopSeen = true;
+            lock (stopGate)
+            {
+                DOC__StopSite_Count.TryGetValue(site, out var count);
+                DOC__StopSite_Count[site] = count + 1;
+                isFirstAtSite = count == 0;
+            }
+            return true;
+        }
+        /// <summary>Ends a stop once seen (or unseen too long); returns its summary, else null.</summary>
+        public string ExpireStopRequest(int nowMs)
+        {
+            if (!isStopRequested || (!isStopSeen && unchecked(nowMs - stopRequestedAt) <= stopUnseenMs)) return null;
+            isStopRequested = false;
+            isStopSeen = false;
+            lock (stopGate)
+            {
+                // -> counts tell nested loops and recursion apart: an inner loop x1, a recursive method x845
+                string summary = DOC__StopSite_Count.Count == 0
+                    ? "Stop loops: nothing checked CCON.ShouldStop() within " + stopUnseenMs / 1000 + " s -- no loop was stopped"
+                    : "Stop loops ended -- CCON.ShouldStop() was seen at " + string.Join(", ", DOC__StopSite_Count.Select(pair => pair.Key + " x" + pair.Value));
+                DOC__StopSite_Count.Clear();
+                return summary;
+            }
+        }
         /// <summary>False after the viewer unticks its Debug.Log mirror box.</summary>
         public bool IsMirrorOn() => isMirrorOn;
         /// <summary>Answers one app request line; null when no reply is due.</summary>
@@ -341,6 +385,13 @@ namespace SPACE_UPM.CustomConsole
                     case "stats": return BuildStats(reqId);
                     case "commands": return BuildCommandList(reqId);
                     case "call": return HandleCall(JsonReader.GetString(msg, "text"), reqId);
+                    case "stop":
+                        // -> answered on the socket thread: works while the main thread is stuck in the loop it stops
+                        lock (stopGate) DOC__StopSite_Count.Clear();
+                        stopRequestedAt = Environment.TickCount;
+                        isStopSeen = false;
+                        isStopRequested = true;
+                        return null;
                     case "mirror":
                         // -> the viewer's checkbox; sent with every hello, so a domain reload (flag back to true) is re-synced
                         if (msg.TryGetValue("enabled", out var enabled) && enabled is bool isOn) isMirrorOn = isOn;
@@ -359,7 +410,7 @@ namespace SPACE_UPM.CustomConsole
             if (line == null || line.Length > lineCap || !JsonReader.TryParseObject(line, out var msg, out _)) return "";
             string op = JsonReader.GetString(msg, "op");
             // -> getters, prompt commands and ping run user / Editor code: those always go to the main thread
-            if (op != "getProps" && op != "copy" && op != "copyFull" && op != "copyCancel" && op != "stats" && op != "release" && op != "mirror") return null;
+            if (op != "getProps" && op != "copy" && op != "copyFull" && op != "copyCancel" && op != "stats" && op != "release" && op != "mirror" && op != "stop") return null;
             ValueFormatter.SetOffMainThread(true);
             try
             {

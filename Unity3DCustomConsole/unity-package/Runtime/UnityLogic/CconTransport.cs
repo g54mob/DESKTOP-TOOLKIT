@@ -104,10 +104,16 @@ namespace SPACE_UPM.CustomConsole
             try
             {
                 Write(stream, new List<string> { buildHello() });
-                int dropped = Interlocked.Exchange(ref droppedCount, 0);
-                if (dropped > 0) Write(stream, new List<string> { buildDroppedNotice(dropped) });
                 while (isRunning && !isBroken)
                 {
+                    // -> drops happen offline AND when a flood outruns the socket: report both
+                    int dropped;
+                    lock (gate)
+                    {
+                        dropped = droppedCount;
+                        droppedCount = 0;
+                    }
+                    if (dropped > 0) Write(stream, new List<string> { buildDroppedNotice(dropped) });
                     BATCH = TakeBatch();
                     if (BATCH.Count > 0) Write(stream, BATCH);
                     BATCH.Clear();

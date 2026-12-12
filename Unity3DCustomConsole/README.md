@@ -45,7 +45,7 @@ dev and in `%APPDATA%\unity3d-custom-console` when packaged. The server listens 
    `"file:../../../../UPM/com.space_upm.custom_console"`). `unity-package/` here is where the
    package is developed and tested; after changing it run `node tools/upm-sync.js` (dry run,
    exit 1 = drift) and then `--write`. Unity 6000.6 or newer.
-2. In any script: `using SPACE_UPM.CustomConsole;` then
+2. In any script (every call with an example: `unity-package/API.md`): `using SPACE_UPM.CustomConsole;` then
    `CCON.Log(obj, "label")`, `CCON.Warn(...)`, `CCON.Error(...)` -- any thread.
 3. Every Unity console line (`Debug.Log*`) is mirrored too. `CCON.Disable()` at run time makes
    every log call (and the mirror) return at once; the viewer shows a sticky "CCON Is Disabled"
@@ -54,6 +54,19 @@ dev and in `%APPDATA%\unity3d-custom-console` when packaged. The server listens 
    The toolbar's **Debug.Log mirror** checkbox (on at start) turns only the mirror off or on for
    every connected Unity process; Unity then skips those lines at the source. Order of checks for a
    console line: `CCON.Disable()` first, then the checkbox.
+   **Loop guard:** `if (CCON.Over(1e3)) break;` (or `return;` atop a recursive method) trips past
+   1000 passes of that line in one run (a 100 ms pause starts a new run), also on Stop loops, and
+   logs a `CCON.Over` error row with the line and recursion depth. Works in Release builds too.
+   **Runaway loops:** a flood guard lets 2000 log calls per second through (`CCON.Log*`, snapshots
+   and the mirror together); the rest return before any work and one error row reports how many
+   were skipped. The toolbar's **Stop loops** button (agents: `ccon-query stop`) makes
+   `CCON.ShouldStop()` return true -- set on Unity's socket thread, so it reaches a loop that is
+   freezing the main thread: `if (ITER.iter_inc(1e3) || CCON.ShouldStop()) break;`. Rows labelled
+   `CCON.Stop` say which loop stopped: one per call site on first sight (`Stopped by
+   CCON.ShouldStop() at GetPath (Day06.cs:57)`, plus `recursion depth N` and the stack), then a
+   summary with how often each site saw it (or "nothing checked ... no loop was stopped"). Loops that do
+   not check it cannot be stopped from outside (no safe way exists), and an endless recursion still
+   overflows the stack: guard those with a depth or iteration limit.
 4. `CCON.Log` keeps a live reference (expanding shows the value NOW). To keep the value as it was
    at that instant, use `CCON.LogSnapshot(obj, label, depth = int.MaxValue)`: a deep copy made on
    the calling thread (each object once, cycles kept, Unity objects stay references, 100,000-object
@@ -161,8 +174,8 @@ well, red accent, Consolas, and the generated pixel cursors (`assets/cursor-*.pn
 |---|---|---|
 | syntax | `for f in *.js lib/*.js tools/*.js; do node --check $f; done` | silent |
 | ASCII | `LC_ALL=C grep -rlP '[^\x00-\x7F]' --include=*.js --include=*.html --include=*.json --include=*.cs --include=*.md . --exclude-dir=node_modules --exclude-dir=dist` | no files |
-| CoreLogic | `cd _harness && "/mnt/c/Program Files/dotnet/dotnet.exe" run -- test` | `155 passed, 0 failed`, transcript MATCH, 18 compile items |
-| app + fake Unity, headless | `ELECTRON_RUN_AS_NODE=1 WSLENV=ELECTRON_RUN_AS_NODE node_modules/electron/dist/electron.exe tools/harness.js` | `ALL PASS (61 checks)` (phase A 46 + C 15) |
+| CoreLogic | `cd _harness && "/mnt/c/Program Files/dotnet/dotnet.exe" run -- test` | `162 passed, 0 failed`, transcript MATCH, 20 compile items |
+| app + fake Unity, headless | `ELECTRON_RUN_AS_NODE=1 WSLENV=ELECTRON_RUN_AS_NODE node_modules/electron/dist/electron.exe tools/harness.js` | `ALL PASS (63 checks)` (phase A 47 + C 16) |
 | app + live Editor | same, plus `--unity-project 'U:\WORKSPACE\Unity3D-Projects\@CHALLENGE\advent'` (Editor open, stopped, `custom-console-test` scene active) | adds phase B (live Play, pause, prompt commands, domain reload) |
 | UPM copy | `node tools/upm-sync.js` | `in sync` |
 | screenshots | `... electron.exe tools/shoot.js --tag <name> [--width --height --scale 1.5]` | `shots/<name>/*.png`, `report.json` pass |

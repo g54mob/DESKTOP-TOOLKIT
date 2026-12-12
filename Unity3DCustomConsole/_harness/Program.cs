@@ -406,6 +406,84 @@ public static class Program
         Check("Commands_ListSignatures", list.Contains("\"signature\":\"Hx.CCONIns.Add(int a, int b) -> int\"") && list.Contains("\"name\":\"HxManager.CCONIns.Count\"") && !list.Contains("StaticThing") && !list.Contains("HxPlain") && !list.Contains("ToString"), list.Length.ToString());
         Check("OffMain_CallDeferred", s.TryHandleOffMainThread("{\"v\":1,\"op\":\"call\",\"reqId\":9,\"text\":\"Hx.CCONIns.Hello()\"}") == null && Hx.CCONIns.helloCount == 0);
     }
+    /// <summary>Flood guard.</summary>
+    static void Flood_BudgetPerSecond()
+    {
+        FloodGuard guard = new FloodGuard(3);
+        int passed = 0;
+        // -> a runaway loop: 10 calls inside one second, only 3 pass
+        for (int i = 0; i < 10; i += 1)
+            if (guard.TryPass(1000 + i, out _)) passed += 1;
+        int idleEarly = guard.TakeSkipped(1500);
+        bool isNextPassed = guard.TryPass(2100, out var skippedBefore);
+        guard.TryPass(2101, out _);
+        guard.TryPass(2102, out _);
+        guard.TryPass(2103, out _);
+        int idleLate = guard.TakeSkipped(3200);
+        bool isWrapSafe = new FloodGuard(1).TryPass(int.MaxValue, out _);
+        Check("Flood_BudgetPerSecond", passed == 3 && idleEarly == 0 && isNextPassed && skippedBefore == 7 && idleLate == 1 && guard.TakeSkipped(9999) == 0 && isWrapSafe, passed + " " + idleEarly + " " + skippedBefore + " " + idleLate);
+    }
+    /// <summary>Stop request.</summary>
+    static void Stop_RequestSeenThenExpires()
+    {
+        ConsoleSession s = new ConsoleSession(2000, "st");
+        bool isIdle = !s.IsStopPending() && !s.IsStopRequested("Idle (A.cs:1)", out _);
+        // -> arrives on the socket thread while the main thread is busy in the loop
+        string reply = s.TryHandleOffMainThread("{\"v\":1,\"op\":\"stop\"}");
+        // -> nested loops + a recursion: inner sees it first, outer next, the recursive method 3 times
+        bool isInner = s.IsStopRequested("Inner (Grid.cs:20)", out var isInnerFirst);
+        s.IsStopRequested("Outer (Grid.cs:12)", out var isOuterFirst);
+        s.IsStopRequested("Walk (Tree.cs:40)", out var isWalkFirst);
+        s.IsStopRequested("Walk (Tree.cs:40)", out var isWalkSecond);
+        s.IsStopRequested("Walk (Tree.cs:40)", out _);
+        string summary = s.ExpireStopRequest(Environment.TickCount);
+        bool isClearedAfterSeen = !s.IsStopPending();
+        s.HandleRequestLine("{\"v\":1,\"op\":\"stop\"}");
+        string keptUnseen = s.ExpireStopRequest(Environment.TickCount);
+        bool isKeptUnseen = s.IsStopPending();
+        string expiredUnseen = s.ExpireStopRequest(unchecked(Environment.TickCount + 5000));
+        Check("Stop_RequestSeenThenExpires", isIdle && reply == "" && isInner && isInnerFirst && isOuterFirst && isWalkFirst && !isWalkSecond && isClearedAfterSeen && keptUnseen == null && isKeptUnseen && !s.IsStopPending(), summary);
+        Check("Stop_SummaryNamesEverySite", summary == "Stop loops ended -- CCON.ShouldStop() was seen at Inner (Grid.cs:20) x1, Outer (Grid.cs:12) x1, Walk (Tree.cs:40) x3" && expiredUnseen == "Stop loops: nothing checked CCON.ShouldStop() within 2 s -- no loop was stopped", expiredUnseen);
+    }
+    /// <summary>Over() counter.</summary>
+    static void Over_SiteBudget()
+    {
+        long t = 1000;
+        long gap = Stopwatch.Frequency / 10;
+        // -> 1000 passes are fine, the 1001st trips once, later passes stay tripped without a second report
+        bool isOverEarly = false;
+        for (int i = 0; i < 1000; i += 1) isOverEarly |= SiteBudget.IsOver("Loop.cs", 10, 1e3, t, out _, out _);
+        bool isOver = SiteBudget.IsOver("Loop.cs", 10, 1e3, t, out var count, out var isFirstTrip);
+        SiteBudget.IsOver("Loop.cs", 10, 1e3, t, out _, out var isSecondTrip);
+        // -> another line has its own count; a 100 ms pause starts a fresh run
+        bool isOtherFree = !SiteBudget.IsOver("Loop.cs", 11, 1e3, t, out var otherCount, out _);
+        bool isFreshRun = !SiteBudget.IsOver("Loop.cs", 10, 1e3, t + gap + 1, out var freshCount, out _);
+        // -> nested: the inner line counts every pass of this run (5 outer x 300 inner = 1500 > 1000)
+        int innerTrips = 0;
+        for (int outer = 0; outer < 5; outer += 1)
+            for (int inner = 0; inner < 300; inner += 1)
+                if (SiteBudget.IsOver("Grid.cs", 20, 1e3, t, out _, out var first) && first) innerTrips += 1;
+        Check("Over_SiteBudget", !isOverEarly && isOver && count == 1001 && isFirstTrip && !isSecondTrip && isOtherFree && otherCount == 1 && isFreshRun && freshCount == 1 && innerTrips == 1, count + " " + otherCount + " " + freshCount + " " + innerTrips);
+        // -> recursion: a self-call at the top counts calls; Python-like limit
+        int depth = OverRecurse(0);
+        Check("Over_StopsRecursion", depth == 1000, depth.ToString());
+        Stopwatch watch = Stopwatch.StartNew();
+        for (int i = 0; i < 1000000; i += 1) SiteBudget.IsOver("Hot.cs", 1, 1e9, Stopwatch.GetTimestamp(), out _, out _);
+        double nsPerCall = watch.Elapsed.TotalMilliseconds * 1e6 / 1000000;
+        Check("Over_CostPerCall", nsPerCall < 500, nsPerCall.ToString("0") + " ns per call (CoreCLR)");
+    }
+    /// <summary>Recursion probe for Over.</summary>
+    static int OverRecurse(int depth) => SiteBudget.IsOver("Rec.cs", 5, 1e3, 1000, out _, out _) ? depth : OverRecurse(depth + 1);
+    /// <summary>Recursion probe.</summary>
+    static int Recurse(int left) => left == 0 ? StackFormatter.GetRecursionDepth(new StackTrace(0, false), "SPACE_UPM.CustomConsole") : Recurse(left - 1) + 0;
+    /// <summary>Recursion depth.</summary>
+    static void Stop_RecursionDepth()
+    {
+        // -> what the CCON.Stop row reports: 5 nested calls of one method = depth 5, a plain caller = 1
+        int deep = Recurse(4);
+        int flat = StackFormatter.GetRecursionDepth(new StackTrace(0, false), "SPACE_UPM.CustomConsole");
+        Check("Stop_RecursionDepth", deep == 5 && flat == 1, deep + " / " + flat);
+    }
     /// <summary>Mirror gate.</summary>
     static void Mirror_RequestFlipsGate()
     {
@@ -659,6 +737,10 @@ public static class Program
         Guard(Copy_BoundedAndCycleSafe);
         Guard(Requests_IgnoreJunk);
         Guard(Commands_ParseRegistryCall);
+        Guard(Flood_BudgetPerSecond);
+        Guard(Stop_RequestSeenThenExpires);
+        Guard(Over_SiteBudget);
+        Guard(Stop_RecursionDepth);
         Guard(Mirror_RequestFlipsGate);
         Guard(Preview_AnonymousShowsCounts);
         Guard(Snapshot_CopiesThisInstant);

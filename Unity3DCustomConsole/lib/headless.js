@@ -239,6 +239,12 @@ function startHeadless({ server, logPath, controlPort, onQuit, isGui }) {
         return { items: (await request(pickConn(cmd.project).connId, { op: "commands" }, cmd.timeoutMs)).items };
       case "stats":
         return await request(pickConn(cmd.project).connId, { op: "stats" }, cmd.timeoutMs);
+      case "stop": {
+        // -> no reply: Unity sets the flag on its socket thread, even while a loop blocks the main thread
+        const conn = pickConn(cmd.project);
+        server.send(conn.connId, { v: 1, op: "stop" });
+        return { ok: true, project: conn.hello.project, message: "stop requested: loops that check CCON.ShouldStop() end" };
+      }
       case "wait": {
         const label = String(cmd.label || "");
         const since = cmd.since | 0;

@@ -2,6 +2,25 @@
 
 All notable changes to this package are documented here (Keep a Changelog, SemVer).
 
+## [Unreleased]
+
+### Added
+- `API.md`: every public call with a short example; `CCON.Help()` logs the same as a cheat sheet.
+- `CCON.LogSnapshot(obj, label, depth)`: deep copy taken at log time (cycle-safe, 100,000-object budget).
+- `CCON.Disable() / Enable() / IsEnabled()`: run-time switch for all logging and the Debug.Log
+  mirror; the viewer shows a sticky banner (hello `disabled`).
+- `CCON.ShouldStop()`: the viewer's Stop loops / `stop` request, handled on the socket thread;
+  `CCON.Stop` rows name the call site, recursion depth and per-site counts.
+- `CCON.Over(limit)`: one-line loop / recursion guard per call site (100 ms gap = new run), includes
+  Stop loops, error row `CCON.Over` on trip; works in Release builds.
+- `CCON.ReqStop`: property form of `ShouldStop()` for loop conditions (`while (busy && !CCON.ReqStop)`).
+- Flood guard: 2000 log calls per second, the rest skipped and reported in one error row.
+- `mirror` request: the viewer's Debug.Log mirror checkbox.
+- Anonymous objects preview as `{A: List<int>(3), B: ...}` instead of the compiler's ToString.
+
+### Changed
+- Queue drops are reported while connected too, not only after a reconnect.
+
 ## [0.1.0] - 2026-12-09
 
 ### Added

@@ -81,6 +81,7 @@ never sends requests for them.
 | `commands` | `reqId` | `commandList` |
 | `copyFull` | `reqId`, `handle` | `copyProgress`* then `copyChunk`+ (see below) |
 | `copyCancel` | `reqId` | the running copy ends with a `copyChunk` whose `note` is `cancelled` |
+| `stop` | (none) | no reply; `CCON.ShouldStop()` returns true until a loop has seen it (or 2 s unseen). Handled on the socket thread, so it reaches a loop that blocks the main thread |
 | `mirror` | `enabled` (bool) | no reply; Unity mirrors `Debug.Log*` lines only while true (and CCON is enabled). Sent on the checkbox change and with every hello |
 
 `call` is not an eval. Unity's `CommandParser` accepts exactly one call,

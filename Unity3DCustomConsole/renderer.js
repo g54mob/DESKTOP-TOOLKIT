@@ -1406,15 +1406,17 @@
   function setFilter(text, levels) {
     filter.text = (text || "").trim().toLowerCase();
     if (levels) Object.assign(filter.levels, levels);
-    mirrorBox.addEventListener("change", () => {
-    for (const t of tabs.values()) if (t.connected && !t.saved) api.send(t.connId, { v: 1, op: "mirror", enabled: mirrorBox.checked });
-    toast(mirrorBox.checked ? "Debug.Log mirror on" : "Debug.Log mirror off -- Unity skips its console lines");
-  });
-
-  document.querySelectorAll("#toolbar .lvl").forEach((b) => b.classList.toggle("on", filter.levels[b.dataset.level]));
+    document.querySelectorAll("#toolbar .lvl").forEach((b) => b.classList.toggle("on", filter.levels[b.dataset.level]));
     for (const tab of tabs.values()) tab.dirty = true;
     scheduleRender();
   }
+
+  $("btn-stop").addEventListener("click", () => {
+    const tab = activeTab();
+    if (!tab || !tab.connected || tab.saved) return;
+    api.send(tab.connId, { v: 1, op: "stop" });
+    toast("Stop requested -- loops that check CCON.ShouldStop() end");
+  });
 
   mirrorBox.addEventListener("change", () => {
     for (const t of tabs.values()) if (t.connected && !t.saved) api.send(t.connId, { v: 1, op: "mirror", enabled: mirrorBox.checked });

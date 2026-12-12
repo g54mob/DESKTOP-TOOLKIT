@@ -25,6 +25,20 @@ namespace SPACE_UPM.CustomConsole
         }
         #endregion
         #region public API
+        /// <summary>Frames of the first non-skipNamespace method on the stack (1 = not recursive).</summary>
+        public static int GetRecursionDepth(StackTrace trace, string skipNamespace)
+        {
+            MethodBase caller = null;
+            int depth = 0;
+            foreach (StackFrame frame in trace.GetFrames() ?? new StackFrame[0])
+            {
+                MethodBase method = frame.GetMethod();
+                if (method == null || (method.DeclaringType != null && method.DeclaringType.Namespace == skipNamespace)) continue;
+                if (caller == null) caller = method;
+                if (method == caller) depth += 1;
+            }
+            return depth;
+        }
         /// <summary>Unity-style stack text, frames of skipNamespace dropped.</summary>
         public static string GetText(StackTrace trace, string skipNamespace, string trimPrefix, int maxFrames)
         {

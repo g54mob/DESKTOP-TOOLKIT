@@ -6,6 +6,7 @@
 //   status                                  connections, ports, entry count
 //   entries [--label L] [--level error] [--last 50] [--since ID] [--contains]
 //   wait <label> [--since ID] [--timeout 30000]      block until an entry arrives
+//   stop                                    loops checking CCON.ShouldStop() end (works while they block Unity)
 //   expand <label> [step ...] [--start N] [--count 200]
 //   (<label> may be #<entryId>: one entry of a label logged many times; entries shows the ids)
 //   invoke <label> [step ...] <member>      run a getter (main thread)
@@ -60,6 +61,7 @@ function buildCommand(pos, flags) {
     case "status":
     case "commands":
     case "stats":
+    case "stop":
     case "quit":
       return base;
     default:

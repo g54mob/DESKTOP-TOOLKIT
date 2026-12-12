@@ -10,14 +10,21 @@ Unity 6000.6+. No dependencies.
 
 ## Call it
 
+Full API with examples: [`API.md`](API.md).
+
 ```csharp
 using SPACE_UPM.CustomConsole;
 
-CCON.Log(board, "day06.board");   // any object, any thread
+CCON.Log(board, "day06.board");            // any object, any thread; live reference
 CCON.Warn(list, "mutated");
 CCON.Error(e, "load failed");
-bool up = CCON.IsConnected();     // viewer connected?
-CCON.SetPort(47400);              // default 47321, or env CCON_PORT
+CCON.LogSnapshot(RED, "iter", depth: 3);   // a copy taken now
+if (CCON.Over(1e3)) break;                 // loop / recursion guard (+ Stop loops)
+while (busy && !CCON.ReqStop) { }             // short ShouldStop(): Stop loops ends it
+CCON.Disable(); CCON.Enable();             // all logging off / on
+bool up = CCON.IsConnected();              // viewer connected?
+CCON.SetPort(47400);                       // default 47321, or env CCON_PORT
+CCON.Help();                               // logs this API as a cheat sheet
 ```
 
 Compiled only under `UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION`; the `CCON.*`
