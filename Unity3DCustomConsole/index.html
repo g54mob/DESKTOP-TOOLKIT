@@ -75,7 +75,9 @@
   .ico-follow { background-image: image-set(url("assets/ico-follow.png") 1x, url("assets/ico-follow@1.25x.png") 1.25x, url("assets/ico-follow@1.5x.png") 1.5x, url("assets/ico-follow@2x.png") 2x); }
   .ico-fav { background-image: image-set(url("assets/ico-fav.png") 1x, url("assets/ico-fav@1.25x.png") 1.25x, url("assets/ico-fav@1.5x.png") 1.5x, url("assets/ico-fav@2x.png") 2x); }
   .ico-stop { background-image: image-set(url("assets/ico-stop.png") 1x, url("assets/ico-stop@1.25x.png") 1.25x, url("assets/ico-stop@1.5x.png") 1.5x, url("assets/ico-stop@2x.png") 2x); }
-  #btn-stop.pending .ico-stop { background-image: image-set(url("assets/ico-stop-on.png") 1x, url("assets/ico-stop-on@1.25x.png") 1.25x, url("assets/ico-stop-on@1.5x.png") 1.5x, url("assets/ico-stop-on@2x.png") 2x); }
+  /* -> a stop request latches the button for the 2 s Unity keeps it pending */
+  #toolbar #btn-stop.pending { background: var(--face-lo); box-shadow: var(--bevel-in); }
+  #toolbar #btn-stop.pending > * { position: relative; top: 1px; left: 1px; }
   .ico-save { background-image: image-set(url("assets/ico-save.png") 1x, url("assets/ico-save@1.25x.png") 1.25x, url("assets/ico-save@1.5x.png") 1.5x, url("assets/ico-save@2x.png") 2x); }
   .ico-load { background-image: image-set(url("assets/ico-load.png") 1x, url("assets/ico-load@1.25x.png") 1.25x, url("assets/ico-load@1.5x.png") 1.5x, url("assets/ico-load@2x.png") 2x); }
   .ico-gear { background-image: image-set(url("assets/ico-gear.png") 1x, url("assets/ico-gear@1.25x.png") 1.25x, url("assets/ico-gear@1.5x.png") 1.5x, url("assets/ico-gear@2x.png") 2x); }
@@ -148,7 +150,7 @@
   #toolbar #btn-follow .led { width: 6px; height: 6px; margin-left: 1px; background: var(--off); box-shadow: 0 0 0 1px var(--sh-outer); }
   #toolbar #btn-follow.on .led { background: var(--ok); }
   #toolbar #btn-fav b { min-width: 7px; font: 700 11px var(--font-mono); color: var(--text-muted); }
-  #toolbar #btn-fav:not(.on) .ico { filter: grayscale(1); opacity: .55; }
+  #toolbar #btn-fav:not(.on) .ico { opacity: .55; }
   /* A sunken retro check box with a generated pixel tick, not Chromium's rounded one */
   #toolbar label.check { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 5px 0 4px; color: var(--text); font-size: 11px; white-space: nowrap; cursor: var(--cursor-pointer); }
   #toolbar label.check:hover { color: var(--text-bright); }
@@ -242,7 +244,7 @@
   .row:hover .fav.star, .row.sel .fav.star, .fav.on { visibility: visible; }
   .fav.star:hover { color: var(--fav); }
   .fav.on { color: var(--fav); }
-  #toolbar button#btn-fav.on b { color: var(--fav); }
+  #toolbar button#btn-fav.on b { color: var(--text-bright); }
   .rt-i { font-style: italic; }
   .v-str { color: var(--tok-string); }
   .v-num, .v-bool { color: var(--tok-number); }

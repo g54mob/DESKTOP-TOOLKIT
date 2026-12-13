@@ -195,10 +195,11 @@ UI rules (from the 2026-12-14 critique rounds):
   and used through CSS `image-set` classes (`.ico-<name>`), never a font glyph (glyph fallbacks came
   from different fonts and the Follow arrow read as "I").
 - **Red means a problem** (error rows, error count / badge) plus one accent mark per component
-  (active tab rule, selection bar, origin tag, menu highlight). Selection is a neutral band, toasts are
-  neutral with a green LED, level counts take their level colour (zero is dim), link hovers brighten,
-  a saved tab shows the floppy, Stop loops is a grey no-entry sign that turns red only while a stop
-  is pending.
+  (active tab rule, selection bar, origin tag, menu highlight) -- and, by the user's call
+  (2026-12-14), the Stop loops octagon, which is always red (a stop request latches the button for
+  2 s). Selection is a neutral band, toasts are neutral with a green LED, level counts take their
+  level colour (zero is dim), link hovers brighten. The favourite star, Save floppy and Load folder
+  are monochrome grey like the other toolbar glyphs (the saved-tab marker reuses the floppy).
 - **Narrow windows never lose a control.** `fitChrome()` (renderer.js) folds toolbar labels one step
   at a time (`#toolbar.f1` .. `f8`) only while the row overflows or the filter is under 200 px; level
   labels go last and the mirror box always keeps a word. Tabs shrink sub-label first and below 700 px swap it for an E / P tag (dot,
@@ -208,7 +209,7 @@ UI rules (from the 2026-12-14 critique rounds):
   whole (`fitPlaceholder`).
 - **Mirrored lines are quiet:** plain `Debug.Log` / `LogWarning` / `LogError` rows get no chip (the
   gutter and tint already say the level; the time tooltip names the call); only unusual origins do
-  (`exc`, `assert`). Stop loops is a solid octagon so it never reads like Clear's slashed ring.
+  (`exc`, `assert`). Stop loops is a stop-sign octagon so it never reads like Clear's slashed ring.
 - Trees: per-level indent guides (`--guide`), members on a lifted band (`--row-child`), getters as
   raised `(...)` chips, thousands separators on counts and chunk ranges (display only).
 

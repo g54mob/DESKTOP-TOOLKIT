@@ -875,10 +875,12 @@ deviations: its `README.md`. Rules with teeth:
 - **UI rules from the 2026-12-14 round** (full list: its README "The UI"): icons are generated
   pixel art (`generate-icon.js` `ICONS`, colours read from theme.json, 1x/1.25x/1.5x/2x via CSS
   `image-set` classes `.ico-*`), never font glyphs. Red = a problem (error rows / count / badge)
-  plus one accent mark per component; selection is neutral `--row-sel`. Narrow windows never lose a
-  control: `fitChrome()` folds toolbar labels `#toolbar.f1..f8` only while the row overflows (level
-  labels last; Mirror keeps a word), verified at 640..1600 px with 6-digit counts; tabs drop
-  the sub-label (E / P tag instead) before the title. Plain mirrored Debug.Log rows carry no chip.
+  plus one accent mark per component, and the Stop loops octagon (user, 2026-12-14: always red);
+  star / Save / Load icons are monochrome grey (user); selection is neutral `--row-sel`.
+  Narrow windows never lose a control: `fitChrome()` folds toolbar labels `#toolbar.f1..f8`
+  only while the row overflows (level labels last; Mirror keeps a word), verified at
+  640..1600 px with 6-digit counts; tabs drop the sub-label (E / P tag instead) before the title.
+  Plain mirrored Debug.Log rows carry no chip.
 - **Trap: harness/shoot need a visible window.** Displays asleep or the window covered -> Windows
   occlusion tracking hides it, rAF stops and A13/A14 click the wrong row (`scrollToRow` null).
   Launch with `--disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows
