@@ -115,6 +115,8 @@ const S = {
   outDir: "",
   pane: "ig",
   signOutArmed: 0,
+  inboxCollapsed: false,
+  igFocus: true,
 };
 
 // -- tooltip -----------------------------------------------------------------------
@@ -203,6 +205,24 @@ $("nav-back").addEventListener("click", () => api.nav("back"));
 $("nav-fwd").addEventListener("click", () => api.nav("forward"));
 $("nav-reload").addEventListener("click", () => api.nav("reload"));
 $("nav-inbox").addEventListener("click", () => api.goto("inbox"));
+
+// -- Instagram's own left side (icon rail + chat list) -------------------------------
+// Hidden while a chat is open so the conversation gets the whole pane; this
+// button brings it back when you need it. Remembered by main (settings.json).
+function applyIgFocus() {
+  const b = $("ig-side");
+  const chatOpen = !!(S.ig.signedIn && S.ig.threadId);
+  b.disabled = !chatOpen;
+  b.classList.toggle("on", chatOpen && !S.igFocus);
+  $("ig-side-label").textContent = S.igFocus ? "Show chat list" : "Hide chat list";
+  b.querySelector(".chev").textContent = S.igFocus ? "\u25B6" : "\u25C0";
+  b.title = !chatOpen ? "Open a chat first: Instagram's list is only hidden beside an open chat" : S.igFocus ? "Show Instagram's own chat list and icons beside the open chat" : "Hide Instagram's chat list and icons so the open chat gets the whole pane";
+}
+$("ig-side").addEventListener("click", async () => {
+  S.igFocus = !S.igFocus;
+  applyIgFocus();
+  await api.focus(S.igFocus);
+});
 wv.addEventListener("did-fail-load", (e) => {
   if (e.isMainFrame && e.errorCode !== -3) {
     $("ig-chip").className = "chip warn";
@@ -254,6 +274,8 @@ function applyIgState(st) {
     S.inbox = { threads: [], hasMore: false, loading: false, error: "", loadedFor: "" };
     renderInbox();
   } else if (!st.signedIn) renderInbox();
+  applyInboxCollapsed();
+  applyIgFocus();
   updateStartState();
 }
 api.onIgState(applyIgState);
@@ -324,7 +346,7 @@ function renderInbox() {
   const box = $("inbox");
   box.replaceChildren();
   $("inbox-refresh").disabled = !S.ig.signedIn || S.inbox.loading;
-  $("inbox-count").textContent = S.ig.signedIn && S.inbox.threads.length ? S.inbox.threads.length + (S.inbox.threads.length === 1 ? " chat" : " chats") + (S.inbox.hasMore ? " (most recent)" : "") : "";
+  applyInboxCollapsed();
   if (!S.ig.signedIn) {
     const m = el("div", "empty-msg");
     m.append(el("b", "", "Sign in to Instagram"), document.createTextNode(" in the panel on the right. The session stays in this app's own browser profile, so you only do it once."));
@@ -357,6 +379,43 @@ function renderInbox() {
   if (!S.inbox.loading && S.inbox.hasMore && list.length) box.appendChild(el("div", "empty-msg", "Older chats are not listed: open one in the Instagram tab, then press \"Use chat open in tab\"."));
 }
 
+// -- collapsing the list: only the picked chat stays on screen ------------------------
+// The state is remembered (settings.json). Signed out, the list always shows,
+// because it is where the "sign in" explanation lives.
+function applyInboxCollapsed() {
+  const on = S.inboxCollapsed && !!S.ig.signedIn;
+  document.body.classList.toggle("inbox-collapsed", on);
+  const n = S.inbox.threads.length;
+  const chats = n + (n === 1 ? " chat" : " chats");
+  $("inbox-toggle").disabled = !S.ig.signedIn;
+  $("inbox-toggle").querySelector(".chev").textContent = on ? "\u25BC" : "\u25B2";
+  $("inbox-toggle-label").textContent = on ? (n ? "Show " + chats : "Show list") : "Hide list";
+  $("inbox-toggle").title = on ? "Show the chat list again" + (S.inbox.hasMore ? " (" + chats + ", the most recent)" : "") : "Hide the other chats: only the one you picked stays on screen";
+  if (!S.target) $("target").querySelector(".t2").textContent = on ? "Click to show your chats" : "Pick one below";
+  $("target").title = on ? "Click to show the chat list" : "";
+}
+
+function setInboxCollapsed(on) {
+  S.inboxCollapsed = !!on;
+  applyInboxCollapsed();
+  api.setSettings({ inboxCollapsed: S.inboxCollapsed });
+}
+
+$("inbox-toggle").addEventListener("click", () => setInboxCollapsed(!S.inboxCollapsed));
+
+// The fade above START means "the steps continue underneath": only true while
+// the sidebar actually overflows.
+function syncSideOverflow() {
+  const side = $("side");
+  side.classList.toggle("overflowing", side.scrollHeight > side.clientHeight + 1);
+}
+new ResizeObserver(syncSideOverflow).observe($("side"));
+new MutationObserver(syncSideOverflow).observe($("side"), { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "hidden"] });
+new MutationObserver(syncSideOverflow).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+$("target").addEventListener("click", () => {
+  if (document.body.classList.contains("inbox-collapsed")) setInboxCollapsed(false);
+});
+
 $("inbox-filter").addEventListener("input", renderInbox);
 $("inbox-refresh").addEventListener("click", () => loadInbox(true));
 
@@ -386,6 +445,7 @@ function setTarget(t) {
   const tt = el("div", "tt");
   tt.append(el("div", "t1", t ? t.title || "(untitled chat)" : "No conversation picked"), el("div", "t2", t ? t.sub || t.threadId : "Pick one below"));
   box.appendChild(tt);
+  applyInboxCollapsed();
   $("g-convo").classList.toggle("done", !!t);
   for (const r of document.querySelectorAll("#inbox .thread")) r.classList.toggle("sel", !!t && r.dataset.id === t.threadId);
   updateFileName();
@@ -600,11 +660,10 @@ async function onJobFinished(job) {
     await openRun(job.runId, true);
     const files = S.run ? S.run.files : {};
     const what = fmtInt(job.kept) + " messages" + (job.events ? " + " + fmtInt(job.events) + " events" : "");
+    // No toast: the Analysis tab just opened on this export, with Open .txt /
+    // report / folder in its toolbar -- a toast would only cover its charts.
     status("Saved " + what + " to " + (files.txt ? files.txt.name : "the export folder"));
-    toast("ok", "Saved " + what, files.txt ? files.txt.name : "", [
-      { label: "Open .txt", run: () => api.openRun(job.runId, "txt") },
-      { label: "Show in folder", run: () => api.openRun(job.runId, "folder") },
-    ], "run");
+    for (const t of document.querySelectorAll('#toasts .toast[data-group="run"]')) t.remove();
   } else if (job.state === "error") {
     status("Scrape failed: " + job.error);
     const acts = job.code === "auth" ? [{ label: "Go to Instagram", run: () => showPane("ig") }] : [];
@@ -630,7 +689,7 @@ function shortDate(s) {
 function runLabel(r) {
   const to = r.range.to || ymd(new Date(r.createdAt));
   const range = r.range.from ? shortDate(r.range.from) + " - " + shortDate(to) : "all to " + shortDate(to);
-  return (r.title || r.threadId) + " \u00b7 " + range + " \u00b7 " + fmtInt(r.count);
+  return (r.title || r.threadId) + " \u00b7 " + range + " \u00b7 " + fmtInt(r.count) + " msgs";
 }
 
 function renderRunSelect() {
@@ -1386,6 +1445,9 @@ async function boot() {
   const init = await api.init();
   $("ver").textContent = "v" + init.version;
   S.settings = init.settings;
+  S.inboxCollapsed = init.settings.inboxCollapsed === true;
+  S.igFocus = init.settings.igFocus !== false;
+  applyIgFocus();
   $("method").value = init.settings.method;
   $("opt-media").checked = init.settings.includeMedia;
   $("opt-analysis").checked = init.settings.writeAnalysis;

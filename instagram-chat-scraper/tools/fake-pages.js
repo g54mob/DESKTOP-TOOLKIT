@@ -9,7 +9,9 @@
 
 const STYLE = `
 body{margin:0;font:14px system-ui,Segoe UI,sans-serif;background:#000;color:#f5f5f5;display:flex;height:100vh;overflow:hidden}
-nav.rail{width:72px;border-right:1px solid #262626;display:flex;flex-direction:column;align-items:center;padding-top:22px;gap:22px}
+.railwrap{position:fixed;left:0;top:0;width:0;height:100vh;z-index:2}
+nav.rail{position:absolute;left:0;top:0;box-sizing:border-box;width:72px;height:100vh;border-right:1px solid #262626;display:flex;flex-direction:column;align-items:center;padding-top:22px;gap:22px;background:#000}
+.app{flex:1;display:flex;min-width:0;height:100vh;padding-left:72px}
 nav.rail i{width:24px;height:24px;border:2px solid #f5f5f5;border-radius:7px;display:block}
 .list{width:360px;border-right:1px solid #262626;overflow-y:auto}
 .list h1{font-size:20px;margin:28px 24px 16px}
@@ -38,7 +40,12 @@ function gql(op, variables, docId) {
 const PV = { __relay_internal__pv__IGDInitialMessagePageCountrelayprovider: 20, __relay_internal__pv__IGDStoryReplyGroupingEnabledrelayprovider: false };
 `;
 
+// Like Instagram: the icon rail floats (absolute, in a 0-wide fixed box) and the
+// content reserves its width with padding-left -- the layout lib/agent.js's
+// focus mode has to undo.
+const RAIL = "<nav class=\"rail\"><i></i><i></i><i></i></nav>";
 function page(title, body, script) {
+  if (body.startsWith(RAIL)) body = "<div class=\"railwrap\">" + RAIL + "</div><div class=\"app\">" + body.slice(RAIL.length) + "</div>";
   return "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>" + title + "</title><style>" + STYLE + "</style></head><body>" + body + "<script>" + GQL + (script || "") + "</script></body></html>";
 }
 
@@ -80,7 +87,7 @@ function threadPage(key) {
   gql("IGDThreadDetailQuery", Object.assign({ min_uq_seq_id: null, thread_fbid: KEY }, PV), "29251507271144508").then((j) => {
     const t = j.data.get_slide_thread_nullable && j.data.get_slide_thread_nullable.as_ig_direct_thread;
     const title = t ? (t.thread_title || t.users.map((u) => u.username).join(", ")) : "Encrypted chat";
-    document.title = title + " \\u2022 Direct";
+    document.title = "Instagram \\u2022 Messages"; // live Instagram's generic title: the name comes from the header
     document.getElementById("who").textContent = title;
     const nodes = t ? t.slide_messages.edges.map((e) => e.node).reverse() : ENCRYPTED;
     const list = document.getElementById("list");

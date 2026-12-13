@@ -110,6 +110,14 @@
   /* basis 0: the list takes only the space left over, never its content
      height; min-height keeps 5 rows + the fixed parts (target, filter, row) */
   #g-convo { flex: 1 1 0; min-height: 338px; display: flex; flex-direction: column; gap: 6px; margin-top: 7px; }
+  /* Collapsed: only the picked chat stays -- the other people's names leave
+     the screen and the steps below get the room. Higher specificity than the
+     short-window min-height rule further down, so it always wins. */
+  body.inbox-collapsed #g-convo { flex: none; min-height: 0; }
+  body.inbox-collapsed #inbox-filter-row, body.inbox-collapsed #inbox { display: none; }
+  body.inbox-collapsed #target { cursor: var(--cursor-pointer); }
+  body.inbox-collapsed #target:hover { background: var(--row-hover); }
+  #inbox-toggle .chev, #ig-side .chev { display: inline-block; width: 10px; font-size: 9px; color: var(--text-dim); }
   .row { display: flex; align-items: center; gap: 4px; }
   .row > .field { flex: 1 1 auto; min-width: 0; }
 
@@ -165,8 +173,12 @@
   .fname b { color: var(--text); font-weight: 400; }
   .checks { display: flex; gap: 14px; margin-top: 7px; }
 
-  /* START never scrolls out of reach: sticky at the bottom of the sidebar */
-  #run-box { flex: none; display: flex; flex-direction: column; gap: 6px; position: sticky; bottom: -6px; z-index: 2; margin: 0 -6px -6px -8px; padding: 6px 6px 6px 8px; background: var(--face); box-shadow: inset -1px 0 0 var(--sh-outer), inset -2px 0 0 var(--sh-inner), 0 -10px 10px -6px var(--shadow-drop); }
+  /* START never scrolls out of reach: sticky at the bottom of the sidebar,
+     and margin-top:auto pins it there when a collapsed list frees room */
+  #run-box { flex: none; display: flex; flex-direction: column; gap: 6px; position: sticky; bottom: -6px; z-index: 2; margin: auto -6px -6px -8px; padding: 6px 6px 6px 8px; background: var(--face); box-shadow: inset -1px 0 0 var(--sh-outer), inset -2px 0 0 var(--sh-inner); }
+  #side.overflowing #run-box { box-shadow: inset -1px 0 0 var(--sh-outer), inset -2px 0 0 var(--sh-inner), 0 -10px 10px -6px var(--shadow-drop); }
+  /* collapsed: START follows step 3 instead of sitting under an empty slab */
+  body.inbox-collapsed #run-box { margin-top: 0; }
   #run-box.busy .why { display: none; }
   @media (max-height: 760px) { #g-convo { min-height: 298px; } .list { min-height: 164px; } }
   #start { height: 36px; font-size: 13px; font-weight: 700; letter-spacing: .1em; color: var(--on-accent); background: var(--accent-dk); box-shadow: inset -1px -1px 0 var(--sh-outer), inset 1px 1px 0 var(--accent), inset -2px -2px 0 var(--sh-inner), inset 2px 2px 0 var(--accent-mid); }
@@ -365,13 +377,13 @@
           <div class="avatar">?</div>
           <div class="tt"><div class="t1">No conversation picked</div><div class="t2">Pick one below</div></div>
         </div>
-        <div class="row">
+        <div class="row" id="inbox-filter-row">
           <input id="inbox-filter" class="field" type="search" placeholder="Filter your inbox&#8230;" spellcheck="false">
           <button class="btn icon" id="inbox-refresh" title="Reload the inbox list">&#8635;</button>
         </div>
         <div id="inbox" class="list" tabindex="0"></div>
         <div class="row">
-          <span class="muted" id="inbox-count"></span>
+          <button class="btn" id="inbox-toggle" title="Hide the other chats: only the one you picked stays on screen"><span class="chev">&#9650;</span><span id="inbox-toggle-label">Hide list</span></button>
           <div class="spring"></div>
           <button class="btn" id="use-open" title="Use the chat that is open in the Instagram tab" disabled>Use chat open in tab</button>
         </div>
@@ -429,6 +441,7 @@
           <button class="btn icon" id="nav-fwd" title="Forward">&#9654;</button>
           <button class="btn icon" id="nav-reload" title="Reload">&#8635;</button>
           <button class="btn" id="nav-inbox" title="Instagram messages">Messages</button>
+          <button class="btn" id="ig-side"><span class="chev">&#9654;</span><span id="ig-side-label">Show chat list</span></button>
           <div class="url" id="url"><span class="lock">&#9679;</span><span id="url-text">instagram.com</span></div>
           <span class="chip" id="ig-chip">Loading</span>
         </div>

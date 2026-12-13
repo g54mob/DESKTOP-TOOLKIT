@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld("igcs", {
   inbox: (refresh) => ipcRenderer.invoke("ig:inbox", !!refresh),
   goto: (where) => ipcRenderer.invoke("ig:goto", where),
   nav: (what) => ipcRenderer.invoke("ig:nav", what),
+  focus: (on) => ipcRenderer.invoke("ig:focus", on),
   signOut: () => ipcRenderer.invoke("ig:sign-out"),
   start: (req) => ipcRenderer.invoke("scrape:start", req),
   cancel: () => ipcRenderer.invoke("scrape:cancel"),

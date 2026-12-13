@@ -104,6 +104,7 @@ async function main() {
     let s = await snap();
     check("signed out: Start disabled with a reason", s.startDisabled && /Sign in/.test(s.why), s.why);
     check("signed out: inbox explains how to sign in", /Sign in to Instagram/.test(await cdp.eval("document.getElementById('inbox').textContent")));
+    check("signed out: chat-list toggle disabled (no chat open)", await cdp.eval("document.getElementById('ig-side').disabled"));
     await sleep(300);
     await shot("01-signed-out");
     // the empty Transcript pane must never cover the status bar
@@ -158,6 +159,8 @@ async function main() {
     check("api scrape done", s && s.job.state === "done", s && (s.job.error || s.job.state));
     check("api: exact message count in range", s && s.job.kept === expected, s && s.job.kept + " vs " + expected);
     check("api: method is Instagram data", s && s.job.method === "api", s && s.job.method);
+    await sleep(400);
+    check("done: no toast over the dashboard (the Analysis tab shows the result)", (await cdp.eval("document.querySelectorAll('#toasts .toast').length")) === 0);
     const base = "instagram_maya.l_" + range.from + "_to_" + range.to;
     const txt = path.join(outDir, base + ".txt");
     const ana = path.join(outDir, base + "_analysis.txt");
@@ -192,6 +195,58 @@ async function main() {
     await cdp.eval("document.getElementById('tooltip').hidden = true");
     const tableOk = await cdp.eval("(() => { const btn = [...document.querySelectorAll('.card-h .btn')].find((b) => b.textContent === 'Table'); btn.click(); const ok = !!btn.closest('.card').querySelector('table'); btn.click(); return ok; })()");
     check("chart has a table twin", tableOk);
+
+    // Instagram's own left side (icon rail + chat list) is hidden beside an open chat
+    const wvEval = async (expr) => (await wv.send("Runtime.evaluate", { expression: expr, returnByValue: true })).result.value;
+    const SIDE = "(() => { const v = (sel) => { const e = document.querySelector(sel); return !!e && e.getClientRects().length > 0; }; return (v('nav.rail') ? 'rail ' : '') + (v('#threads') ? 'list' : ''); })()";
+    await cdp.eval("document.getElementById('tab-ig').click()");
+    const hiddenSide = await until("Instagram's left side hidden", async () => ((await wvEval(SIDE)) === "" ? "hidden" : null), 8000);
+    check("focus: Instagram's rail and chat list hidden beside the open chat (default)", hiddenSide === "hidden", await wvEval(SIDE));
+    check("focus: the chat keeps its composer and widens to the left edge (rail spacer closed)", await wvEval("(() => { const c = document.getElementById('composer'); return !!c && c.getBoundingClientRect().left < 40 && c.getBoundingClientRect().width > 800; })()"), await wvEval("JSON.stringify(document.getElementById('composer').getBoundingClientRect())"));
+    await sleep(300);
+    await shot("04a-chat-focused");
+    await cdp.eval("document.getElementById('ig-side').click()");
+    const shownSide = await until("left side shown", async () => ((await wvEval(SIDE)) === "rail list" ? "shown" : null), 5000);
+    check("focus: 'Show chat list' brings Instagram's left side back", shownSide === "shown" && (await cdp.eval("document.getElementById('ig-side-label').textContent")) === "Hide chat list");
+    check("focus: the rail spacer is restored with it", await wvEval("getComputedStyle(document.querySelector('.app')).paddingLeft === '72px'"));
+    check("focus: choice remembered in settings.json", JSON.parse(fs.readFileSync(path.join(dataDir, "settings.json"), "utf8")).igFocus === false);
+    await cdp.eval("document.getElementById('ig-side').click()");
+    await until("hidden again", async () => ((await wvEval(SIDE)) === "" ? 1 : null), 5000);
+    await wv.send("Page.navigate", { url: "https://www.instagram.com/direct/inbox/" });
+    const onInbox = await until("Messages page list", async () => ((await wvEval(SIDE)) === "rail list" ? "shown" : null), 8000);
+    check("focus: Messages page (no chat open) keeps the list to pick from", onInbox === "shown");
+    check("focus: toggle disabled on Messages (nothing to hide)", await until("toggle disabled", async () => await cdp.eval("document.getElementById('ig-side').disabled"), 5000));
+    await wv.send("Page.navigate", { url: "https://www.instagram.com/direct/t/" + F.keyOf(maya) + "/" });
+    const again = await until("hidden after reload", async () => ((await wvEval(SIDE)) === "" ? "hidden" : null), 10000);
+    check("focus: re-applied after a full page load", again === "hidden");
+    check("focus: toggle enabled again beside the open chat", await until("toggle enabled", async () => !(await cdp.eval("document.getElementById('ig-side').disabled")), 5000));
+    const chip = await until("chip names the chat", async () => { const c = await cdp.eval("document.getElementById('ig-chip').textContent"); return /maya\.l/.test(c) ? c : null; }, 8000);
+    check("chat title read from the header when the page title is generic", !!chip, await cdp.eval("document.getElementById('ig-chip').textContent"));
+
+    // collapse the chat list: only the picked chat stays, the setting is remembered
+    await cdp.eval("document.getElementById('tab-ig').click()");
+    await cdp.eval("document.getElementById('inbox-toggle').click()");
+    await sleep(300);
+    const col = await cdp.eval(`(() => ({
+      listHidden: document.getElementById("inbox").offsetParent === null,
+      filterHidden: document.getElementById("inbox-filter").offsetParent === null,
+      target: document.querySelector("#target .t1").textContent,
+      label: document.getElementById("inbox-toggle-label").textContent,
+      start: !document.getElementById("start").disabled,
+      gap: Math.round(document.getElementById("run-box").getBoundingClientRect().top - document.getElementById("g-out").getBoundingClientRect().bottom),
+      fade: document.getElementById("side").classList.contains("overflowing"),
+    }))()`);
+    check("collapse: other chats hidden, picked chat kept", col.listHidden && col.filterHidden && col.target === "maya.l" && col.start, JSON.stringify(col));
+    check("collapse: toggle offers the list back with its count", col.label === "Show 15 chats", col.label);
+    check("collapse: START follows step 3, no empty slab, no fade", col.gap >= 0 && col.gap <= 12 && !col.fade, JSON.stringify(col));
+    await sleep(200);
+    check("collapse: remembered in settings.json", JSON.parse(fs.readFileSync(path.join(dataDir, "settings.json"), "utf8")).inboxCollapsed === true);
+    await shot("04b-list-collapsed");
+    await cdp.eval("document.getElementById('target').click()");
+    await sleep(300);
+    const back = await cdp.eval("({ rows: document.querySelectorAll('#inbox .thread').length, visible: document.getElementById('inbox').offsetParent !== null, label: document.getElementById('inbox-toggle-label').textContent })");
+    check("collapse: clicking the picked chat shows the list again", back.visible && back.rows === 15 && back.label === "Hide list", JSON.stringify(back));
+    await cdp.eval("document.getElementById('tab-analysis').click()");
 
     // 4. extra formats
     for (const k of ["json", "csv", "html"]) {
@@ -287,6 +342,13 @@ async function main() {
     check("1040x660: no horizontal overflow, toolbars not clipped", fit.pageW <= 1040 && fit.anTools === 0 && fit.trTools === 0, JSON.stringify(fit));
     check("1040x660: folder path shows its end", fit.folderEndVisible, JSON.stringify(fit));
     check("1040x660: START visible without scrolling", fit.startVisible, JSON.stringify(fit));
+    check("1040x660: fade above START while the sidebar overflows", await cdp.eval("document.getElementById('side').classList.contains('overflowing')"));
+    await cdp.eval("document.getElementById('inbox-toggle').click()");
+    await sleep(300);
+    const fitCollapsed = await cdp.eval("(() => { const s = document.getElementById('side'); return s.scrollHeight <= s.clientHeight + 1 ? 'fits' : s.scrollHeight + ' > ' + s.clientHeight; })()");
+    check("1040x660 collapsed: every step fits without scrolling", fitCollapsed === "fits", fitCollapsed);
+    await shot("11c-small-collapsed");
+    await cdp.eval("document.getElementById('inbox-toggle').click()");
     await shot("11-small-window");
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
     await sleep(600);

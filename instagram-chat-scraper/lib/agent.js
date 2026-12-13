@@ -33,11 +33,21 @@
     return m ? decodeURIComponent(m[1]) : "";
   }
 
+  // "Maya \u2022 Direct" names the chat; "Instagram \u2022 Messages" (live
+  // 2026-12-14) and "Inbox \u2022 Direct" do not -- then the chat's own header
+  // is used: the topmost heading inside the chat column (an h2 in the profile
+  // link on live Instagram), never the chat list's heading further left.
   function guessTitle() {
-    const t = (document.title || "").replace(/\s*[\u2022|]\s*(Direct|Instagram|Chats?).*$/i, "").replace(/^\(\d+\)\s*/, "").trim();
-    if (t && !/^instagram$/i.test(t) && !/^(inbox|chats?|messages?|direct)$/i.test(t)) return t;
-    const h = document.querySelector('[role="main"] header h2, [role="main"] h2, [role="main"] header span[dir="auto"]');
-    return (h && h.textContent.trim()) || "";
+    const raw = (document.title || "").replace(/^\(\d+\)\s*/, "").trim();
+    const t = raw.replace(/\s*[\u2022|]\s*(Direct|Instagram|Chats?|Messages?)\b.*$/i, "").trim();
+    if (t && !/^(instagram|inbox|chats?|messages?|direct)$/i.test(t)) return t;
+    const comp = findComposer();
+    const minLeft = comp ? comp.getBoundingClientRect().left - 120 : -Infinity;
+    for (const h of document.querySelectorAll("h1, h2")) {
+      const r = h.getBoundingClientRect();
+      if (r.width > 0 && r.top >= 0 && r.top < 140 && r.left >= minLeft && h.textContent.trim()) return h.textContent.trim();
+    }
+    return "";
   }
 
   // -- GraphQL replay -----------------------------------------------------------
@@ -580,6 +590,100 @@
     return { ok: true };
   }
 
+  // -- focus: hide Instagram's whole left side while a chat is open --------------
+  // Instagram's class names are generated, so the left side is found by
+  // LAYOUT: walking up from the open chat's message box, every sibling column
+  // that lies entirely left of it and is at least half the page tall (the icon
+  // rail, the chat list -- live Instagram 2026-12-14: the list is
+  // role=navigation "Thread list", the rail an absolute 72 px column in a
+  // 0-wide fixed box with a 72 px padding-left spacer on the content). Short things beside the composer (emoji button) are
+  // never tall enough; the column holding the composer is never touched. On
+  // Messages (no chat open) nothing is hidden, so a chat can still be picked.
+  // A 1 s check catches columns Instagram re-renders while focus is on.
+  const HIDE_ATTR = "data-igcs-hidden";
+  const SHIFT_ATTR = "data-igcs-shift";
+  let focusOn = false;
+  let focusTimer = null;
+
+  // A box inside `el` that reads as a left column: tall, at most half the page
+  // wide, entirely left of the chat. A zero-width wrapper (Instagram puts its
+  // icon rail, position:absolute, inside a 0-wide fixed box) is searched a few
+  // levels down for the column it holds.
+  function columnIn(el, left, depth) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0) return r.right <= left + 2 && r.width <= window.innerWidth * 0.5 && r.height >= window.innerHeight * 0.5 ? r : null;
+    if (depth >= 5) return null;
+    for (const c of el.children) {
+      const box = columnIn(c, left, depth + 1);
+      if (box) return box;
+    }
+    return null;
+  }
+
+  // [{ el, shift }]: shift > 0 when the column floats out of the flow, so the
+  // page keeps a spacer of that width that has to be closed too.
+  function leftOfChat() {
+    const comp = findComposer();
+    if (!comp) return [];
+    const left = comp.getBoundingClientRect().left;
+    const out = [];
+    for (let node = comp; node && node.parentElement && node !== document.body; node = node.parentElement) {
+      for (const sib of node.parentElement.children) {
+        if (sib === node || sib.contains(comp) || sib.hasAttribute(HIDE_ATTR) || /^(SCRIPT|STYLE|LINK|META)$/.test(sib.tagName)) continue;
+        const box = columnIn(sib, left, 0);
+        if (box) out.push({ el: sib, shift: sib.getBoundingClientRect().width === 0 ? Math.round(box.width) : 0 });
+      }
+    }
+    return out;
+  }
+
+  // The chat's wrapper that reserves `w` px for a floating column (Instagram:
+  // padding-left 72px for the icon rail) gets that space back while hidden.
+  function closeSpacer(w) {
+    const comp = findComposer();
+    let found = null;
+    for (let e = comp; e && e !== document.documentElement; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      for (const prop of ["padding-left", "margin-left"]) {
+        if (Math.abs(parseFloat(cs.getPropertyValue(prop)) - w) <= 2) found = { e, prop };
+      }
+    }
+    if (!found) return;
+    found.e.setAttribute(SHIFT_ATTR, found.prop);
+    found.e.style.setProperty(found.prop, "0px", "important");
+  }
+
+  function unhideAll() {
+    for (const el of document.querySelectorAll("[" + HIDE_ATTR + "]")) {
+      el.style.removeProperty("display");
+      el.removeAttribute(HIDE_ATTR);
+    }
+    for (const el of document.querySelectorAll("[" + SHIFT_ATTR + "]")) {
+      el.style.removeProperty(el.getAttribute(SHIFT_ATTR));
+      el.removeAttribute(SHIFT_ATTR);
+    }
+  }
+
+  function applyFocus() {
+    if (!focusOn || !threadIdFromUrl()) {
+      unhideAll();
+      return 0;
+    }
+    for (const { el, shift } of leftOfChat()) {
+      el.setAttribute(HIDE_ATTR, "1");
+      el.style.setProperty("display", "none", "important");
+      if (shift) closeSpacer(shift);
+    }
+    return document.querySelectorAll("[" + HIDE_ATTR + "]").length;
+  }
+
+  function focusChat(on) {
+    focusOn = !!on;
+    clearInterval(focusTimer);
+    focusTimer = focusOn ? setInterval(applyFocus, 1000) : null;
+    return { on: focusOn, hidden: applyFocus() };
+  }
+
   function domStatus() {
     return { state: job.state, phase: job.phase, count: job.count, rounds: job.rounds, error: job.error, log: job.log.slice(-8), oldestMs: job.oldestMs, startedAt: job.startedAt };
   }
@@ -593,5 +697,5 @@
     return true;
   }
 
-  globalThis.IGAgent = { version: 2, info, post, domStart, domStatus, domResult, domCancel };
+  globalThis.IGAgent = { version: 5, info, post, focusChat, domStart, domStatus, domResult, domCancel };
 })();

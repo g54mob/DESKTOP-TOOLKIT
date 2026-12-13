@@ -24,6 +24,9 @@ npm run build           # dist\InstagramChatScraper Setup *.exe
    (top right, click twice) forgets it.
 2. **Conversation**: your most recent chats are listed (filterable). For an
    older chat, open it in the Instagram tab and press **Use chat open in tab**.
+   **Hide list** collapses the step to just the chat you picked (the other
+   people leave the screen, the steps below get the room); click the picked
+   chat or **Show N chats** to bring the list back. Remembered.
 3. **Date range**: presets (7 / 30 / 90 days, 1 year, All) or any From / To.
    Both days are inclusive, local time.
 4. **Save to**: the folder (default `Documents\Instagram Chat Scraper`), the
@@ -36,6 +39,16 @@ Files are never overwritten: the same chat and range again becomes `_1`,
 open the `.txt`, open the report, show the folder, or also save the same
 export as **JSON**, **CSV** (Excel-safe, UTF-8) or a self-contained **HTML**
 chat page.
+
+## The Instagram pane
+
+While a chat is open, Instagram's own left side (its icon rail and chat list)
+is hidden so the conversation gets the whole pane. **Show chat list** in the
+pane's toolbar brings it back, **Hide chat list** hides it again; the choice is
+remembered. On Instagram's Messages page (no chat open) the list always shows,
+so a chat can be picked there. Instagram's class names are generated, so the
+app finds that left side by layout (tall columns left of the open chat's
+message box) and closes the space Instagram reserves for the rail.
 
 ## Output
 
@@ -123,8 +136,8 @@ ELECTRON_RUN_AS_NODE=1 WSLENV=ELECTRON_RUN_AS_NODE \
 network) against a fake Instagram served through DevTools request
 interception (`tools/fake-ig.js` GraphQL, `tools/fake-pages.js` pages) and
 drives the real UI end to end: signed out, sign-in detection, inbox, scrape,
-files, exports, find, group chat, encrypted-chat fallback, API-only error,
-cancel, never-overwrite, small window, 150 % scale, sign out. It must print
+files, exports, find, both list toggles, group chat, encrypted-chat fallback,
+API-only error, cancel, never-overwrite, small window, 150 % scale, sign out. It must print
 ALL PASS; screenshots land in `shots/<tag>/`.
 
 Diagnosing a live session (app started with `--remote-debugging-port=9555`):

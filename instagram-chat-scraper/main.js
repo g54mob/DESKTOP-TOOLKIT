@@ -155,6 +155,18 @@ let viewer = null; // { id, fbid, username, fullName } learned from Instagram's 
 const book = new G.TemplateBook();
 const ownBodies = new Set();
 let inboxCache = null; // { threads, viewer, hasMore, at }
+let focusChat = readSettings().igFocus !== false; // hide Instagram's left side while a chat is open (default on)
+
+// A full page load forgets the agent (and the hidden list), so focus is
+// re-applied after every load; in-page navigation is handled by the agent.
+async function reapplyFocus() {
+  if (!focusChat) return;
+  try {
+    await agentEval("IGAgent.focusChat(true)");
+  } catch (err) {
+    // page mid-load: the next load event retries
+  }
+}
 const WATCH_OPS = new Set([G.OPS.inbox, G.OPS.thread, "IGDThreadListHeaderAccountSwitcherOffMsysQuery"]);
 const watched = new Map(); // requestId -> op
 
@@ -325,7 +337,7 @@ async function cookieState() {
 async function agentEval(expr) {
   if (!ig || ig.isDestroyed()) throw new ScrapeError("The Instagram tab is not ready yet", "tab");
   if (!isInstagramUrl(ig.getURL())) throw new ScrapeError("The Instagram tab is not on instagram.com", "tab");
-  const ready = await ig.executeJavaScriptInIsolatedWorld(AGENT_WORLD, [{ code: "typeof IGAgent !== 'undefined' && IGAgent.version === 2" }]);
+  const ready = await ig.executeJavaScriptInIsolatedWorld(AGENT_WORLD, [{ code: "typeof IGAgent !== 'undefined' && IGAgent.version === 5" }]);
   if (!ready) await ig.executeJavaScriptInIsolatedWorld(AGENT_WORLD, AGENT_SRC.map((code) => ({ code: code + "\n;0;" })));
   return ig.executeJavaScriptInIsolatedWorld(AGENT_WORLD, [{ code: expr }]);
 }
@@ -384,6 +396,7 @@ function hookGuest(wc) {
     if (!isAllowedNavigation(url)) e.preventDefault();
   });
   for (const ev of ["did-navigate", "did-navigate-in-page", "did-finish-load", "did-stop-loading", "page-title-updated"]) wc.on(ev, scheduleIgState);
+  wc.on("did-finish-load", reapplyFocus);
   wc.on("did-start-loading", scheduleIgState);
   wc.on("render-process-gone", (e, details) => {
     console.error("[igcs] Instagram tab crashed:", details.reason);
@@ -749,6 +762,8 @@ ipcMain.handle("app:init", async () => {
       includeMedia: s.includeMedia !== false,
       writeAnalysis: s.writeAnalysis !== false,
       preset: typeof s.preset === "string" ? s.preset : "30",
+      inboxCollapsed: s.inboxCollapsed === true,
+      igFocus: s.igFocus !== false,
       range: s.range && typeof s.range === "object" ? { from: String(s.range.from || ""), to: String(s.range.to || "") } : null,
     },
     outDir: outDir(),
@@ -766,6 +781,7 @@ ipcMain.handle("app:set-settings", (e, patch) => {
   if (["auto", "api", "dom"].includes(patch.method)) clean.method = patch.method;
   if (typeof patch.includeMedia === "boolean") clean.includeMedia = patch.includeMedia;
   if (typeof patch.writeAnalysis === "boolean") clean.writeAnalysis = patch.writeAnalysis;
+  if (typeof patch.inboxCollapsed === "boolean") clean.inboxCollapsed = patch.inboxCollapsed;
   if (typeof patch.preset === "string" && patch.preset.length < 12) clean.preset = patch.preset;
   if (patch.range && typeof patch.range === "object" && !R.validateRange(patch.range, Date.now())) clean.range = { from: String(patch.range.from || ""), to: String(patch.range.to || "") };
   writeSettings(clean);
@@ -818,6 +834,16 @@ ipcMain.handle("ig:goto", async (e, where) => {
     ig.loadURL("https://www.instagram.com/direct/t/" + encodeURIComponent(where.threadId) + "/");
   } else return false;
   return true;
+});
+
+ipcMain.handle("ig:focus", async (e, on) => {
+  focusChat = on === true;
+  writeSettings({ igFocus: focusChat });
+  try {
+    return await agentEval("IGAgent.focusChat(" + (focusChat ? "true" : "false") + ")");
+  } catch (err) {
+    return { on: focusChat, hidden: false };
+  }
 });
 
 ipcMain.handle("ig:nav", (e, what) => {
