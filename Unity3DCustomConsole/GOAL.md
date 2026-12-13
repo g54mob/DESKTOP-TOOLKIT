@@ -81,6 +81,8 @@ text filter, Follow (only the button / End turn it on), saved sessions, `>` prom
 + Cancel), Ping, snapshot tags, sticky "CCON Is Disabled" banner, Debug.Log mirror checkbox,
 Stop loops, Unity rich text in messages (color / b / i / u / s), temporary favourites
 (the star column left of each row, Shift+F, or right-click; gold star + bar; toolbar star button / F2 / Shift+F2 cycle; Clear removes).
+Zoom: Ctrl+wheel / Ctrl+= / Ctrl+- / Ctrl+0 (renderer `setZoom`, preload `setZoomLevel` = webFrame, kept
+in localStorage `ccon_zoom`; Ctrl+wheel never scrolls the log or pauses Follow).
 
 ## 5. The package `com.space_upm.custom_console` (how it was built)
 

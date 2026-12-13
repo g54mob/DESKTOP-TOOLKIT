@@ -881,6 +881,12 @@ deviations: its `README.md`. Rules with teeth:
   only while the row overflows (level labels last; Mirror keeps a word), verified at
   640..1600 px with 6-digit counts; tabs drop the sub-label (E / P tag instead) before the title.
   Plain mirrored Debug.Log rows carry no chip.
+- **Zoom** (user, 2026-12-14, as markdown-viewer): Ctrl+wheel / Ctrl+= / Ctrl+- / Ctrl+0 ->
+  `webFrame.setZoomLevel` (preload), 0.5-level steps clamped +-5, localStorage `ccon_zoom`. The
+  viewport's wheel handler returns on Ctrl, else a zoom gesture paused Follow. The list is laid out in
+  CSS px, so zoom is just a resize (re-render + `fitChrome`).
+  Off the drawn icon scales (1 / 1.25 / 1.5 / 2 dppx) the shrunk pixel art uses `image-rendering: auto`
+  (a resolution media query): nearest-neighbour shrinking dropped whole pixel rows at 69 %.
 - **Trap: harness/shoot need a visible window.** Displays asleep or the window covered -> Windows
   occlusion tracking hides it, rAF stops and A13/A14 click the wrong row (`scrollToRow` null).
   Launch with `--disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows

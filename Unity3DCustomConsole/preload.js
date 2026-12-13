@@ -3,7 +3,7 @@
 
 "use strict";
 
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webFrame } = require("electron");
 
 contextBridge.exposeInMainWorld("ccon", {
   getTheme: () => ipcRenderer.sendSync("get-theme"),
@@ -19,4 +19,6 @@ contextBridge.exposeInMainWorld("ccon", {
   listSessions: () => ipcRenderer.invoke("ccon:session-list"),
   loadSession: (name) => ipcRenderer.invoke("ccon:session-load", name),
   deleteSession: (name) => ipcRenderer.invoke("ccon:session-delete", name),
+  // page zoom (Ctrl+wheel / Ctrl+= / Ctrl+- / Ctrl+0), as markdown-viewer
+  setZoomLevel: (level) => webFrame.setZoomLevel(level),
 });

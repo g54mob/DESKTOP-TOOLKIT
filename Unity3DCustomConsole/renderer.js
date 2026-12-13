@@ -1174,6 +1174,7 @@
     const right = $("status-right");
     left.textContent = "";
     right.textContent = "";
+    if (zoomLevel) seg(right, "zoom " + zoomPercent() + "%", "zoom", "Page zoom (Ctrl+wheel, Ctrl+= / Ctrl+-). Click or Ctrl+0: back to 100%");
     if (!tab) {
       seg(left, "No Unity instance yet");
       return;
@@ -1190,7 +1191,8 @@
     if (invalidCount) seg(right, invalidCount + " invalid line" + (invalidCount > 1 ? "s" : "") + " ignored", "bad", lastInvalid ? "Last ignored line: " + lastInvalid : "");
     const rate = rateOf(tab);
     if (rate > 0) seg(right, rate.toLocaleString("en-US") + "/s");
-    seg(right, (isFiltered ? countShown(tab).toLocaleString("en-US") + " of " : "") + tab.entries.length.toLocaleString("en-US") + " entries");
+    const shown = isFiltered ? countShown(tab) : tab.entries.length;
+    seg(right, (shown < tab.entries.length ? shown.toLocaleString("en-US") + " of " : "") + tab.entries.length.toLocaleString("en-US") + " entries");
     seg(right, tab.follow ? "following" : "paused", tab.follow ? "on" : "", "Follow keeps the newest entry in view (End)");
   }
 
@@ -1203,13 +1205,18 @@
     }
   }, 1000);
 
+  // -> tab.rows is either replaced (rebuild) or appended to in place (addEntry): a new array is
+  //    counted from scratch, a grown one only over its new tail (the old identity-only cache froze
+  //    "N of M entries" at whatever the array held when it was built, e.g. "0 of 81")
   function countShown(tab) {
-    if (tab.shownCacheRows === tab.rows) return tab.shownCache;
-    let n = 0;
-    for (const row of tab.rows) if (row.isEntry) n++;
-    tab.shownCacheRows = tab.rows;
-    tab.shownCache = n;
-    return n;
+    if (tab.shownCacheRows !== tab.rows) {
+      tab.shownCacheRows = tab.rows;
+      tab.shownCache = 0;
+      tab.shownCacheLen = 0;
+    }
+    for (let i = tab.shownCacheLen; i < tab.rows.length; i++) if (tab.rows[i].isEntry) tab.shownCache++;
+    tab.shownCacheLen = tab.rows.length;
+    return tab.shownCache;
   }
 
   // -- Toasts, popover, context menu --------------------------------------------------
@@ -1620,6 +1627,7 @@
     userScrollAt = performance.now();
   };
   viewport.addEventListener("wheel", (ev) => {
+    if (ev.ctrlKey) return;
     noteUserScroll();
     if (ev.deltaY < 0) setFollow(false);
   }, { passive: true });
@@ -1645,6 +1653,49 @@
       }
     }
     scheduleRender();
+  });
+
+  // -- Zoom: Ctrl+wheel / Ctrl+= / Ctrl+- / Ctrl+0, as markdown-viewer: Chromium page zoom in
+  //    0.5-level steps (x1.2 per level), kept across launches. The list is laid out in CSS px, so
+  //    zoom only fires a resize (re-render + toolbar refit); the pixel icons pick their image-set
+  //    entry for the new device ratio.
+  const ZOOM_KEY = "ccon_zoom";
+  const ZOOM_STEP = 0.5;
+  const ZOOM_MIN = -5;
+  const ZOOM_MAX = 5;
+  let zoomLevel = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, parseFloat(localStorage.getItem(ZOOM_KEY) || "0") || 0));
+  const zoomPercent = () => Math.round(Math.pow(1.2, zoomLevel) * 100);
+  function setZoom(level, announce) {
+    zoomLevel = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round(level / ZOOM_STEP) * ZOOM_STEP));
+    api.setZoomLevel(zoomLevel);
+    localStorage.setItem(ZOOM_KEY, String(zoomLevel));
+    if (announce) refreshStatus();
+  }
+  setZoom(zoomLevel, false);
+  document.addEventListener("keydown", (ev) => {
+    // -> AltGr is Ctrl+Alt on Windows: those combinations type characters, never zoom
+    if (!ev.ctrlKey || ev.altKey || ev.metaKey) return;
+    if (ev.key === "=" || ev.key === "+") setZoom(zoomLevel + ZOOM_STEP, true);
+    else if (ev.key === "-" || ev.key === "_") setZoom(zoomLevel - ZOOM_STEP, true);
+    else if (ev.key === "0") setZoom(0, true);
+    else return;
+    ev.preventDefault();
+  });
+  // -> one step per wheel notch; a touchpad's stream of small deltas adds up to a notch first
+  let zoomWheel = 0;
+  document.addEventListener("wheel", (ev) => {
+    if (!ev.ctrlKey) return;
+    ev.preventDefault();
+    const dy = ev.deltaMode === 1 ? ev.deltaY * 33 : ev.deltaMode === 2 ? ev.deltaY * 100 : ev.deltaY;
+    if (!dy) return;
+    if (Math.sign(dy) !== Math.sign(zoomWheel)) zoomWheel = 0;
+    zoomWheel += dy;
+    if (Math.abs(zoomWheel) < 50) return;
+    setZoom(zoomLevel + (zoomWheel < 0 ? ZOOM_STEP : -ZOOM_STEP), true);
+    zoomWheel = 0;
+  }, { passive: false });
+  $("status-right").addEventListener("click", (ev) => {
+    if (ev.target.classList.contains("zoom")) setZoom(0, true);
   });
 
   window.addEventListener("resize", () => {
@@ -2028,6 +2079,8 @@
         requestAnimationFrame(step);
       }),
     themeVar,
+    zoom: () => ({ level: zoomLevel, percent: zoomPercent(), stored: localStorage.getItem(ZOOM_KEY) }),
+    setZoom: (level) => setZoom(level, true),
   };
 
   refreshChrome();

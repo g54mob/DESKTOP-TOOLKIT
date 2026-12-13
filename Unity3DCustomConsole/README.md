@@ -177,7 +177,9 @@ link opens the stack, right-click for Copy value (3 levels, fields only), Copy m
 stack, Ping in Unity Editor (selects the object), and **Copy value (full depth)**: the whole object
 graph, every object written once (`"$id"` / `{"$ref": n}` for repeats, so cycles stay finite),
 streamed from Unity with a progress bar and Cancel, capped at 32M characters. Keyboard: Up/Down select,
-Right expands or runs a getter, Left collapses or goes to the parent. The status bar
+Right expands or runs a getter, Left collapses or goes to the parent. Zoom: Ctrl+wheel, Ctrl+= / Ctrl+-,
+Ctrl+0 resets (page zoom in x1.2^0.5 steps, kept across launches like markdown-viewer; a `zoom N%`
+status segment shows while zoomed and resets on click). The status bar
 shows connection, instance, Unity version, session, the selected path, entries/s,
 entry counts and follow state.
 

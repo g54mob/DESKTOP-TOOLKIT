@@ -344,6 +344,14 @@
   #copy-progress.scanning .cp-fill { width: 30%; animation: cp-slide 1.1s ease-in-out infinite alternate; }
   @keyframes cp-slide { from { margin-left: 0; } to { margin-left: 70%; } }
 
+  /* -- pixel art off its drawn scales (page zoom, odd display scaling): image-set hands over the next
+     LARGER bitmap, so the browser has to shrink it -- nearest-neighbour then drops whole pixel rows
+     (a gear became a blob at 69 %). Shrinking is smooth; exact 1x / 1.25x / 1.5x / 2x stay 1:1, and
+     above 2x the 2x art is enlarged with hard pixels as everywhere else. -- */
+  @media (max-resolution: 0.99dppx), (min-resolution: 1.01dppx) and (max-resolution: 1.24dppx), (min-resolution: 1.26dppx) and (max-resolution: 1.49dppx), (min-resolution: 1.51dppx) and (max-resolution: 1.99dppx) {
+    .ico, .gut, .tab .dot.saved, .tab .x, .tab .badge::before, #disabled-note::before, #toolbar label.check input, .brand img, #empty img { image-rendering: auto; }
+  }
+
   /* -- narrow windows: secondary text folds away (never a control) -- */
   @media (max-width: 1000px) { .meta .ms { display: none; } #statusbar .seg.sess { display: none; } }
   /* -> a long file name keeps its end ("...ObjectTest.cs:68"): rtl box, ltr text, ellipsis on the left */
@@ -364,6 +372,9 @@
   #statusbar .busy { color: var(--warn-fg); }
   #statusbar .on { color: var(--ok); }
   #statusbar .bad { color: var(--err-fg); }
+  /* -> shown only while the page is zoomed; a click puts it back to 100 % */
+  #statusbar .seg.zoom { color: var(--text-bright); cursor: var(--cursor-pointer); }
+  #statusbar .seg.zoom:hover { background: var(--face-hi); }
 
   /* -- popover, context menu, toasts -- */
   .floating { position: fixed; z-index: 10; min-width: 220px; padding: 3px; background: var(--face); box-shadow: var(--bevel-out), 4px 4px 0 var(--shadow-drop); }
@@ -446,7 +457,7 @@
         <li>Call <code>CCON.Log(anyObject, "label")</code> from any script, on any thread.<span class="sub">Every Debug.Log line is mirrored here too.</span></li>
         <li>Click a row to expand one level; click <code>(...)</code> to run a getter.<span class="sub">Getters never run on their own. Each Unity instance gets its own tab.</span></li>
       </ol>
-      <div class="hint"><b>Ctrl+F</b> filter &#183; <b>Ctrl+L</b> clear &#183; <b>End</b> follow &#183; <b>Arrows</b> walk the tree &#183; <b>F2</b> next favourite</div>
+      <div class="hint"><b>Ctrl+F</b> filter &#183; <b>Ctrl+L</b> clear &#183; <b>End</b> follow &#183; <b>Arrows</b> walk the tree &#183; <b>F2</b> next favourite &#183; <b>Ctrl+wheel</b> zoom</div>
     </div>
   </main>
   <div id="prompt" title="Run ClassName.CCONIns.Method(args) in Unity, Play mode (Enter). Up/Down: history, Tab: complete."><span class="caret">&gt;</span><input id="prompt-input" type="text" spellcheck="false" autocomplete="off" placeholder="ClassName.CCONIns.Method();"><span id="prompt-hint"></span></div>
