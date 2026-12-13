@@ -700,6 +700,9 @@ Rules with teeth, learned the hard way:
 
 ## Unity3DCustomConsole
 
+**Start with `Unity3DCustomConsole/GOAL.md`** (purpose, every path incl. the `WORKSPACE/UPM` copy,
+architecture of app + package, verification, rules, decisions).
+
 Chrome-DevTools-style console for Unity: `CCON.Log(anyObject)` in a game shows a
 row that expands lazily, one level per click. Electron app + a local UPM package
 (`unity-package/`, `com.space_upm.custom_console`, C# 7.0) + a dotnet harness for
@@ -833,6 +836,25 @@ deviations: its `README.md`. Rules with teeth:
   by explicit user request (WORKSPACE conventions prefer Get/Is methods: deviation accepted for
   the facade). No caller info on properties -> call site from StackTrace, only while
   a stop is pending; `<Name>d__N.MoveNext` frames are shown as `Name` (live: `Initialize (eval.cs:3)`).
+- **Unity rich text in messages** (user, 2026-12-13; advent logs 151 `.colorTag()` calls): renderer
+  `richLines` parses color / b / i into DOM spans (no innerHTML; colors only from Unity's name
+  table or a validated #hex), carries open tags across lines, drops size / material / quad (the
+  virtual list needs one row height), leaves unknown tags literal. Only message text (string
+  entries, Debug.Log mirror) -- never object previews / string field values. Harness A14n.
+- **`string.Tag()` + `RichTag`** (user, 2026-12-13): CoreLogic `RichText`; enum named `RichTag`,
+  not the requested `TagType` (workspace projects reserve `TagType` for Unity tags -> ambiguity
+  with `using SPACE_UPM.CustomConsole`). Viewer renders u / s too. **Favourites**: `tab.FAV` Set,
+  memory only, cleared by Clear and by the entry cap; star column (16 px, left of the gutter),
+  Shift+F on the selected row (in the filter / prompt it stays a capital F), right-click; F2 jumps.
+  Traps: the row class must not reuse the cell class (`.fav` on the row hid the whole row) -> `faved`;
+  never name a cell `btn` -- `.btn` is the global dialog-button style (padding + bevel) -> `star`.
+  Harness A14o / A14p / A14q.
+- **Readable stack traces** (user, 2026-12-13): renderer `parseFrame` reads Unity (`NS.Class:Method (args)
+  (at file:line)`), exception (`NS.Class.Method (...)`) and .NET (`at X in path:line N`) frames;
+  `<hash>:0` = no source; engine = no file or UnityEngine / UnityEditor / Unity. / System / Mono;
+  `<Logic>d__2` and `<<Name>>d__0` (async, seen live) read as the method. Default view folds
+  engine runs, tags the origin (first non-package source frame); raw view per entry. Harness A14r;
+  parser also run on real Debug.LogException / LogError stacks captured from advent.
 - **Trap: anchor-based edits can match twice.** A replace anchored on `  mirrorBox.addEventListener`
   also matched inside `setFilter()` and pasted listener code into it (every level click added a
   listener). Anchor on a unique line; after scripted edits grep that each inserted block occurs once.
@@ -842,8 +864,8 @@ deviations: its `README.md`. Rules with teeth:
 - **Two package copies**: develop in `unity-package/` (the `_harness` compiles it);
   projects install `WORKSPACE/UPM/com.space_upm.custom_console/`. `node tools/upm-sync.js`
   (dry run, exit 1 = drift; `--write` copies, `.meta` files flow to the side lacking one).
-- Verify: `node --check`; `_harness` `dotnet run -- test` (165 checks, compile items
-  20); `tools/harness.js` (63 checks: phase A fake Unity 47 + phase C headless 16;
+- Verify: `node --check`; `_harness` `dotnet run -- test` (166 checks, compile items
+  22); `tools/harness.js` (68 checks: phase A fake Unity 52 + phase C headless 16;
   phase B with `--unity-project` against the advent Editor in `custom-console-test.unity`);
   `tools/shoot.js --tag x` (15 states, `report.json` pass = zero console errors). All must
   print ALL PASS.

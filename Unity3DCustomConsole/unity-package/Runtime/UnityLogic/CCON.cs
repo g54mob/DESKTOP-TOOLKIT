@@ -21,6 +21,7 @@ namespace SPACE_UPM.CustomConsole
             "IsEnabled()                     logging on? -- after Disable()\n" +
             "IsConnected()                   viewer open? -- skip expensive logs when nobody watches\n" +
             "SetPort(port)                   other viewer port (default 47321) -- second viewer\n" +
+            "\"text\".Tag(\"lime\", RichTag.bold) rich-text tags (color name / #hex, bold, italic, underline, strike) -- CCON.Log, Debug.Log\n" +
             "Help()                          this list\n" +
             "static T CCONIns; Awake() => CCONIns = this;   prompt runs T.CCONIns.Method(args) -- Play mode\n" +
             "Details: API.md in the package";

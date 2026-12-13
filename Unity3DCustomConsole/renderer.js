@@ -75,7 +75,7 @@
       key, title, sub, project: "", platform: "", isEditor: false, unityVersion: "",
       connId: null, connected: false, session: null, saved: false,
       entries: [], rows: [], counts: { log: 0, warn: 0, error: 0 },
-      scrollTop: 0, follow: true, dirty: true, lastRowSession: null, rateWindow: [],
+      scrollTop: 0, follow: true, dirty: true, lastRowSession: null, rateWindow: [], FAV: new Set(),
     };
   }
 
@@ -95,9 +95,51 @@
   }
 
   // -- Entries --------------------------------------------------------------------
+  // -- Stack traces: readable frames (default) and the raw text ----------------------------
+  // engine / runtime frames fold into one row; frames without source ("<hash>:0") count as engine
+  const ENGINE_NS = /^(UnityEngine|UnityEditor|Unity\.|System|Mono|SPACE_UPM\.CustomConsole)[.:]/;
+
+  function parseFrame(raw) {
+    const text = raw.trim();
+    let method = text;
+    let file = null;
+    let line = 0;
+    let m = /^(.*?)\s*\(at (.+):(\d+)\)$/.exec(text);
+    if (m) [method, file, line] = [m[1], m[2], +m[3]];
+    else if ((m = /^at (.+?) in (.+):line (\d+)$/.exec(text))) [method, file, line] = [m[1], m[2].replace(/\\/g, "/"), +m[3]];
+    else method = text.replace(/^at /, "");
+    if (file && /^<[0-9a-f]*>$/i.test(file)) file = null;
+    // -> "NS.Class:Method (args)" (Unity), "NS.Class.Method (args)" (exceptions), "Class.Method()" (.NET)
+    const call = method.replace(/\s*\(.*$/, "");
+    const cut = Math.max(call.lastIndexOf(":"), call.lastIndexOf("."));
+    let owner = cut > 0 ? call.slice(0, cut) : "";
+    let name = cut > 0 ? call.slice(cut + 1) : call;
+    // -> coroutine / iterator body "Class+<Logic>d__2:MoveNext" reads as "Logic"
+    // -> "<Logic>d__2" (iterator) and "<<Initialize>>d__0" (async) alike
+    const iter = /<+([^<>]+)>+d__\d+$/.exec(owner);
+    if (iter && name === "MoveNext") {
+      name = iter[1];
+      owner = owner.slice(0, iter.index).replace(/[+/]$/, "");
+    }
+    return {
+      raw: text, file, line, name, owner: owner.split(/[.+/]/).pop() || "", isIter: !!iter,
+      isEngine: !file || ENGINE_NS.test(call), isPackage: !!file && /^Packages\/|\/PackageCache\//.test(file),
+    };
+  }
+
+  const parseStack = (stack) => (stack || "").split("\n").filter((l) => l.trim()).map(parseFrame);
+  // -> origin = the first frame in your own code (Assets/), else the first frame with a source
+  function originOf(FRAME) {
+    const own = FRAME.findIndex((f) => !f.isEngine && !f.isPackage);
+    return own >= 0 ? own : FRAME.findIndex((f) => !f.isEngine);
+  }
+  const stackFrames = (e) => e.frames || (e.frames = parseStack(e.stack));
+  const stackOrigin = (e) => (e.origin !== undefined ? e.origin : (e.origin = originOf(stackFrames(e))));
+
   function firstSource(stack) {
-    const m = /\(at ([^)]*?):(\d+)\)/.exec(stack || "");
-    return m ? baseName(m[1]) + ":" + m[2] : "";
+    const FRAME = parseStack(stack);
+    const f = FRAME[originOf(FRAME)];
+    return f ? baseName(f.file) + ":" + f.line : "";
   }
 
   function makeRootNode(e) {
@@ -151,7 +193,8 @@
   }
 
   function searchText(e) {
-    if (e.search === null) e.search = (e.label + "\n" + (e.text !== undefined ? e.text : e.root.preview) + "\n" + e.root.type).toLowerCase();
+    // -> the filter matches what is shown: rich-text tags removed
+    if (e.search === null) e.search = (e.label + "\n" + (e.text !== undefined ? plainText(e) : e.root.preview) + "\n" + e.root.type).toLowerCase();
     return e.search;
   }
 
@@ -166,7 +209,10 @@
 
   function dropOldest(tab, n) {
     const gone = tab.entries.splice(0, n);
-    for (const e of gone) tab.counts[e.level]--;
+    for (const e of gone) {
+      tab.counts[e.level]--;
+      tab.FAV.delete(e);
+    }
     releaseEntries(tab, gone);
     tab.dirty = true;
   }
@@ -204,8 +250,21 @@
       for (let i = 1; i < lines.length; i++) rows.push({ k: "line", e, i });
     }
     if (e.stackOpen) {
-      if (!e.stackLines) e.stackLines = e.stack.split("\n").filter((l) => l.trim());
-      for (let i = 0; i < e.stackLines.length; i++) rows.push({ k: "stack", e, i });
+      const FRAME = stackFrames(e);
+      if (e.stackRaw || stackOrigin(e) < 0) {
+        if (!e.stackLines) e.stackLines = e.stack.split("\n").filter((l) => l.trim());
+        for (let i = 0; i < e.stackLines.length; i++) rows.push({ k: "stack", e, i });
+      } else {
+        for (let i = 0; i < FRAME.length; ) {
+          if (!FRAME[i].isEngine) rows.push({ k: "frame", e, i: i++ });
+          else {
+            let j = i;
+            while (j < FRAME.length && FRAME[j].isEngine) j++;
+            rows.push({ k: "frames", e, from: i, to: j });
+            i = j;
+          }
+        }
+      }
     }
     if (e.node.expanded) pushChildren(rows, e, e.node);
   }
@@ -223,6 +282,7 @@
 
   function makeRowEl() {
     const r = el("div", "row");
+    r.fav = r.appendChild(el("span", "fav"));
     r.gut = r.appendChild(el("span", "gut"));
     r.ind = r.appendChild(el("span", "ind"));
     r.dis = r.appendChild(el("span", "dis"));
@@ -300,6 +360,73 @@
     if (at < text.length) target.appendChild(document.createTextNode(text.slice(at)));
   }
 
+  // -- Unity rich text in messages ("x".colorTag("red"), "x".Tag(RichTag.bold), <b> <i> <u> <s>) --
+  // Unity's named colors (Rich Text manual); anything else must be #rgb / #rgba / #rrggbb / #rrggbbaa
+  const UNITY_COLORS = {
+    aqua: "#00ffff", black: "#000000", blue: "#0000ff", brown: "#a52a2a", cyan: "#00ffff", darkblue: "#0000a0",
+    fuchsia: "#ff00ff", green: "#008000", grey: "#808080", gray: "#808080", lightblue: "#add8e6", lime: "#00ff00",
+    magenta: "#ff00ff", maroon: "#800000", navy: "#000080", olive: "#808000", orange: "#ffa500", purple: "#800080",
+    red: "#ff0000", silver: "#c0c0c0", teal: "#008080", white: "#ffffff", yellow: "#ffff00",
+  };
+  const RICH_RE = /<(\/?)(color|b|i|u|s|size|material)(?:=([^<>]*))?>|<quad\b[^<>]*>/gi;
+
+  function richColor(value) {
+    const v = String(value || "").trim().replace(/^["']|["']$/g, "").toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(UNITY_COLORS, v)) return UNITY_COLORS[v];
+    return /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(v) ? v : null;
+  }
+
+  // -> parsed once per entry: per line, [text, {color, b, i}] segments; open tags carry to later lines like Unity
+  function richLines(e) {
+    if (e.richLines) return e.richLines;
+    const stack = [];
+    const style = () => {
+      const s = { color: null, b: false, i: false, u: false, s: false };
+      for (const t of stack) if (t.tag === "color") s.color = t.color; else s[t.tag] = true;
+      return s;
+    };
+    e.richLines = textLines(e).map((line) => {
+      const segs = [];
+      let last = 0;
+      RICH_RE.lastIndex = 0;
+      for (let m = RICH_RE.exec(line); m; m = RICH_RE.exec(line)) {
+        const tag = m[2] ? m[2].toLowerCase() : "quad";
+        const isClose = m[1] === "/";
+        const color = tag === "color" && !isClose ? richColor(m[3]) : null;
+        const openAt = isClose ? stack.map((t) => t.tag).lastIndexOf(tag) : -1;
+        // -> a bad color value or an unmatched closing color / b / i stays visible text, as in Unity
+        if ((tag === "color" && !isClose && !color) || (isClose && tag !== "size" && tag !== "material" && tag !== "quad" && openAt < 0)) continue;
+        if (m.index > last) segs.push([line.slice(last, m.index), style()]);
+        last = m.index + m[0].length;
+        // -> size / material / quad are dropped: rows keep one height (the list is virtualized)
+        if (tag === "size" || tag === "material" || tag === "quad") continue;
+        if (isClose) stack.splice(openAt, 1);
+        else stack.push({ tag, color });
+      }
+      if (last < line.length) segs.push([line.slice(last), style()]);
+      return segs;
+    });
+    return e.richLines;
+  }
+
+  const hasRich = (e) => e.text !== undefined && (e.isRich !== undefined ? e.isRich
+    : (e.isRich = e.text.indexOf("<") >= 0 && richLines(e).some((segs, i) => segs.length !== 1 || segs[0][0] !== textLines(e)[i])));
+  const plainText = (e) => (hasRich(e) ? richLines(e).map((segs) => segs.map((s) => s[0]).join("")).join("\n") : e.text);
+
+  function appendRich(parent, segs, mark) {
+    for (const [text, st] of segs) {
+      if (!st.color && !st.b && !st.i && !st.u && !st.s) {
+        appendText(parent, "", text, mark);
+        continue;
+      }
+      const span = parent.appendChild(el("span", "rt" + (st.b ? " rt-b" : "") + (st.i ? " rt-i" : "")));
+      if (st.color) span.style.color = st.color;
+      // -> <u> and <s> can be on together: one text-decoration-line with both values
+      if (st.u || st.s) span.style.textDecorationLine = [st.u ? "underline" : "", st.s ? "line-through" : ""].join(" ").trim();
+      appendText(span, "", text, mark);
+    }
+  }
+
   function fillTokens(span, text, mark) {
     span.textContent = "";
     for (const [cls, part] of previewTokens(text)) appendText(span, cls, part, mark);
@@ -327,6 +454,10 @@
     const e = entryOf(row);
     const live = isLive(tab, e);
     let cls = "row";
+    r.fav.textContent = "";
+    r.fav.className = "fav";
+    r.fav.title = "";
+    r.title = "";
     if (e.level !== "log" && row.k !== "sep") cls += " lv-" + e.level;
     if (!live && !tab.saved && row.k !== "sep") cls += " stale";
     if (row === selectedRow) cls += " sel";
@@ -342,11 +473,21 @@
       r.dis.textContent = e.node.child ? (e.node.expanded ? TRI_DOWN : TRI_RIGHT) : multi ? (e.textOpen ? TRI_DOWN : TRI_RIGHT) : "";
       r.nm.className = "nm lbl";
       if (e.label && !e.label.startsWith("Debug.")) appendText(r.nm, "", e.label, mark);
-      if (e.text !== undefined) appendText(r.val, "", e.textOpen ? textLines(e)[0] : entryMessage(e), mark);
+      if (e.text !== undefined && hasRich(e)) {
+        appendRich(r.val, richLines(e)[0], mark);
+        if (!e.textOpen && isMultiLine(e)) appendText(r.val, "", " \u2026", mark);
+      } else if (e.text !== undefined) appendText(r.val, "", e.textOpen ? textLines(e)[0] : entryMessage(e), mark);
       else fillTokens(r.val, e.root.preview, mark);
       if (!live && !tab.saved && e.node.child) r.extra.appendChild(el("span", "tag", "stale"));
       // -> LogSnapshot rows hold copies taken at log time: expanding shows that instant, not now
       if (e.snap) r.extra.appendChild(el("span", "tag", "snapshot")).title = e.snap + " -- values as they were when logged";
+      // -> the left column: a faint outline star on hover / selection, a filled one when favourited
+      const isFav = tab.FAV.has(e);
+      if (isFav) cls += " faved";
+      r.fav.textContent = isFav ? "\u2605" : "\u2606";
+      // -> "star", not "btn": .btn is the global dialog-button style (padding + bevel)
+      r.fav.className = "fav star" + (isFav ? " on" : "");
+      r.fav.title = isFav ? "Remove favourite (Shift+F)" : "Favourite (Shift+F) -- F2 jumps between favourites";
       const parts = [];
       if (e.root.unity && live) parts.push(["ping", "ping", "Select in the Unity Editor"]);
       if (e.label.startsWith("Debug.")) parts.push(["origin", "unity"]);
@@ -387,10 +528,35 @@
         r.val.textContent = line.slice(at);
       }
       setMeta(r, []);
+    } else if (row.k === "frame") {
+      cls += " stack";
+      resetCells(r, INDENT);
+      const f = stackFrames(e)[row.i];
+      const slash = f.file.lastIndexOf("/");
+      r.nm.className = "nm fpath";
+      if (slash >= 0) r.nm.appendChild(el("span", "fdir", f.file.slice(0, slash + 1)));
+      r.nm.appendChild(el("span", "ffile", f.file.slice(slash + 1)));
+      r.nm.appendChild(el("span", "fline", ":" + f.line));
+      r.val.className = "val fcall";
+      r.val.appendChild(el("span", "fmeth", f.name + "()" + (f.isIter ? " coroutine" : "")));
+      if (f.owner) r.val.appendChild(el("span", "fowner", "  " + f.owner));
+      if (row.i === stackOrigin(e)) r.extra.appendChild(el("span", "tag origin", "origin")).title = "First frame in your code: where it happened";
+      if (f.isPackage) cls += " pkg";
+      r.title = "Click: copy " + framePath(tab, f) + ":" + f.line;
+      setMeta(r, []);
+    } else if (row.k === "frames") {
+      cls += " stack";
+      resetCells(r, INDENT);
+      const GROUP = stackFrames(e).slice(row.from, row.to);
+      const names = GROUP.slice(0, 2).map((f) => (f.owner ? f.owner + "." : "") + f.name).join(", ") + (GROUP.length > 2 ? ", ..." : "");
+      r.val.className = "val fgroup";
+      r.val.textContent = "\u22ef " + GROUP.length + " Unity / engine frame" + (GROUP.length > 1 ? "s" : "") + " (" + names + ") -- click for the raw stack trace";
+      setMeta(r, []);
     } else if (row.k === "line") {
       cls += " line";
       resetCells(r, 0);
-      appendText(r.val, "", textLines(e)[row.i], mark);
+      if (hasRich(e)) appendRich(r.val, richLines(e)[row.i], mark);
+      else appendText(r.val, "", textLines(e)[row.i], mark);
       setMeta(r, []);
     } else if (row.k === "sep") {
       cls += " sep";
@@ -586,6 +752,27 @@
         return n;
       }
     );
+  }
+
+  // -> absolute path: Unity frames are project-relative ("Assets/..."); the tab knows the project root
+  function framePath(tab, f) {
+    if (/^([A-Za-z]:)?\//.test(f.file) || !tab || !tab.project) return f.file;
+    return tab.project.replace(/\/+$/, "") + "/" + f.file;
+  }
+
+  function copyFrameLocation(e, i) {
+    const f = stackFrames(e)[i];
+    if (!f || !f.file) return;
+    const where = framePath(tabOfEntry(e), f) + ":" + f.line;
+    api.copyText(where).then(() => toast("Copied " + where));
+  }
+
+  function toggleRawStack(e) {
+    if (!e.stack) return;
+    holdPosition(tabOfEntry(e));
+    e.stackRaw = !e.stackRaw;
+    e.stackOpen = true;
+    markDirty(tabOfEntry(e));
   }
 
   function toggleStack(e) {
@@ -888,6 +1075,8 @@
     const counts = tab ? tab.counts : { log: 0, warn: 0, error: 0 };
     for (const level of ["log", "warn", "error"]) $("count-" + level).textContent = counts[level].toLocaleString("en-US");
     followBtn.classList.toggle("on", !!tab && tab.follow);
+    $("fav-count").textContent = tab ? tab.FAV.size : 0;
+    $("btn-fav").classList.toggle("on", !!tab && tab.FAV.size > 0);
     const note = $("disabled-note");
     note.hidden = !(tab && tab.connected && tab.isDisabled);
     if (!note.hidden) note.textContent = "CCON Is Disabled -- " + baseName(tab.project) + " ignores CCON.Log / Warn / Error / LogSnapshot and the Debug.Log mirror until CCON.Enable()";
@@ -1023,9 +1212,12 @@
       if (n.child && n.child.unity && live) addMenuItem(menu, "Ping in Unity Editor", "", () => pingNode(n));
     }
     menu.appendChild(el("div", "mi-sep"));
+    addMenuItem(menu, tab.FAV.has(e) ? "Remove favourite" : "Favourite", "Shift+F", () => toggleFavourite(e));
     addMenuItem(menu, "Copy message", "", () => api.copyText(e.text !== undefined ? e.text : e.root.preview).then(() => toast("Copied message")));
     addMenuItem(menu, "Copy stack trace", "", () => api.copyText(e.stack).then(() => toast("Copied stack trace")), !!e.stack);
     addMenuItem(menu, e.stackOpen ? "Hide stack trace" : "Show stack trace", "", () => toggleStack(e), !!e.stack);
+    addMenuItem(menu, e.stackRaw ? "Readable stack trace" : "Raw stack trace", "", () => toggleRawStack(e), !!e.stack && stackOrigin(e) >= 0);
+    addMenuItem(menu, "Copy source location", "", () => copyFrameLocation(e, stackOrigin(e)), !!e.stack && stackOrigin(e) >= 0);
     addMenuItem(menu, "Collapse entry", "", () => collapseAll(e), e.node.expanded);
     placeFloating(menu, x, y);
   }
@@ -1288,12 +1480,15 @@
     if (!row) return;
     select(row);
     const t = ev.target;
+    if (t.classList.contains("fav") && t.classList.contains("star")) return toggleFavourite(entryOf(row));
     const n = nodeOf(row);
     if (t.classList.contains("ping") && n) return pingNode(row.isEntry ? row.node : n);
     if (t.classList.contains("src")) return toggleStack(entryOf(row));
     if (t.classList.contains("same") && n) return jumpToAncestor(n, n.sameAs);
     if (!n) {
-      if (row.k === "stack") toggleStack(row.e);
+      if (row.k === "frame") copyFrameLocation(row.e, row.i);
+      else if (row.k === "frames") toggleRawStack(row.e);
+      else if (row.k === "stack") toggleStack(row.e);
       else if (row.k === "line") toggleText(row.e);
       return;
     }
@@ -1441,11 +1636,41 @@
     releaseEntries(tab, tab.entries);
     tab.entries = [];
     tab.counts = { log: 0, warn: 0, error: 0 };
+    // -> favourites are a temporary bookmark: Clear removes them with their entries
+    tab.FAV.clear();
     selectedRow = null;
     markDirty(tab);
     refreshChrome();
   }
 
+  function toggleFavourite(e) {
+    const tab = e ? tabOfEntry(e) : null;
+    if (!tab) return;
+    if (tab.FAV.has(e)) tab.FAV.delete(e);
+    else tab.FAV.add(e);
+    scheduleRender();
+    refreshChrome();
+  }
+
+  // -> next / previous favourite among the rows the filter shows, wrapping around
+  function jumpToFavourite(dir) {
+    const tab = activeTab();
+    if (!tab || !tab.FAV.size) return toast("No favourites -- click the star left of a row, Shift+F, or right-click -> Favourite");
+    const IDX = [];
+    tab.rows.forEach((row, i) => row.isEntry && tab.FAV.has(row) && IDX.push(i));
+    if (!IDX.length) return toast(tab.FAV.size + " favourite(s) hidden by the filter");
+    const at = selectedRow ? tab.rows.indexOf(selectedRow) : -1;
+    let k = dir > 0 ? IDX.findIndex((i) => i > at) : IDX.map((i) => i < at).lastIndexOf(true);
+    if (k < 0) k = dir > 0 ? 0 : IDX.length - 1;
+    const index = IDX[k];
+    setFollow(false);
+    selectedRow = tab.rows[index];
+    setScrollTop(Math.max(0, index * ROW_H - Math.floor(viewport.clientHeight / 3)));
+    scheduleRender();
+    toast("Favourite " + (k + 1) + " / " + IDX.length);
+  }
+
+  $("btn-fav").addEventListener("click", (ev) => jumpToFavourite(ev.shiftKey ? -1 : 1));
   followBtn.addEventListener("click", () => setFollow(!(activeTab() && activeTab().follow)));
   $("btn-clear").addEventListener("click", clearTab);
   $("btn-save").addEventListener("click", saveSession);
@@ -1481,12 +1706,23 @@
       filterEl.select();
       return;
     }
+    if (ev.key === "F2") {
+      ev.preventDefault();
+      jumpToFavourite(ev.shiftKey ? -1 : 1);
+      return;
+    }
     if (ev.ctrlKey && ev.key.toLowerCase() === "l") {
       ev.preventDefault();
       clearTab();
       return;
     }
     if (typing) return;
+    // -> Shift+F on a selected row favourites it; in the filter / prompt (typing, above) it stays a capital F
+    if (ev.shiftKey && !ev.ctrlKey && !ev.altKey && !ev.metaKey && ev.key === "F" && selectedRow) {
+      ev.preventDefault();
+      toggleFavourite(entryOf(selectedRow));
+      return;
+    }
     // -> like a browser console: typing anywhere starts a prompt line
     if (ev.key.length === 1 && ev.key !== " " && !ev.ctrlKey && !ev.altKey && !ev.metaKey && !promptEl.closest("#prompt").matches("body.no-tab #prompt, body.saved-tab #prompt")) {
       promptEl.focus();
@@ -1575,6 +1811,28 @@
     entry: (label, tabKey) => {
       const e = findEntry(label, tabKey);
       return e ? summarizeEntry(e, tabOfEntry(e)) : null;
+    },
+    favourite: (label, tabKey) => {
+      const e = findEntry(label, tabKey);
+      if (e) toggleFavourite(e);
+      return e ? tabOfEntry(e).FAV.has(e) : null;
+    },
+    favourites: (tabKey) => {
+      const tab = tabKey ? tabs.get(tabKey) : activeTab();
+      return tab ? [...tab.FAV].map((e) => e.label) : [];
+    },
+    openStack: (label, isRaw, tabKey) => {
+      const e = findEntry(label, tabKey);
+      if (!e) return null;
+      e.stackOpen = true;
+      e.stackRaw = !!isRaw;
+      markDirty(tabOfEntry(e));
+      return { src: e.src, origin: stackOrigin(e), frames: stackFrames(e).map((f) => [f.file, f.line, f.name, f.owner, f.isEngine, f.isPackage]) };
+    },
+    selectedLabel: () => (selectedRow ? entryOf(selectedRow).label : null),
+    rich: (label, tabKey) => {
+      const e = findEntry(label, tabKey);
+      return e && e.text !== undefined ? { isRich: hasRich(e), lines: richLines(e), plain: plainText(e) } : null;
     },
     expand: async (label, pathNames, tabKey) => {
       const n = await walkPath(label, pathNames || [], tabKey);

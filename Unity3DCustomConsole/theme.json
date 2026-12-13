@@ -27,6 +27,7 @@
     "--red": "#ff6b6b",
     "--ok": "#5cc47a",
     "--off": "#5f5f5f",
+    "--fav": "#f2c94c",
     "--warn-fg": "#e8b44c",
     "--warn-bg": "#29231a",
     "--warn-line": "#4a3d1f",

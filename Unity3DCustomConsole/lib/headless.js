@@ -144,10 +144,15 @@ function startHeadless({ server, logPath, controlPort, onQuit, isGui }) {
     });
   }
 
+  const srcOf = (stack) => {
+    const ALL = [...String(stack || "").matchAll(/\(at ([^)<>]+):(\d+)\)/g)].map((m) => m[1] + ":" + m[2]);
+    return ALL.find((s) => !s.startsWith("Packages/")) || ALL[0] || "";
+  };
   const summarize = (e) => ({
     entryId: e.entryId, project: projectOf(e.connId), label: e.label, level: e.level, time: new Date(e.time).toISOString(), stale: !isLive(e),
     type: e.root.type, preview: e.text !== undefined ? e.text : e.root.preview, handle: e.root.handle, hasChildren: e.root.hasChildren,
-    src: (/\(at ([^)]+)\)/.exec(e.stack || "") || [])[1] || "",
+    // -> first source in the project's own code (skip Packages/ and "<hash>:0" frames without source)
+    src: srcOf(e.stack),
     snap: e.snap,
   });
   const summarizeItem = (it) => ({ name: it.name, kind: it.kind, type: it.type, preview: it.preview, hasChildren: !!(it.child && it.child.hasChildren), error: it.error || undefined, truncated: it.truncated || undefined });

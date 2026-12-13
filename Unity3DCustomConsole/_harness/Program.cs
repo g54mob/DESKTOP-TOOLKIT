@@ -445,6 +445,37 @@ public static class Program
         Check("Stop_RequestSeenThenExpires", isIdle && reply == "" && isInner && isInnerFirst && isOuterFirst && isWalkFirst && !isWalkSecond && isClearedAfterSeen && keptUnseen == null && isKeptUnseen && !s.IsStopPending(), summary);
         Check("Stop_SummaryNamesEverySite", summary == "Stop loops ended -- CCON.ShouldStop() was seen at Inner (Grid.cs:20) x1, Outer (Grid.cs:12) x1, Walk (Tree.cs:40) x3" && expiredUnseen == "Stop loops: nothing checked CCON.ShouldStop() within 2 s -- no loop was stopped", expiredUnseen);
     }
+    /// <summary>string.Tag().</summary>
+    static void Rich_Tag()
+    {
+        string[] GOT =
+        {
+            "hp".Tag("lime"),
+            "hp".Tag("#0A0B0C"),
+            "hp".Tag("#a0b12c", RichTag.bold),
+            "hp".Tag(RichTag.bold, RichTag.italic, RichTag.underline, RichTag.strikethrough),
+            "hp".Tag(RichTag.cyan),
+            "hp".Tag("Lime"),
+            "hp".Tag("nope", RichTag.bold),
+            "hp".Tag("#12"),
+            ((string)null).Tag(RichTag.red),
+        };
+        string[] WANT =
+        {
+            "<color=lime>hp</color>",
+            "<color=#0A0B0C>hp</color>",
+            "<color=#a0b12c><b>hp</b></color>",
+            "<s><u><i><b>hp</b></i></u></s>",
+            "<color=cyan>hp</color>",
+            "<color=lime>hp</color>",
+            "<b>hp</b>",
+            "hp",
+            "<color=red></color>",
+        };
+        int bad = Enumerable.Range(0, WANT.Length).FirstOrDefault(i => GOT[i] != WANT[i]) ;
+        bool isAll = Enumerable.Range(0, WANT.Length).All(i => GOT[i] == WANT[i]);
+        Check("Rich_Tag", isAll, isAll ? string.Join(" | ", GOT.Take(4)) : "#" + bad + " got " + GOT[bad] + " want " + WANT[bad]);
+    }
     /// <summary>Over() counter.</summary>
     static void Over_SiteBudget()
     {
@@ -783,6 +814,7 @@ public static class Program
         Guard(Commands_ParseRegistryCall);
         Guard(Flood_BudgetPerSecond);
         Guard(Stop_RequestSeenThenExpires);
+        Guard(Rich_Tag);
         Guard(Over_SiteBudget);
         Guard(Over_IdSharesBudget);
         Guard(OverTime_Budget);

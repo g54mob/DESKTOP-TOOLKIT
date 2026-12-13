@@ -26,6 +26,7 @@ Every call is safe from any thread and never throws into your code.
 | `CCON.IsEnabled()` | `false` between `Disable()` and `Enable()` |
 | `CCON.IsConnected()` | `true` while the viewer app is connected |
 | `CCON.SetPort(port)` | reconnect to a viewer on another port |
+| `"text".Tag(...)` | wraps text in rich-text tags: `Tag("lime")`, `Tag("#a0b12c")`, `Tag(RichTag.bold, RichTag.underline)` |
 | `CCON.Help()` | logs this API as a one-line-per-call cheat sheet (row `CCON.Help`) |
 | `static T CCONIns` (your class) | lets the viewer call `T.CCONIns.Method(args)` in Play mode |
 
@@ -257,6 +258,26 @@ it. Handy when you forget a name; removed from Release builds like `Log`.
 ```csharp
 CCON.Help();
 ```
+
+## Tag (string extension)
+
+```csharp
+public static string Tag(this string text, params RichTag[] TAG)
+public static string Tag(this string text, string color, params RichTag[] TAG)
+```
+
+Wraps text in Unity rich-text tags for `CCON.Log` and `Debug.Log`. `color`: one of Unity's named
+colors (`"lime"`, `"cyan"`, any case) or `#rgb` / `#rgba` / `#rrggbb` / `#rrggbbaa`; an invalid
+color is left out (no broken tag). `RichTag`: `bold`, `italic`, `underline`, `strikethrough` and
+the same named colors. Each tag wraps the previous result (the last one is outermost).
+
+```csharp
+CCON.Log("hp ".Tag(RichTag.bold, RichTag.lime) + "mana".Tag("#a0b12c", RichTag.italic), "stats");
+Debug.Log("[save] ".Tag("cyan") + "done".Tag(RichTag.underline));
+```
+
+The CCON viewer renders color, bold, italic, underline and strikethrough. Unity's own console
+renders color, bold and italic; it shows `<u>` / `<s>` as raw text.
 
 ## Calling your methods from the viewer: `CCONIns`
 

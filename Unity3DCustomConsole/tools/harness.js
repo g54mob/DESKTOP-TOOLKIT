@@ -241,6 +241,79 @@ async function phaseA() {
     const stopTabs = await J("JSON.stringify([__ccon.state().active, __ccon.state().tabs.map(t => [t.key, t.connected, t.saved])])");
     const stopSent = await waitFor(() => (fake.received.filter((r) => r.op === "stop").length === stopsBefore + 1 ? true : null), 3000, "stop sent " + stopTabs);
     check("A14m Stop loops button sends one stop request", stopSent === true);
+    // Unity rich text in messages: color / b / i rendered, other text and bad tags literal, filter on visible text.
+    fake.log("<color=red>boom</color> <b>bold</b> List<int> <color=nope>x</color> </i> <color=#00ff00>multi\nline two</color> <size=30>big</size>", "rich.msg", "log", "");
+    await waitFor(() => J("__ccon.entry('rich.msg')"), 3000, "rich entry");
+    const richIdx = await J("__ccon.rowIndex('rich.msg')");
+    await J("__ccon.scrollToRow(" + richIdx + ")");
+    const rowDom = () => J("(() => { const r = [...document.querySelectorAll('.row')].find(x => +x.dataset.idx === " + richIdx + "); const v = r && r.querySelector('.val'); return v ? { text: v.textContent, spans: [...v.querySelectorAll('.rt')].map(s => [s.textContent, s.style.color, s.classList.contains('rt-b')]) } : null; })()");
+    const richRow = await waitFor(rowDom, 3000, "rich row");
+    const rich = await J("__ccon.rich('rich.msg')");
+    await J("__ccon.setFilter('boom bold')");
+    const visibleAfterFilter = await waitFor(async () => ((await J("__ccon.rowIndex('rich.msg')")) >= 0 ? 1 : null), 3000, "rich row kept by text filter").catch(() => -1);
+    await J("__ccon.setFilter('color=red')");
+    const hiddenByTagFilter = await waitFor(async () => ((await J("__ccon.rowIndex('rich.msg')")) < 0 ? -1 : null), 3000, "rich row hidden by tag filter").catch(() => 1);
+    await J("__ccon.setFilter('')");
+    await waitFor(async () => ((await J("__ccon.rowIndex('rich.msg')")) >= 0 ? 1 : null), 3000, "filter cleared");
+    const filterHit = visibleAfterFilter >= 0 && hiddenByTagFilter < 0;
+    // -> line 2 keeps the green opened on line 1 (Unity carries open tags across lines)
+    const carried = JSON.stringify(rich.lines[1][0]) === JSON.stringify(["line two", { color: "#00ff00", b: false, i: false, u: false, s: false }]);
+    const spans = JSON.stringify(richRow.spans);
+    check("A14n Unity rich text: color / b rendered, unknown + bad tags literal, filter matches visible text", /^boom bold List<int> <color=nope>x<\/color> <\/i> multi/.test(richRow.text) && spans.includes('["boom","rgb(255, 0, 0)",false]') && spans.includes('["bold","",true]') && spans.includes('["multi","rgb(0, 255, 0)",false]') && !/size/.test(richRow.text) && filterHit && carried && rich.isRich && rich.plain.startsWith("boom bold List<int>"), JSON.stringify({ visibleAfterFilter, hiddenByTagFilter, carried, isRich: rich.isRich }) + " | " + spans);
+    // Favourites: star two entries, F2 / the button cycle through them, Clear forgets them.
+    await J("__ccon.favourite('day06.board')");
+    await J("__ccon.favourite('rich.msg')");
+    const favCount = await J("document.getElementById('fav-count').textContent");
+    await J("document.getElementById('btn-fav').click()");
+    const firstJump = await J("__ccon.selectedLabel()");
+    await J("document.getElementById('btn-fav').click()");
+    const secondJump = await J("__ccon.selectedLabel()");
+    await J("document.getElementById('btn-fav').click()");
+    const wrapJump = await J("__ccon.selectedLabel()");
+    const favIdx = await J("__ccon.rowIndex('rich.msg')");
+    await J("__ccon.scrollToRow(" + favIdx + ")");
+    const starShown = await waitFor(() => J("(() => { const r = [...document.querySelectorAll('.row')].find(x => +x.dataset.idx === " + favIdx + "); return r && r.classList.contains('faved') && r.querySelector('.fav.on') && r.querySelector('.val').textContent.length > 0 && r.getBoundingClientRect().width > 200 ? true : null; })()"), 3000, "fav star");
+    await J("__ccon.favourite('day06.board')");
+    const afterUnstar = await J("__ccon.favourites()");
+    check("A14o favourites: star rows, the button cycles and wraps, unstar works", favCount === "2" && firstJump === "day06.board" && secondJump === "rich.msg" && wrapJump === "day06.board" && starShown === true && JSON.stringify(afterUnstar) === '["rich.msg"]', [favCount, firstJump, secondJump, wrapJump, JSON.stringify(afterUnstar)].join(" "));
+    // The star column toggles on click; Shift+F toggles the selected row; in the filter Shift+F is just 'F'.
+    const boardIdx = await J("__ccon.rowIndex('day06.board')");
+    await J("__ccon.scrollToRow(" + boardIdx + ")");
+    const starOf = "[...document.querySelectorAll('.row')].find(x => +x.dataset.idx === " + boardIdx + ").querySelector('.fav')";
+    await waitFor(() => J("(() => { try { return " + starOf + " ? true : null; } catch (e) { return null; } })()"), 3000, "star cell");
+    await J("(() => { const s = " + starOf + "; s.dispatchEvent(new MouseEvent('click', { bubbles: true })); return true; })()");
+    const afterStarClick = await J("__ccon.favourites()");
+    const starLook = await waitFor(() => J("(() => { const s = " + starOf + "; return s && s.classList.contains('on') ? [s.textContent, getComputedStyle(s).visibility] : null; })()"), 3000, "star on");
+    await J("document.getElementById('viewport').focus()");
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "F", code: "KeyF", modifiers: 8, windowsVirtualKeyCode: 70, text: "F" });
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "F", code: "KeyF", modifiers: 8, windowsVirtualKeyCode: 70 });
+    const afterShiftF = await J("__ccon.favourites()");
+    await J("(() => { const f = document.getElementById('filter'); f.value = ''; f.focus(); return true; })()");
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "F", code: "KeyF", modifiers: 8, windowsVirtualKeyCode: 70, text: "F" });
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "F", code: "KeyF", modifiers: 8, windowsVirtualKeyCode: 70 });
+    const filterTyped = await J("document.getElementById('filter').value");
+    const afterTyping = await J("__ccon.favourites()");
+    await J("__ccon.setFilter('')");
+    await J("document.getElementById('viewport').focus()");
+    check("A14q star column click + Shift+F toggle; Shift+F in the filter types F", JSON.stringify(afterStarClick.slice().sort()) === '["day06.board","rich.msg"]' && starLook[0] === "\u2605" && starLook[1] === "visible" && JSON.stringify(afterShiftF) === '["rich.msg"]' && filterTyped === "F" && JSON.stringify(afterTyping) === '["rich.msg"]', [JSON.stringify(afterStarClick), JSON.stringify(starLook), JSON.stringify(afterShiftF), filterTyped, JSON.stringify(afterTyping)].join(" "));
+    // Readable stack: user frames path-first, engine frames folded, origin tagged; raw view on request.
+    const errStack = [
+      "UnityEngine.Debug:LogError (object)",
+      "SPACE_ADVENT.Advent_Day_06_CCON:GetPath (SPACE_ADVENT.Advent_Day_06_CCON/Node,SPACE_ADVENT.Advent_Day_06_CCON/Node) (at Assets/Advent/day-06/Advent_Day_06_CCON.cs:104)",
+      "SPACE_ADVENT.Advent_Day_06_CCON+<Logic>d__2:MoveNext () (at Assets/Advent/day-06/Advent_Day_06_CCON.cs:37)",
+      "UnityEngine.SetupCoroutine:InvokeMoveNext (System.Collections.IEnumerator,intptr) (at <93e6391e4688454a985ab5dc6ed6bd98>:0)",
+      "SomePkg.Helper:Run () (at Packages/com.some.pkg/Runtime/Helper.cs:9)",
+    ].join("\n");
+    fake.log("NullReferenceException: Object reference not set", "stack.err", "error", errStack);
+    await waitFor(() => J("__ccon.entry('stack.err')"), 3000, "stack entry");
+    const parsed = await J("__ccon.openStack('stack.err', false)");
+    const errIdx = await J("__ccon.rowIndex('stack.err')");
+    await J("__ccon.scrollToRow(" + errIdx + ")");
+    const readRows = await waitFor(async () => { const T = []; for (let k = 1; k <= 5; k++) T.push(await J("__ccon.rowText(" + (errIdx + k) + ")")); return T.every((t) => t !== null) ? T : null; }, 3000, "stack rows");
+    await J("__ccon.openStack('stack.err', true)");
+    const rawRow = await waitFor(async () => { const t = await J("__ccon.rowText(" + (errIdx + 1) + ")"); return t && t.startsWith("UnityEngine.Debug:LogError") ? t : null; }, 3000, "raw row").catch(() => "(raw view not shown)");
+    const okRead = /^Assets\/Advent\/day-06\/Advent_Day_06_CCON\.cs:104GetPath\(\)  Advent_Day_06_CCONorigin/.test(readRows[1]) && /^\u22ef 1 Unity \/ engine frame \(Debug\.LogError\)/.test(readRows[0]) && /Advent_Day_06_CCON\.cs:37Logic\(\) coroutine/.test(readRows[2]) && /^\u22ef 1 Unity \/ engine frame \(SetupCoroutine\.InvokeMoveNext\)/.test(readRows[3]) && /^Packages\/com\.some\.pkg\/Runtime\/Helper\.cs:9Run\(\)  Helper$/.test(readRows[4]);
+    check("A14r readable stack: path:line first, origin tag, engine frames folded, coroutine named; raw view keeps the text", parsed.src === "Advent_Day_06_CCON.cs:104" && parsed.origin === 1 && okRead && /^UnityEngine\.Debug:LogError \(object\)/.test(rawRow), JSON.stringify([parsed.src, parsed.origin, okRead, rawRow, readRows[3], readRows[4]]));
 
     // Protocol robustness: none of these may reach the UI or kill the app.
     const invalidBefore = (await state()).invalid;
@@ -336,6 +409,13 @@ async function phaseA() {
     check("A27c session list reads title and entry count from the file head", listed.title === "FakeGame" && listed.count === savedTabEntries, q(listed) + " vs " + savedTabEntries);
 
     await screenshot(cdp, path.join(SHOTS, "phase-a.png"));
+    // Clear (top-left) forgets favourites with their entries.
+    const firstLabel = await J("(__ccon.entries()[0] || {}).label");
+    await J("__ccon.favourite(" + JSON.stringify(firstLabel) + ")");
+    const favBeforeClear = (await J("__ccon.favourites()")).length;
+    await J("document.getElementById('btn-clear').click()");
+    const favAfterClear = await J("[__ccon.favourites().length, document.getElementById('fav-count').textContent]");
+    check("A14p Clear removes favourites", favBeforeClear > 0 && favAfterClear[0] === 0 && favAfterClear[1] === "0", favBeforeClear + " -> " + JSON.stringify(favAfterClear));
     fake2.close();
     await waitFor(async () => !(await state()).tabs.find((t) => t.title === "OtherGame").connected, 5000, "disconnect");
     check("A28 disconnect shows on the tab", true);

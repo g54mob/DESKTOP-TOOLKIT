@@ -14,6 +14,8 @@ All notable changes to this package are documented here (Keep a Changelog, SemVe
 - `CCON.Over(limit, id = null)`: one-line loop / recursion guard per call site (or one shared budget per
   equal id; the id is any value: int, string, enum) (a new frame = a new run), includes
   Stop loops, error row `CCON.Over` on trip; works in Release builds.
+- `string.Tag(color, params RichTag[])` + `RichTag` enum: rich-text helper (named / hex colors, bold, italic,
+  underline, strikethrough); invalid colors are skipped.
 - `CCON.OverTime(seconds, id = null)`: time budget per call site / id, same run and report rules.
 - `CCON.ReqStop`: property form of `ShouldStop()` for loop conditions (`while (busy && !CCON.ReqStop)`).
 - Flood guard: 2000 log calls per second, the rest skipped and reported in one error row.

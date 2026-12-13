@@ -59,6 +59,7 @@ async function main() {
     fakes.push(fake);
     const s = sampleSpecs();
     fake.log("CCON_Test: Unity Debug.Log is mirrored (viewer connected: True)", "Debug.Log", "log", "UnityEngine.Debug:Log (object)\n" + unityStack(30));
+    fake.log("<color=orange>[C.Safe] Loop id: \"bfs\" at GetPath() line:57</color> exceeded <b>1000</b> iterations <color=lime>(rich text)</color> <u>underline</u> <s>strike</s> <color=#a0b12c><i>hex italic</i></color>", "Debug.Log", "log", "UnityEngine.Debug:Log (object)\n" + unityStack(31));
     fake.log(s.board, "day06.board", "log", unityStack(68));
     fake.log(s.dict, "dict", "log", unityStack(95));
     fake.log(s.big, "list1m", "log", unityStack(101));
@@ -78,6 +79,7 @@ async function main() {
     await J("__ccon.expand('day06.board', ['B_flat','[0]','pos'])");
     let idx = await J("__ccon.rowIndex('day06.board')");
     await J("__ccon.scrollToRow(" + (idx + 4) + ")");
+    await J("__ccon.favourite('day06.board')");
     await shot("02-tree-cycle", "Board<Node> expanded through NEIGHBOUR; the cycle back reads 'same as'");
 
     await J("__ccon.invoke('transform', [], 'position')");

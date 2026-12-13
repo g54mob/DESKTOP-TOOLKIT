@@ -159,6 +159,18 @@
   .entry .val { color: var(--text); }
   .lv-warn.entry .val { color: var(--warn-fg); }
   .lv-error.entry .val { color: var(--err-fg); }
+  /* Unity rich text in messages: <b>, <i>; <color> comes as an inline color */
+  .rt-b { font-weight: 700; }
+  /* Favourite rows: gold bar + star (temporary bookmark) */
+  .row.faved { box-shadow: inset 2px 0 var(--fav); }
+  .row.faved.sel { box-shadow: inset 2px 0 var(--fav), inset 5px 0 var(--accent); }
+  .fav { flex: none; width: 14px; margin-left: 2px; text-align: center; font-size: 11px; line-height: inherit; color: var(--text-muted); visibility: hidden; user-select: none; }
+  .fav.star { cursor: var(--cursor-pointer); }
+  .row:hover .fav.star, .row.sel .fav.star, .fav.on { visibility: visible; }
+  .fav.star:hover { color: var(--fav); }
+  .fav.on { color: var(--fav); }
+  #toolbar button#btn-fav.on b { color: var(--fav); }
+  .rt-i { font-style: italic; }
   .v-str { color: var(--tok-string); }
   .v-num, .v-bool { color: var(--tok-number); }
   .v-null { color: var(--tok-null); }
@@ -193,6 +205,19 @@
   .meta .ping:active { box-shadow: var(--bevel-in); }
   .row.stack, .row.line { background: var(--row-sub); box-shadow: inset 3px 0 var(--hi-inner); }
   .row.line .val { padding-left: 52px; color: inherit; }
+  /* Readable stack frames: path first (folder dim, file link-colored, line bold), then the call */
+  .nm.fpath { cursor: var(--cursor-pointer); }
+  .fdir { color: var(--text-muted); }
+  .ffile { color: var(--tok-link); }
+  .fline { color: var(--tok-number); font-weight: 700; }
+  .row.stack:hover .ffile { text-decoration: underline; }
+  .val.fcall { padding-left: 10px; }
+  .fmeth { color: var(--text-bright); }
+  .fowner { color: var(--text-muted); }
+  .row.stack.pkg .nm, .row.stack.pkg .val { opacity: .72; }
+  .val.fgroup { color: var(--text-muted); font-style: italic; cursor: var(--cursor-pointer); }
+  .val.fgroup:hover { color: var(--accent); }
+  .extra .tag.origin { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
   .row.sep { justify-content: center; background: var(--face-lo); border-top: 1px solid var(--sh-outer); box-shadow: inset 0 1px 0 var(--hi-inner); color: var(--text-dim); font: 11px var(--font-ui); }
   .row.sep .val { flex: none; color: var(--text-dim); }
   .meta .origin { font-family: var(--font-ui); font-size: 11px; color: var(--text-muted); }
@@ -293,6 +318,7 @@
     <div class="sep"></div>
     <button id="btn-follow" class="toggle on needs-tab live-only" title="Keep the newest entry in view (End)">&#8615; Follow</button>
     <div class="sep"></div>
+    <button id="btn-fav" class="needs-tab" title="Jump to the next favourite (F2; Shift: previous). Add / remove one: the star left of a row, Shift+F on the selected row, or right-click. Favourites are temporary: Clear removes them.">&#9733; <b id="fav-count">0</b></button>
     <button id="btn-stop" class="needs-tab live-only" title="Stop loops: every loop that checks CCON.ShouldStop() ends -- works even while the loop freezes Unity. Loops without that check cannot be stopped from outside.">&#9632; Stop loops</button>
     <label id="mirror-wrap" class="check" title="Mirror Unity's Debug.Log / LogWarning / LogError lines into CCON (every connected Unity process). Unticked, Unity skips them at the source. CCON.Disable() turns them off regardless."><input id="mirror" type="checkbox" checked>Debug.Log mirror</label>
     <div class="spring"></div>

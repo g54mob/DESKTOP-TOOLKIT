@@ -1,5 +1,8 @@
 # Unity3DCustomConsole
 
+> New session? Read [`GOAL.md`](GOAL.md) first: purpose, paths (app, package source, the
+> `WORKSPACE/UPM` copy), architecture, verification and the decisions that must hold.
+
 A Chrome-DevTools-style console for Unity. `CCON.Log(anyObject)` in a running game
 (Editor or a development player) shows a row in this Electron window. The row expands
 lazily, **one level per click**, however deep or cyclic the object is: fields are read
@@ -69,7 +72,22 @@ dev and in `%APPDATA%\unity3d-custom-console` when packaged. The server listens 
    summary with how often each site saw it (or "nothing checked ... no loop was stopped"). Loops that do
    not check it cannot be stopped from outside (no safe way exists), and an endless recursion still
    overflows the stack: guard those with a depth or iteration limit.
-4. `CCON.Log` keeps a live reference (expanding shows the value NOW). To keep the value as it was
+4. **Unity rich text** in messages (`Debug.Log("x".colorTag("red"))`, `CCON.Log("<b>x</b>")`) renders
+   like Unity's console: `<color=name|#rgb[a]|#rrggbb[aa]>` (Unity's 22 named colors), `<b>`,
+   `<i>`; open tags carry to later lines. `<size>`, `<material>`, `<quad>` are dropped (rows keep one
+   height); unknown tags (`List<int>`), bad colors and unmatched closers stay literal text. The
+   filter matches the visible text; Copy message copies the raw text, tags included. `<u>` and
+   `<s>` render too. Build tags with `"text".Tag("lime", RichTag.bold)` (package, `API.md`).
+   **Favourites:** the star left of a row, Shift+F on the selected row, or right-click -> Favourite stars it (gold star + bar); the toolbar
+   star button / F2 / Shift+F2 jump between them; Clear removes them (temporary, not saved).
+5. **Stack traces** open readable by default: each frame in your code shows `Assets/.../File.cs:104`
+   first (folder dim, file link-colored, line bold), then `Method()` and its class; the first one is
+   tagged **origin** (where it happened); coroutine bodies read `Logic() coroutine`; Unity / engine
+   frames and frames without source (`<hash>:0`) fold into one row. Click a frame: its absolute
+   `path:line` goes to the clipboard (IDE go-to). Right-click: **Raw stack trace** (Unity's text,
+   also one click on a folded row), **Copy source location**; Copy stack trace stays raw. The row's
+   source link prefers your own code over `Packages/` frames.
+6. `CCON.Log` keeps a live reference (expanding shows the value NOW). To keep the value as it was
    at that instant, use `CCON.LogSnapshot(obj, label, depth = int.MaxValue)`: a deep copy made on
    the calling thread (each object once, cycles kept, Unity objects stay references, 100,000-object
    budget). `depth` counts the levels the viewer shows; deeper stays live. Rows get a `snapshot` tag.
@@ -176,8 +194,8 @@ well, red accent, Consolas, and the generated pixel cursors (`assets/cursor-*.pn
 |---|---|---|
 | syntax | `for f in *.js lib/*.js tools/*.js; do node --check $f; done` | silent |
 | ASCII | `LC_ALL=C grep -rlP '[^\x00-\x7F]' --include=*.js --include=*.html --include=*.json --include=*.cs --include=*.md . --exclude-dir=node_modules --exclude-dir=dist` | no files |
-| CoreLogic | `cd _harness && "/mnt/c/Program Files/dotnet/dotnet.exe" run -- test` | `165 passed, 0 failed`, transcript MATCH, 20 compile items |
-| app + fake Unity, headless | `ELECTRON_RUN_AS_NODE=1 WSLENV=ELECTRON_RUN_AS_NODE node_modules/electron/dist/electron.exe tools/harness.js` | `ALL PASS (63 checks)` (phase A 47 + C 16) |
+| CoreLogic | `cd _harness && "/mnt/c/Program Files/dotnet/dotnet.exe" run -- test` | `166 passed, 0 failed`, transcript MATCH, 22 compile items |
+| app + fake Unity, headless | `ELECTRON_RUN_AS_NODE=1 WSLENV=ELECTRON_RUN_AS_NODE node_modules/electron/dist/electron.exe tools/harness.js` | `ALL PASS (68 checks)` (phase A 52 + C 16) |
 | app + live Editor | same, plus `--unity-project 'U:\WORKSPACE\Unity3D-Projects\@CHALLENGE\advent'` (Editor open, stopped, `custom-console-test` scene active) | adds phase B (live Play, pause, prompt commands, domain reload) |
 | UPM copy | `node tools/upm-sync.js` | `in sync` |
 | screenshots | `... electron.exe tools/shoot.js --tag <name> [--width --height --scale 1.5]` | `shots/<name>/*.png`, `report.json` pass |
