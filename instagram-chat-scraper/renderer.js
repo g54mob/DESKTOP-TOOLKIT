@@ -156,7 +156,11 @@ function toast(kind, title, body, actions, group) {
   const t = el("div", "toast " + (kind || ""));
   if (group) t.dataset.group = group;
   t.appendChild(el("div", "t1", title));
-  if (body) t.appendChild(el("div", "t2", body));
+  if (body) {
+    const b2 = el("div", "t2", body);
+    b2.title = body;
+    t.appendChild(b2);
+  }
   if (actions && actions.length) {
     const row = el("div", "acts");
     for (const a of actions) {
@@ -547,11 +551,13 @@ function applyJob(job) {
   const indet = job.state === "running" && (job.fraction === null || job.fraction === undefined);
   bar.classList.toggle("indet", indet);
   bar.classList.toggle("done", done);
+  bar.classList.toggle("err", job.state === "error" || job.state === "cancelled");
   bar.firstChild.style.width = indet ? "" : "calc(" + Math.round((done ? 1 : job.fraction || 0) * 1000) / 10 + "% - 6px)";
   const ph = $("phase");
   ph.classList.toggle("err", job.state === "error");
-  ph.textContent = job.state === "error" ? job.error : job.phase;
-  ph.title = job.log.join("\n");
+  // finished: the counts (the status bar and the tooltip carry the file name)
+  ph.textContent = job.state === "error" ? job.error : done ? "Saved " + fmtInt(job.kept) + " messages" + (job.events ? " + " + fmtInt(job.events) + " events" : "") : job.phase;
+  ph.title = (done ? job.phase + "\n\n" : "") + job.log.join("\n");
   const c = $("counters");
   c.replaceChildren();
   const add = (k, v) => {
@@ -624,7 +630,7 @@ function shortDate(s) {
 function runLabel(r) {
   const to = r.range.to || ymd(new Date(r.createdAt));
   const range = r.range.from ? shortDate(r.range.from) + " - " + shortDate(to) : "all to " + shortDate(to);
-  return (r.title || r.threadId) + " \u00b7 " + range + " \u00b7 " + fmtInt(r.count) + " msgs";
+  return (r.title || r.threadId) + " \u00b7 " + range + " \u00b7 " + fmtInt(r.count);
 }
 
 function renderRunSelect() {
@@ -882,7 +888,7 @@ function buildDashboard(run) {
     tile("Media & shares", fmtInt(t.media + t.shares), [[mk.image, "photos"], [mk.video, "videos"], [mk.audio, "voice"], [mk.gif, "gifs"], [t.shares, "shares"], [t.links, "links"]].filter((x) => x[0]).map((x) => fmtInt(x[0]) + " " + x[1]).join(" \u00b7 ") || "none"),
     tile("Reactions", fmtInt(t.reactions), a.reactions.length ? "top " + a.reactions.slice(0, 3).map((x) => x[0]).join(" ") : "none"),
     tile("Longest streak", h.longestStreak.days ? h.longestStreak.days + (h.longestStreak.days === 1 ? " day" : " days") : "-", h.longestStreak.days ? nb(h.longestStreak.from) + " .. " + nb(h.longestStreak.to) : ""),
-    tile("Conversations", fmtInt(h.sessions.count), h.sessions.count ? "avg " + fmtDec(h.sessions.avgMessages) + " msgs, " + fmtDuration(h.sessions.avgMinutes * 60000) : "")
+    tile("Conversations", fmtInt(h.sessions.count), h.sessions.count ? "avg " + fmtDec(h.sessions.avgMessages) + " msgs" + (a.meta.approxTimes ? "" : ", " + fmtDuration(h.sessions.avgMinutes * 60000)) : "")
   );
   d.appendChild(tiles);
 
@@ -1002,8 +1008,10 @@ function buildDashboard(run) {
     facts.appendChild(vv);
   };
   const ls = h.sessions.longest;
-  fact("Conversations", fmtInt(h.sessions.count), h.sessions.count ? "avg " + fmtDec(h.sessions.avgMessages) + " messages over " + fmtDuration(h.sessions.avgMinutes * 60000) : "");
-  if (ls) fact("Longest conversation", fmtInt(ls.messages) + " messages, " + fmtDuration(ls.ms), "started " + stampLocal(ls.start) + " by " + ls.starter);
+  // page-text times are separator-level: durations would read as 0s, so they are left out
+  const approx = a.meta.approxTimes;
+  fact("Conversations", fmtInt(h.sessions.count), h.sessions.count ? "avg " + fmtDec(h.sessions.avgMessages) + " messages" + (approx ? "" : " over " + fmtDuration(h.sessions.avgMinutes * 60000)) : "");
+  if (ls) fact("Longest conversation", fmtInt(ls.messages) + " messages" + (approx ? "" : ", " + fmtDuration(ls.ms)), "started " + stampLocal(ls.start) + " by " + ls.starter);
   if (h.longestStreak.days) fact("Longest daily streak", h.longestStreak.days + " days", h.longestStreak.from + " .. " + h.longestStreak.to);
   if (h.longestSilence) fact("Longest silence", fmtDuration(h.longestSilence.ms), stampLocal(h.longestSilence.from) + " -> " + stampLocal(h.longestSilence.to));
   if (h.busiestDays.length) fact("Busiest day", fmtInt(h.busiestDays[0].n) + " messages", longDay(parseYmd(h.busiestDays[0].day).getTime()));

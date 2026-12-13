@@ -180,6 +180,7 @@
   .pbar { position: relative; height: 16px; background: var(--field); box-shadow: var(--bevel-field); overflow: hidden; }
   .pbar i { position: absolute; left: 3px; top: 3px; bottom: 3px; width: 0; min-width: 8px; background: repeating-linear-gradient(90deg, var(--accent) 0 8px, transparent 8px 10px); }
   .pbar.indet i { width: 40% !important; animation: slide 1.2s steps(24) infinite; }
+  .pbar.err i { display: none; }
   .pbar.done i { background: repeating-linear-gradient(90deg, var(--ok) 0 8px, transparent 8px 10px); }
   @keyframes slide { from { left: -40%; } to { left: 100%; } }
   .phase { margin-top: 5px; color: var(--text-bright); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -212,7 +213,7 @@
 
   /* -- analysis -- */
   #an-scroll { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; background: var(--bg); }
-  #an-select { flex: 0 1 340px; width: 340px; min-width: 160px; }
+  #an-select { flex: 0 1 340px; width: 340px; min-width: 180px; }
   #pane-analysis .toolbar .btn, .save-as-label { flex: none; }
   .dash { max-width: 1240px; margin: 0 auto; padding: 14px 16px 28px; display: flex; flex-direction: column; gap: 12px; }
   .an-head { display: flex; align-items: flex-end; gap: 14px; padding: 2px 2px 10px; border-bottom: 1px solid var(--sh-outer); box-shadow: 0 1px 0 var(--hi-inner); }
@@ -332,6 +333,7 @@
   .toast.err { box-shadow: var(--bevel-out), inset 3px 0 var(--err-fg), 0 6px 20px var(--shadow-drop); }
   .toast .t1 { color: var(--text-bright); font-weight: 700; }
   .toast .t2 { margin-top: 3px; color: var(--text-dim); overflow-wrap: anywhere; }
+  .toast.ok .t2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .toast .acts { display: flex; gap: 4px; margin-top: 8px; }
 
   @media (max-width: 1240px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } .tile .v { font-size: 19px; } }
