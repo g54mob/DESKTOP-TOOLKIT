@@ -106,6 +106,7 @@ Current consumers -- every Electron app in the tree has a double-clickable launc
 - `screen-dimmer/screen-dimmer.cmd`
 - `yt-transcript/yt-transcript.cmd`
 - `Unity3DCustomConsole/unity3d-custom-console.cmd`
+- `instagram-chat-scraper/instagram-chat-scraper.cmd`
 
 ### Windows prompt (a human in PowerShell)
 
@@ -877,6 +878,48 @@ deviations: its `README.md`. Rules with teeth:
   (`--tok-label`), not accent-red, so error rows keep the only red text. Cursors come from
   `generate-icon.js` (`cursor-default/pointer/text.png`, same pixel art as general-utils).
   renderer.js reads only `--row-h` / `--indent`, main.js only `--bg`: keep those keys.
+
+## instagram-chat-scraper (Electron: sign in, pick a DM, date range -> .txt + analysis)
+
+**Start with `instagram-chat-scraper/README.md`.** Instagram runs in a `<webview>` on
+`persist:instagram`; the scrape writes `<chat>_<from>_to_<to>.txt` + `_analysis.txt` and the
+Analysis tab draws the same numbers (`lib/analyze.js` computes once in main). Rules with teeth:
+
+- **The direct_v2 REST API is dead on the web** (verified 2026-12-14: `/api/v1/direct_v2/inbox/`
+  answers 404 "Page Not Found" even from Instagram's own page context). DMs are GraphQL:
+  `PolarisDirectInboxQuery`, `IGDThreadDetailQuery` (newest 20 + `page_info`), then
+  `IGDMessageListOffMsysQuery` `{after: end_cursor, first: 20, id: thread_fbid}` for older pages.
+  The browser extension (below) still uses REST and is broken for the same reason.
+- **Never invent a GraphQL request.** `main.js` attaches `webContents.debugger` to the guest and
+  records the page's OWN `/api/graphql` POSTs into `lib/gql.js` `TemplateBook` (tokens, doc_id,
+  relay-provider variables); replays change only variables and go out through `lib/agent.js`
+  `post()` from inside the page. Our own bodies are kept out of the book (`ownBodies`).
+  `KNOWN_DOCS` are a fallback only; a stale messages doc self-heals by wheel-scrolling the open
+  chat (`learnMessageList`, trusted `Input.dispatchMouseEvent` -- synthetic scrollTop changes do
+  NOT make Instagram page).
+- **The agent runs in an isolated world** (`executeJavaScriptInIsolatedWorld(1201, ...)`), never
+  the page's main world; the webview has no preload, `sandbox: true`, partition + URL pinned in
+  `will-attach-webview`. Verified: isolated-world fetches carry the page origin and cookies.
+- **Thread id = `thread_key` / `thread_fbid`** (15 digits, the `/direct/t/<id>/` URL id). The
+  39-digit `thread_id` is the old REST id; the inbox exposes it as `v2Id` only.
+- **A share's caption is not its sender's text.** `normalizeSlideMessage` keeps `text` =
+  `text_body` only; `share_from` / `share_title` carry the post's author and caption, previews
+  are `kind: "preview"` (not photos). Before this, a real chat of forwarded reels showed
+  "shared" as its top word and captions as "longest message" -- regression tests in
+  test/analyze.test.js and test/gql.test.js.
+- Reactions can arrive as admin events ("X reacted <emoji> to your message"); counted only when
+  no message carries inline reactions, so the two never double count.
+- End-to-end encrypted chats never pass through GraphQL: `Auto` falls back to the page-text
+  reader (agent `domStart`, ported from the extension), which needs the chat ON SCREEN -- the
+  Instagram pane stays laid out under the others (z-index, never `display:none`) and a cover
+  asks the user not to touch it.
+- Exports: never overwrite (`freePair` keeps `.txt` and `_analysis.txt` suffixes together);
+  the renderer addresses runs by id, never by path. `runs/`, `history.json`, `settings.json`
+  hold other people's messages -- gitignored; keep them out of pack.js bundles.
+- Verify: `npm test` (115 checks), then `tools/harness.js` (44 checks against a fake Instagram
+  served through DevTools `Fetch` interception on the webview, `--proxy-server=127.0.0.1:9`
+  keeps it offline). Live-session diagnostics: `tools/probe.js`, `tools/diag-*.js` print
+  endpoints and response SHAPES only, never message content.
 
 ## browser-extensions/instagram-chat-scraper (Brave/Chrome MV3 extension, not Electron)
 

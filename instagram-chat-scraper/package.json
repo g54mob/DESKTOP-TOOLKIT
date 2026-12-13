@@ -1,0 +1,45 @@
+{
+  "name": "instagram-chat-scraper",
+  "version": "1.0.0",
+  "description": "Sign in to Instagram, pick a DM, choose a date range: the conversation is saved as .txt with a detailed analysis.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/run-all.js",
+    "prebuild": "node generate-icon.js",
+    "build": "electron-builder --win"
+  },
+  "build": {
+    "appId": "com.instagramchatscraper.app",
+    "productName": "InstagramChatScraper",
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer.js",
+      "index.html",
+      "theme.json",
+      "theme-bootstrap.js",
+      "lib/records.js",
+      "lib/analyze.js",
+      "lib/gql.js",
+      "lib/agent.js",
+      "assets/**/*"
+    ],
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    }
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "electron": "44.3.0",
+    "electron-builder": "26.15.3"
+  }
+}

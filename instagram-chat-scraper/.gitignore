@@ -1,0 +1,8 @@
+node_modules/
+dist/
+assets/
+shots/
+# private chat data: never commit, never pack
+runs/
+history.json
+settings.json
