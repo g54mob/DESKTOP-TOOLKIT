@@ -16,7 +16,9 @@
  * (empty-state hero, plus 144/192 px) -- each drawn at its own size, so the
  * pixelated rendering rule never upscales a bitmap -- and the retro cursors
  * assets/cursor-{default,pointer,text}.png (32 px, the same pixel art as
- * markdown-viewer / general-utils), referenced from theme.json.
+ * markdown-viewer / general-utils), referenced from theme.json; and the in-app
+ * pixel icons assets/ico-<name>[@1.25x|@1.5x|@2x].png (see ICONS), coloured
+ * from theme.json.
  */
 
 const fs = require("fs");
@@ -215,6 +217,279 @@ function renderCursor(type) {
   return px;
 }
 
+// -- In-app pixel icons (toolbar, level gutter, checkbox, tab close) ---------------
+// One char per pixel, "." = clear. Colours are read from theme.json, so an icon
+// can never drift from the chrome it sits in. Monochrome glyphs (clear, follow,
+// gear, search, x) carry no outline, like the text beside them; coloured icons
+// get the black outline Win95 icons had. Every icon is written at 1x, 1.25x,
+// 1.5x and 2x for srcset / image-set: 1x and 2x are exact pixel copies, the two
+// fractional scales are area-sampled (pixel art cannot land on half pixels, and
+// nearest-neighbour would make one stroke 1 px and its twin 2 px).
+function readTheme() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(path.join(__dirname, "theme.json"), "utf8"));
+    return (parsed && parsed.dark) || {};
+  } catch (err) {
+    return {};
+  }
+}
+const THEME = readTheme();
+
+function themeRgb(name, fallback) {
+  const v = typeof THEME[name] === "string" ? THEME[name].trim() : "";
+  const h = /^#[0-9a-f]{6}$/i.test(v) ? v.slice(1) : fallback;
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+
+const INK = {
+  k: themeRgb("--sh-outer", "000000"),
+  w: themeRgb("--text-bright", "e4d8d7"),
+  t: themeRgb("--text", "c5b3b2"),
+  g: themeRgb("--text-dim", "a8a8a8"),
+  m: themeRgb("--text-muted", "7d7d7d"),
+  r: themeRgb("--accent", "ff4444"),
+  y: themeRgb("--warn-fg", "e8b44c"),
+  e: themeRgb("--err-fg", "ff6b6b"),
+  f: themeRgb("--fav", "f2c94c"),
+  b: themeRgb("--tok-link", "8fb4d9"),
+  W: themeRgb("--on-accent", "ffffff"),
+};
+INK.u = mix(INK.f, INK.k, 0.08);
+INK.U = mix(INK.f, INK.k, 0.38);
+
+const ICONS = {
+  // level icons: the toolbar's level toggles and the row gutter share them
+  "lvl-log": [
+    "............",
+    "............",
+    "gg..gggggggg",
+    "gg..gggggggg",
+    "............",
+    "............",
+    "gg..gggggg..",
+    "gg..gggggg..",
+    "............",
+    "............",
+    "gg..ggggggg.",
+    "gg..ggggggg.",
+  ],
+  "lvl-warn": [
+    "............",
+    ".....kk.....",
+    "....kyyk....",
+    "....kyyk....",
+    "...kykkyk...",
+    "...kykkyk...",
+    "..kyykkyyk..",
+    "..kyykkyyk..",
+    ".kyyyyyyyyk.",
+    ".kyyykkyyyk.",
+    "kyyyyyyyyyyk",
+    "kkkkkkkkkkkk",
+  ],
+  "lvl-error": [
+    "...kkkkkk...",
+    ".kkeeeeeekk.",
+    ".keeeeeeeek.",
+    "keeWWeeWWeek",
+    "keeeWWWWeeek",
+    "keeeeWWeeeek",
+    "keeeeWWeeeek",
+    "keeeWWWWeeek",
+    "keeWWeeWWeek",
+    ".keeeeeeeek.",
+    ".kkeeeeeekk.",
+    "...kkkkkk...",
+  ],
+  // toolbar
+  clear: [
+    "....tttt....",
+    "..tttttttt..",
+    ".ttt....ttt.",
+    ".tttt....tt.",
+    "tt.ttt....tt",
+    "tt..ttt...tt",
+    "tt...ttt..tt",
+    "tt....ttt.tt",
+    ".tt....tttt.",
+    ".ttt....ttt.",
+    "..tttttttt..",
+    "....tttt....",
+  ],
+  follow: [
+    "....tttt....",
+    "....tttt....",
+    "....tttt....",
+    "....tttt....",
+    ".tttttttttt.",
+    "..tttttttt..",
+    "...tttttt...",
+    "....tttt....",
+    ".....tt.....",
+    "............",
+    "tttttttttttt",
+    "tttttttttttt",
+  ],
+  fav: [
+    ".....kk.....",
+    "....kffk....",
+    "....kffk....",
+    "kkkkkffkkkkk",
+    "kffffffffffk",
+    ".kffffffffk.",
+    "..kffffffk..",
+    "..kffffffk..",
+    ".kfffkkfffk.",
+    ".kffk..kffk.",
+    "kffk....kffk",
+    "kkk......kkk",
+  ],
+  // Stop loops: a stop-sign octagon with the media "stop" square (Clear is an outline ring with a
+  // slash, so the two never read alike icon-only), grey at rest; "stop-on" (red) while a stop is pending
+  stop: [
+    "...kkkkkk...",
+    "..kmmmmmmk..",
+    ".kmmmmmmmmk.",
+    "kmmmmmmmmmmk",
+    "kmmmWWWWmmmk",
+    "kmmmWWWWmmmk",
+    "kmmmWWWWmmmk",
+    "kmmmWWWWmmmk",
+    "kmmmmmmmmmmk",
+    ".kmmmmmmmmk.",
+    "..kmmmmmmk..",
+    "...kkkkkk...",
+  ],
+  "stop-on": [
+    "...kkkkkk...",
+    "..krrrrrrk..",
+    ".krrrrrrrrk.",
+    "krrrrrrrrrrk",
+    "krrrWWWWrrrk",
+    "krrrWWWWrrrk",
+    "krrrWWWWrrrk",
+    "krrrWWWWrrrk",
+    "krrrrrrrrrrk",
+    ".krrrrrrrrk.",
+    "..krrrrrrk..",
+    "...kkkkkk...",
+  ],
+  save: [
+    "kkkkkkkkkkk.",
+    "kbkggggggkbk",
+    "kbkgkkgggkbk",
+    "kbkgkkgggkbk",
+    "kbbkkkkkkbbk",
+    "kbbbbbbbbbbk",
+    "kbkkkkkkkkbk",
+    "kbkwwwwwwkbk",
+    "kbkwkkkkwkbk",
+    "kbkwwwwwwkbk",
+    "kbkwwwwwwkbk",
+    "kkkkkkkkkkkk",
+  ],
+  load: [
+    "............",
+    "kkkkk.......",
+    "kUUUUkkkkkk.",
+    "kUUUUUUUUUUk",
+    "kkkkkkkkkkkk",
+    "kuuuuuuuuuuk",
+    "kuuuuuuuuuuk",
+    "kuuuuuuuuuuk",
+    "kuuuuuuuuuuk",
+    "kuuuuuuuuuuk",
+    "kkkkkkkkkkkk",
+    "............",
+  ],
+  gear: [
+    ".....tt.....",
+    ".tt.tttt.tt.",
+    ".tttttttttt.",
+    "..tttttttt..",
+    ".tttt..tttt.",
+    "tttt....tttt",
+    "tttt....tttt",
+    ".tttt..tttt.",
+    "..tttttttt..",
+    ".tttttttttt.",
+    ".tt.tttt.tt.",
+    ".....tt.....",
+  ],
+  search: [
+    "..mmmm......",
+    ".mmmmmm.....",
+    "mm....mm....",
+    "mm....mm....",
+    "mm....mm....",
+    "mm....mm....",
+    ".mmmmmm.....",
+    "..mmmmmm....",
+    "......mmm...",
+    ".......mmm..",
+    "........mmm.",
+    ".........mm.",
+  ],
+  // tab close and the mirror checkbox's tick
+  x: [
+    "tt....tt",
+    ".tt..tt.",
+    "..tttt..",
+    "...tt...",
+    "...tt...",
+    "..tttt..",
+    ".tt..tt.",
+    "tt....tt",
+  ],
+  check: [
+    ".........",
+    ".......ww",
+    "......www",
+    "w....www.",
+    "ww..www..",
+    "wwwwww...",
+    ".wwww....",
+    "..ww.....",
+    ".........",
+  ],
+};
+const ICON_SCALES = [[1, ""], [1.25, "@1.25x"], [1.5, "@1.5x"], [2, "@2x"]];
+
+// Area-weighted resample of a pixel grid: output pixel (x, y) covers grid cells
+// [x / scale, (x + 1) / scale); colour is the coverage-weighted mean of the inked
+// cells, alpha their share of the pixel.
+function renderGrid(grid, scale) {
+  const n = grid.length;
+  const size = Math.round(n * scale);
+  const px = Buffer.alloc(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const gx0 = x / scale, gx1 = (x + 1) / scale, gy0 = y / scale, gy1 = (y + 1) / scale;
+      let r = 0, g = 0, b = 0, a = 0;
+      for (let gy = Math.floor(gy0); gy < Math.min(n, Math.ceil(gy1 - 1e-9)); gy++) {
+        for (let gx = Math.floor(gx0); gx < Math.min(n, Math.ceil(gx1 - 1e-9)); gx++) {
+          const ink = INK[grid[gy][gx]];
+          if (!ink) continue;
+          const cover = (Math.min(gx1, gx + 1) - Math.max(gx0, gx)) * (Math.min(gy1, gy + 1) - Math.max(gy0, gy));
+          r += ink[0] * cover;
+          g += ink[1] * cover;
+          b += ink[2] * cover;
+          a += cover;
+        }
+      }
+      const i = (y * size + x) * 4;
+      if (a > 0) {
+        px[i] = Math.round(r / a);
+        px[i + 1] = Math.round(g / a);
+        px[i + 2] = Math.round(b / a);
+      }
+      px[i + 3] = Math.round(Math.min(1, a * scale * scale) * 255);
+    }
+  }
+  return { size, px };
+}
+
 // -- PNG encoder ----------------------------------------------------------------
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
@@ -293,3 +568,10 @@ fs.writeFileSync(path.join(outDir, "logo-96.png"), encodePng(96, render(96)));
 fs.writeFileSync(path.join(outDir, "logo-144.png"), encodePng(144, render(144)));
 fs.writeFileSync(path.join(outDir, "logo-192.png"), encodePng(192, render(192)));
 for (const type of ["default", "pointer", "text"]) fs.writeFileSync(path.join(outDir, "cursor-" + type + ".png"), encodePng(32, renderCursor(type)));
+for (const [name, grid] of Object.entries(ICONS)) {
+  if (grid.some((row) => row.length !== grid.length)) throw new Error("icon " + name + " is not square");
+  for (const [scale, suffix] of ICON_SCALES) {
+    const out = renderGrid(grid, scale);
+    fs.writeFileSync(path.join(outDir, "ico-" + name + suffix + ".png"), encodePng(out.size, out.px));
+  }
+}

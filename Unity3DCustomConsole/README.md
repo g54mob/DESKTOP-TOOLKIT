@@ -188,6 +188,30 @@ aliases them and composes the bevels. The look is the house retro-Windows chrome
 markdown-viewer / general-utils / asset-viewer: square 2px bevels, charcoal faces, a black log
 well, red accent, Consolas, and the generated pixel cursors (`assets/cursor-*.png`).
 
+UI rules (from the 2026-12-14 critique rounds):
+
+- **Icons are generated pixel art** (`generate-icon.js` `ICONS`, coloured from `theme.json`):
+  toolbar, level gutter, tab badge, check box, tab close. Each is written at 1x / 1.25x / 1.5x / 2x
+  and used through CSS `image-set` classes (`.ico-<name>`), never a font glyph (glyph fallbacks came
+  from different fonts and the Follow arrow read as "I").
+- **Red means a problem** (error rows, error count / badge) plus one accent mark per component
+  (active tab rule, selection bar, origin tag, menu highlight). Selection is a neutral band, toasts are
+  neutral with a green LED, level counts take their level colour (zero is dim), link hovers brighten,
+  a saved tab shows the floppy, Stop loops is a grey no-entry sign that turns red only while a stop
+  is pending.
+- **Narrow windows never lose a control.** `fitChrome()` (renderer.js) folds toolbar labels one step
+  at a time (`#toolbar.f1` .. `f8`) only while the row overflows or the filter is under 200 px; level
+  labels go last and the mirror box always keeps a word. Tabs shrink sub-label first and below 700 px swap it for an E / P tag (dot,
+  badge and close stay; the strip fades when tabs are hidden); the status-bar toast only takes free space;
+  milliseconds, the mirrored-call chip, session id and Unity version fold away by window width, long
+  source names keep their end (`...ObjectTest.cs:68`), and the filter hint is the longest that fits
+  whole (`fitPlaceholder`).
+- **Mirrored lines are quiet:** plain `Debug.Log` / `LogWarning` / `LogError` rows get no chip (the
+  gutter and tint already say the level; the time tooltip names the call); only unusual origins do
+  (`exc`, `assert`). Stop loops is a solid octagon so it never reads like Clear's slashed ring.
+- Trees: per-level indent guides (`--guide`), members on a lifted band (`--row-child`), getters as
+  raised `(...)` chips, thousands separators on counts and chunk ranges (display only).
+
 ## Verify it yourself
 
 | What | Command (from this folder) | Expect |

@@ -29,7 +29,11 @@
   const SLOW_HINT_MS = 1500;
   const MAIN_THREAD_HINT = "waiting for Unity's main thread (Unity objects and getters need it) -- is Play paused, stopped at a breakpoint, or the Editor in the background with Run In Background off?";
   const GETTER = "(...)";
-  const ICON = { log: "", warn: "\u25B2", error: "\u2716" };
+  // -> mirrored Debug.Log / LogWarning / LogError are the common case (gutter + tint already say the level):
+  //    no chip. Only unusual origins get one; every mirrored row names its call in the time tooltip.
+  const MIRROR_CHIP = { "Debug.Log": "", "Debug.LogWarning": "", "Debug.LogError": "", "Debug.LogException": "exc", "Debug.LogAssertion": "assert" };
+  // -> display only: counts and ranges of 4+ digits get thousands separators like every other number here
+  const groupDigits = (text) => text.replace(/\d{4,}/g, (d) => Number(d).toLocaleString("en-US"));
   const TRI_RIGHT = "\u25B6";
   const TRI_DOWN = "\u25BC";
   const NUMERIC = new Set(["int", "uint", "long", "ulong", "short", "ushort", "byte", "sbyte", "float", "double", "decimal"]);
@@ -429,7 +433,7 @@
 
   function fillTokens(span, text, mark) {
     span.textContent = "";
-    for (const [cls, part] of previewTokens(text)) appendText(span, cls, part, mark);
+    for (const [cls, part] of previewTokens(text)) appendText(span, cls, cls === "t-type" ? part.replace(/([(\[])(\d{4,})(?=[)\]])/g, (m, open, d) => open + groupDigits(d)) : part, mark);
   }
 
   function setMeta(r, parts) {
@@ -468,7 +472,6 @@
     if (row.isEntry) {
       cls += " entry";
       resetCells(r, 0);
-      r.gut.textContent = ICON[e.level];
       const multi = isMultiLine(e);
       r.dis.textContent = e.node.child ? (e.node.expanded ? TRI_DOWN : TRI_RIGHT) : multi ? (e.textOpen ? TRI_DOWN : TRI_RIGHT) : "";
       r.nm.className = "nm lbl";
@@ -490,17 +493,22 @@
       r.fav.title = isFav ? "Remove favourite (Shift+F)" : "Favourite (Shift+F) -- F2 jumps between favourites";
       const parts = [];
       if (e.root.unity && live) parts.push(["ping", "ping", "Select in the Unity Editor"]);
-      if (e.label.startsWith("Debug.")) parts.push(["origin", "unity"]);
+      const isMirror = e.label.startsWith("Debug.");
+      const chip = isMirror ? (e.label in MIRROR_CHIP ? MIRROR_CHIP[e.label] : e.label.slice(6, 12).toLowerCase()) : "";
+      if (chip) parts.push(["origin", chip, "Mirrored from Unity's console: " + e.label]);
       if (e.src) parts.push(["src", e.src, e.stackOpen ? "Hide stack trace" : "Show stack trace"]);
-      parts.push(["time", formatTime(e.time), "thread " + e.thread]);
+      const time = formatTime(e.time);
+      const timeTip = "thread " + e.thread + (isMirror ? "  \u00B7  mirrored from Unity's " + e.label : "");
+      parts.push(["time", time.slice(0, 8), timeTip], ["ms", time.slice(8), timeTip]);
       setMeta(r, parts);
     } else if (row.k === "node") {
       const n = row.n;
+      cls += " kid";
       resetCells(r, n.depth * INDENT);
       r.dis.textContent = n.child && n.child.hasChildren ? (n.expanded ? TRI_DOWN : TRI_RIGHT) : "";
       r.nm.className = "nm " + n.kind;
       const bare = n.kind === "chunk" || n.kind === "statics";
-      r.nm.textContent = bare ? n.name : n.name + ": ";
+      r.nm.textContent = n.kind === "chunk" ? groupDigits(n.name) : bare ? n.name : n.name + ": ";
       r.val.className = valueClass(n);
       if (!bare) {
         if (r.val.className === "val") fillTokens(r.val, n.preview, "");
@@ -550,7 +558,7 @@
       const GROUP = stackFrames(e).slice(row.from, row.to);
       const names = GROUP.slice(0, 2).map((f) => (f.owner ? f.owner + "." : "") + f.name).join(", ") + (GROUP.length > 2 ? ", ..." : "");
       r.val.className = "val fgroup";
-      r.val.textContent = "\u22ef " + GROUP.length + " Unity / engine frame" + (GROUP.length > 1 ? "s" : "") + " (" + names + ") -- click for the raw stack trace";
+      r.val.textContent = "\u22ef " + GROUP.length + " Unity / engine frame" + (GROUP.length > 1 ? "s" : "") + " (" + names + ") \u2014 click for the raw stack trace";
       setMeta(r, []);
     } else if (row.k === "line") {
       cls += " line";
@@ -561,10 +569,12 @@
     } else if (row.k === "sep") {
       cls += " sep";
       resetCells(r, 0);
-      r.val.textContent = "new Unity session " + (e.session || "").slice(0, 8) + "  --  " + formatTime(e.time) + "  (Play start / stop or domain reload)";
+      r.val.appendChild(document.createTextNode("new Unity session "));
+      r.val.appendChild(el("b", "", (e.session || "").slice(0, 8)));
+      r.val.appendChild(document.createTextNode("  \u00B7  rows above are read-only  \u00B7  " + formatTime(e.time) + "  \u00B7  Play start / stop or domain reload"));
       setMeta(r, []);
     } else {
-      cls += " note" + (row.err ? " err" : "");
+      cls += " kid note" + (row.err ? " err" : "");
       resetCells(r, row.depth * INDENT);
       r.val.textContent = row.text;
       setMeta(r, []);
@@ -1017,6 +1027,7 @@
     if (prev) prev.scrollTop = viewport.scrollTop;
     activeKey = key;
     selectedRow = null;
+    toasts.className = "";
     const tab = activeTab();
     if (tab) {
       tab.dirty = true;
@@ -1049,10 +1060,11 @@
       t.appendChild(el("span", "dot" + (tab.saved ? " saved" : tab.connected ? " on" : "")));
       t.appendChild(el("span", "title", tab.title));
       t.appendChild(el("span", "sub", tab.sub));
+      if (!tab.saved) t.appendChild(el("span", "kind", tab.isEditor ? "E" : "P")).title = tab.sub;
       if (tab.connected && tab.isDisabled) t.appendChild(el("span", "off-tag", "disabled")).title = "CCON.Disable() was called in this Unity process";
-      if (tab.counts.error > 0) t.appendChild(el("span", "badge", tab.counts.error.toLocaleString("en-US")));
+      if (tab.counts.error > 0) t.appendChild(el("span", "badge", tab.counts.error.toLocaleString("en-US"))).title = tab.counts.error.toLocaleString("en-US") + " error" + (tab.counts.error > 1 ? "s" : "") + " in this tab";
       if (!tab.connected) {
-        const x = t.appendChild(el("span", "x", "\u00D7"));
+        const x = t.appendChild(el("span", "x"));
         x.title = "Close tab";
         x.addEventListener("click", (ev) => {
           ev.stopPropagation();
@@ -1063,17 +1075,25 @@
       tabsEl.appendChild(t);
     }
     const pill = $("server-pill");
-    pill.className = serverStatus.listening ? "on" : serverStatus.error ? "bad" : "";
-    $("server-text").textContent = serverStatus.listening
-      ? serverStatus.host + ":" + serverStatus.port
-      : serverStatus.error
+    const anyLive = [...tabs.values()].some((t) => t.connected && !t.saved);
+    pill.className = serverStatus.listening ? "on" + (anyLive ? "" : " idle") : serverStatus.error ? "bad" : "";
+    const serverText = $("server-text");
+    serverText.textContent = "";
+    if (serverStatus.listening) {
+      serverText.appendChild(el("span", "host", serverStatus.host + ":"));
+      serverText.appendChild(document.createTextNode(String(serverStatus.port)));
+    } else serverText.textContent = serverStatus.error
       ? "port " + serverStatus.port + ": " + serverStatus.error
       : "starting";
-    pill.title = serverStatus.listening ? "Listening for Unity on loopback" : "Not listening -- change the port in Settings";
+    pill.title = serverStatus.listening ? (anyLive ? "Listening on loopback; Unity is connected" : "Listening on loopback; no Unity connected yet") : "Not listening \u2014 change the port in Settings";
     $("empty-endpoint").textContent = serverStatus.host + ":" + (serverStatus.port || "...");
     const tab = activeTab();
     const counts = tab ? tab.counts : { log: 0, warn: 0, error: 0 };
-    for (const level of ["log", "warn", "error"]) $("count-" + level).textContent = counts[level].toLocaleString("en-US");
+    for (const level of ["log", "warn", "error"]) {
+      const b = $("count-" + level);
+      b.textContent = counts[level].toLocaleString("en-US");
+      b.classList.toggle("zero", counts[level] === 0);
+    }
     followBtn.classList.toggle("on", !!tab && tab.follow);
     $("fav-count").textContent = tab ? tab.FAV.size : 0;
     $("btn-fav").classList.toggle("on", !!tab && tab.FAV.size > 0);
@@ -1083,8 +1103,40 @@
     document.body.classList.toggle("no-tab", !tab);
     document.body.classList.toggle("saved-tab", !!tab && tab.saved);
     refreshHint();
-    $("btn-save").textContent = tab && tab.saved ? "Save copy" : "Save";
+    $("btn-save-label").textContent = tab && tab.saved ? "Save copy" : "Save";
     $("filter-clear").hidden = !filterEl.value;
+    fitChrome();
+  }
+
+  // -- Narrow windows: the toolbar folds its labels away one step at a time (f1..f8 in
+  //    index.html), only while the row does not fit or the filter is squeezed; the tab strip
+  //    fades at its edge when tabs are hidden. Layout is read only when a width can change.
+  const toolbarEl = $("toolbar");
+  const filterWrap = toolbarEl.querySelector(".filter-wrap");
+  const TOOLBAR_FOLDS = 8;
+  const FILTER_COMFORT_PX = 200;
+  let fitKey = "";
+  function fitChrome(force) {
+    const key = window.innerWidth + "|" + tabs.size + "|" + ["count-log", "count-warn", "count-error", "fav-count", "btn-save-label"].map((id) => $(id).textContent.length).join(",");
+    if (!force && key === fitKey) return;
+    fitKey = key;
+    for (let k = 1; k <= TOOLBAR_FOLDS; k++) toolbarEl.classList.remove("f" + k);
+    for (let k = 1; k <= TOOLBAR_FOLDS; k++) {
+      if (toolbarEl.scrollWidth <= toolbarEl.clientWidth && filterWrap.getBoundingClientRect().width >= FILTER_COMFORT_PX) break;
+      toolbarEl.classList.add("f" + k);
+    }
+    tabsEl.classList.toggle("overflow", tabsEl.scrollWidth > tabsEl.clientWidth + 1);
+    fitPlaceholder();
+  }
+
+  // -> the filter hint is the longest one that fits whole: a hint cut mid-glyph read as a typo
+  const FILTER_HINTS = ["Filter label, value, type  (Ctrl+F)", "Filter label, value, type", "Filter  (Ctrl+F)", "Filter"];
+  const measureCtx = document.createElement("canvas").getContext("2d");
+  function fitPlaceholder() {
+    const cs = getComputedStyle(filterEl);
+    measureCtx.font = cs.font;
+    const room = filterEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    filterEl.placeholder = FILTER_HINTS.find((h) => measureCtx.measureText(h).width <= room) || "";
   }
 
   // Entries per second over the last 3 s, per tab.
@@ -1128,9 +1180,9 @@
     }
     const state = tab.saved ? "read-only" : tab.connected ? "connected" : "disconnected";
     seg(left, "\u25CF " + state, tab.connected ? "on" : tab.saved ? "" : "bad");
-    seg(left, tab.saved ? "saved session " + tab.sub.replace(/^saved /, "") : tab.title + " \u00B7 " + tab.sub);
-    if (tab.unityVersion) seg(left, "Unity " + tab.unityVersion);
-    if (tab.session) seg(left, "session " + tab.session.slice(0, 8), "", "Entries of older sessions are stale: readable, not expandable");
+    seg(left, tab.saved ? "saved session " + tab.sub.replace(/^saved /, "") : tab.title + " \u00B7 " + tab.sub, "inst");
+    if (tab.unityVersion) seg(left, "Unity " + tab.unityVersion, "ver");
+    if (tab.session) seg(left, "session " + tab.session.slice(0, 8), "sess", "Entries of older sessions are stale: readable, not expandable");
     const path = selectedPath();
     if (path) seg(left, path, "path", path);
     const isFiltered = filter.text || !filter.levels.log || !filter.levels.warn || !filter.levels.error;
@@ -1175,6 +1227,7 @@
   function hideFloating() {
     popover.hidden = true;
     menu.hidden = true;
+    for (const id of ["btn-settings", "btn-load"]) $(id).classList.remove("open");
     document.body.classList.remove("menu-open");
   }
 
@@ -1203,22 +1256,27 @@
     const tab = tabOfEntry(e);
     const live = isLive(tab, e);
     menu.textContent = "";
-    if (n) {
-      addMenuItem(menu, "Copy value", "", () => copyNode(n));
-      if (n.child && n.child.hasChildren) addMenuItem(menu, "Copy value (full depth)", "", () => copyFullNode(n), live);
-      if (n.child && n.child.hasChildren) addMenuItem(menu, n.expanded ? "Collapse node" : "Expand node", n.expanded ? "Left" : "Right", () => toggleNode(n));
-      if (n.expanded) addMenuItem(menu, "Collapse all below", "Alt+Left", () => collapseDeep(n));
-      if (n.kind === "getter" && !n.evaluated) addMenuItem(menu, "Run getter", "Right", () => invokeGetter(n), live);
-      if (n.child && n.child.unity && live) addMenuItem(menu, "Ping in Unity Editor", "", () => pingNode(n));
-    }
-    menu.appendChild(el("div", "mi-sep"));
-    addMenuItem(menu, tab.FAV.has(e) ? "Remove favourite" : "Favourite", "Shift+F", () => toggleFavourite(e));
-    addMenuItem(menu, "Copy message", "", () => api.copyText(e.text !== undefined ? e.text : e.root.preview).then(() => toast("Copied message")));
-    addMenuItem(menu, "Copy stack trace", "", () => api.copyText(e.stack).then(() => toast("Copied stack trace")), !!e.stack);
-    addMenuItem(menu, e.stackOpen ? "Hide stack trace" : "Show stack trace", "", () => toggleStack(e), !!e.stack);
-    addMenuItem(menu, e.stackRaw ? "Readable stack trace" : "Raw stack trace", "", () => toggleRawStack(e), !!e.stack && stackOrigin(e) >= 0);
-    addMenuItem(menu, "Copy source location", "", () => copyFrameLocation(e, stackOrigin(e)), !!e.stack && stackOrigin(e) >= 0);
-    addMenuItem(menu, "Collapse entry", "", () => collapseAll(e), e.node.expanded);
+    // -> one kind of action per group: this node, copying, the stack trace, the bookmark
+    const GROUPS = [[], [], [], []];
+    const add = (g, label, key, onClick, enabled) => GROUPS[g].push([label, key, onClick, enabled]);
+    const hasSource = !!e.stack && stackOrigin(e) >= 0;
+    if (n && n.kind === "getter" && !n.evaluated) add(0, "Run getter", "Right", () => invokeGetter(n), live);
+    if (n && n.child && n.child.hasChildren) add(0, n.expanded ? "Collapse node" : "Expand node", n.expanded ? "Left" : "Right", () => toggleNode(n));
+    if (n && n.expanded) add(0, "Collapse all below", "Alt+Left", () => collapseDeep(n));
+    add(0, "Collapse entry", "", () => collapseAll(e), e.node.expanded);
+    if (n && n.child && n.child.unity && live) add(0, "Ping in Unity Editor", "", () => pingNode(n));
+    if (n) add(1, "Copy value", "", () => copyNode(n));
+    if (n && n.child && n.child.hasChildren) add(1, "Copy value (full depth)", "", () => copyFullNode(n), live);
+    add(1, "Copy message", "", () => api.copyText(e.text !== undefined ? e.text : e.root.preview).then(() => toast("Copied message")));
+    add(1, "Copy source location", "", () => copyFrameLocation(e, stackOrigin(e)), hasSource);
+    add(2, e.stackOpen ? "Hide stack trace" : "Show stack trace", "", () => toggleStack(e), !!e.stack);
+    add(2, e.stackRaw ? "Readable stack trace" : "Raw stack trace", "", () => toggleRawStack(e), hasSource);
+    add(2, "Copy stack trace", "", () => api.copyText(e.stack).then(() => toast("Copied stack trace")), !!e.stack);
+    add(3, tab.FAV.has(e) ? "Remove favourite" : "Favourite", "Shift+F", () => toggleFavourite(e));
+    GROUPS.filter((g) => g.length).forEach((g, i) => {
+      if (i) menu.appendChild(el("div", "mi-sep"));
+      for (const [label, key, onClick, enabled] of g) addMenuItem(menu, label, key, onClick, enabled);
+    });
     placeFloating(menu, x, y);
   }
 
@@ -1230,7 +1288,7 @@
     popover.textContent = "";
     popover.appendChild(el("h2", "", "Settings"));
     const row = popover.appendChild(el("div", "form-row"));
-    row.appendChild(el("span", "", "Port"));
+    row.appendChild(el("span", "form-label", "Port"));
     const input = row.appendChild(el("input"));
     input.type = "number";
     input.min = "1024";
@@ -1253,6 +1311,8 @@
     });
     const r = $("btn-settings").getBoundingClientRect();
     placeFloating(popover, r.right - 340, r.bottom + 6);
+    $("btn-load").classList.remove("open");
+    $("btn-settings").classList.add("open");
     input.focus();
     input.select();
   }
@@ -1289,6 +1349,8 @@
         });
       }
       placeFloating(popover, r.right - 340, r.bottom + 6);
+      $("btn-settings").classList.remove("open");
+      $("btn-load").classList.add("open");
     });
   }
 
@@ -1410,9 +1472,9 @@
     const { word, list } = matchCommands(promptEl.value);
     const all = (tab && tab.commands) || [];
     if (!tab || tab.saved) hintEl.textContent = "";
-    else if (!word) hintEl.textContent = all.length ? all.length + " command" + (all.length > 1 ? "s" : "") + " -- type ClassName.CCONIns., Tab completes" : "no class with a static CCONIns yet (or not in Play mode)";
-    else if (!list.length) hintEl.textContent = "no callable method starting with " + word + " -- the form is ClassName.CCONIns.Method(args)";
-    else hintEl.textContent = list[0].signature + (list[0].help ? "  -- " + list[0].help : "") + (list.length > 1 ? "  (+" + (list.length - 1) + " more)" : "");
+    else if (!word) hintEl.textContent = all.length ? all.length + " command" + (all.length > 1 ? "s" : "") + " \u2014 type ClassName.CCONIns., Tab completes" : "no class with a static CCONIns yet (or not in Play mode)";
+    else if (!list.length) hintEl.textContent = "no callable method starting with " + word + " \u2014 the form is ClassName.CCONIns.Method(args)";
+    else hintEl.textContent = list[0].signature + (list[0].help ? "  \u2014 " + list[0].help : "") + (list.length > 1 ? "  (+" + (list.length - 1) + " more)" : "");
   }
 
   function runPrompt(text) {
@@ -1585,7 +1647,10 @@
     scheduleRender();
   });
 
-  window.addEventListener("resize", scheduleRender);
+  window.addEventListener("resize", () => {
+    fitChrome(true);
+    scheduleRender();
+  });
   document.addEventListener("mousedown", (ev) => {
     if (!popover.contains(ev.target) && !menu.contains(ev.target) && !ev.target.closest("#btn-settings, #btn-load")) hideFloating();
   });
@@ -1610,6 +1675,10 @@
     const tab = activeTab();
     if (!tab || !tab.connected || tab.saved) return;
     api.send(tab.connId, { v: 1, op: "stop" });
+    const btn = $("btn-stop");
+    btn.classList.add("pending");
+    clearTimeout(btn.pendingTimer);
+    btn.pendingTimer = setTimeout(() => btn.classList.remove("pending"), 2000);
     toast("Stop requested -- loops that check CCON.ShouldStop() end");
   });
 

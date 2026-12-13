@@ -870,7 +870,19 @@ deviations: its `README.md`. Rules with teeth:
   phase B with `--unity-project` against the advent Editor in `custom-console-test.unity`);
   `tools/shoot.js --tag x` (15 states, `report.json` pass = zero console errors). All must
   print ALL PASS.
-- Critic score history: 7.1 -> 8.2 -> 8.5 -> 8.8 (pass is > 8.5).
+- Critic score history: 7.1 -> 8.2 -> 8.5 -> 8.8 (pass is > 8.5); UI critique round 2026-12-14:
+  7.5 -> 8.3 -> 8.6 -> 8.8.
+- **UI rules from the 2026-12-14 round** (full list: its README "The UI"): icons are generated
+  pixel art (`generate-icon.js` `ICONS`, colours read from theme.json, 1x/1.25x/1.5x/2x via CSS
+  `image-set` classes `.ico-*`), never font glyphs. Red = a problem (error rows / count / badge)
+  plus one accent mark per component; selection is neutral `--row-sel`. Narrow windows never lose a
+  control: `fitChrome()` folds toolbar labels `#toolbar.f1..f8` only while the row overflows (level
+  labels last; Mirror keeps a word), verified at 640..1600 px with 6-digit counts; tabs drop
+  the sub-label (E / P tag instead) before the title. Plain mirrored Debug.Log rows carry no chip.
+- **Trap: harness/shoot need a visible window.** Displays asleep or the window covered -> Windows
+  occlusion tracking hides it, rAF stops and A13/A14 click the wrong row (`scrollToRow` null).
+  Launch with `--disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows
+  --disable-renderer-backgrounding` (same code then passed 68/68).
 - **Theme = the house retro chrome** (2026-12-10): theme.json carries the markdown-viewer /
   general-utils bevel tokens (`--face*`, `--hi-*`, `--sh-*`, `--field`, `--accent` #ff4444) plus
   the log's own `--tok-*` / `--warn-*` / `--err-*` / `--row-*`; index.html composes
@@ -916,10 +928,30 @@ Analysis tab draws the same numbers (`lib/analyze.js` computes once in main). Ru
 - Exports: never overwrite (`freePair` keeps `.txt` and `_analysis.txt` suffixes together);
   the renderer addresses runs by id, never by path. `runs/`, `history.json`, `settings.json`
   hold other people's messages -- gitignored; keep them out of pack.js bundles.
-- Verify: `npm test` (115 checks), then `tools/harness.js` (44 checks against a fake Instagram
+- Verify: `npm test` (115 checks), then `tools/harness.js` (63 checks against a fake Instagram
   served through DevTools `Fetch` interception on the webview, `--proxy-server=127.0.0.1:9`
   keeps it offline). Live-session diagnostics: `tools/probe.js`, `tools/diag-*.js` print
   endpoints and response SHAPES only, never message content.
+- Layout guards in the harness exist because each one regressed once: the empty Transcript pane
+  covering the status bar (`#tr-empty` must stay `height:auto`), the inbox list growing to its
+  content height inside the scrollable sidebar (`#g-convo` / `.list` need flex-basis 0 + a
+  min-height), START scrolling out of view (sticky `#run-box`), and the sidebar overflowing at
+  1280x720 (the common 1920x1080 @150% size).
+- **Two list toggles, never coupled** (user, 2026-12-14): the sidebar's **Hide list**
+  (`body.inbox-collapsed`, settings `inboxCollapsed`) collapses step 1 to the picked chat;
+  the Instagram toolbar's **Show/Hide chat list** (settings `igFocus`, default ON) hides
+  Instagram's OWN left side while a chat is open -- what the user actually asked for. Agent
+  `focusChat()` finds it by LAYOUT (classes are generated): walking up from the composer, every
+  sibling column entirely left of it, >= 50% page tall, <= 50% wide. Live Instagram: the list
+  is `role=navigation` "Thread list"; the rail is an absolute 72 px column inside a ZERO-WIDTH
+  fixed box (so zero-width siblings are searched inside, `columnIn`), and the content keeps a
+  72 px `padding-left` spacer that `closeSpacer` zeroes (and restores). Never hidden on
+  Messages (no chat open). fake-pages.js mirrors that exact structure.
+- Live page title is the generic "Instagram \u2022 Messages": `guessTitle` falls back to the
+  topmost h1/h2 inside the chat column (an h2 in the profile link).
+- Bump `IGAgent.version` (agent.js + the check in main.js) whenever agent.js changes, or a
+  page that already holds the old agent keeps running it.
+- Critic score history: 7.8 -> 8.3 -> 8.7, then 8.6 for the two list toggles (pass is > 8.5).
 
 ## browser-extensions/instagram-chat-scraper (Brave/Chrome MV3 extension, not Electron)
 

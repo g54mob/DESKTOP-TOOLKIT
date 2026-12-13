@@ -64,89 +64,162 @@
   #app { display: flex; flex-direction: column; height: 100%; background: var(--face); }
   .spring { flex: 1 1 auto; }
 
+  /* -- generated pixel icons (generate-icon.js ICONS; 1x / 1.25x / 1.5x / 2x) -- */
+  .ico { flex: none; display: inline-block; width: 12px; height: 12px; background: no-repeat center / 100% 100%; image-rendering: pixelated; }
+  .ico-clear { background-image: image-set(url("assets/ico-clear.png") 1x, url("assets/ico-clear@1.25x.png") 1.25x, url("assets/ico-clear@1.5x.png") 1.5x, url("assets/ico-clear@2x.png") 2x); }
+  .ico-search { background-image: image-set(url("assets/ico-search.png") 1x, url("assets/ico-search@1.25x.png") 1.25x, url("assets/ico-search@1.5x.png") 1.5x, url("assets/ico-search@2x.png") 2x); }
+  .ico-x { width: 8px; height: 8px; background-image: image-set(url("assets/ico-x.png") 1x, url("assets/ico-x@1.25x.png") 1.25x, url("assets/ico-x@1.5x.png") 1.5x, url("assets/ico-x@2x.png") 2x); }
+  .ico-lvl-log { background-image: image-set(url("assets/ico-lvl-log.png") 1x, url("assets/ico-lvl-log@1.25x.png") 1.25x, url("assets/ico-lvl-log@1.5x.png") 1.5x, url("assets/ico-lvl-log@2x.png") 2x); }
+  .ico-lvl-warn { background-image: image-set(url("assets/ico-lvl-warn.png") 1x, url("assets/ico-lvl-warn@1.25x.png") 1.25x, url("assets/ico-lvl-warn@1.5x.png") 1.5x, url("assets/ico-lvl-warn@2x.png") 2x); }
+  .ico-lvl-error { background-image: image-set(url("assets/ico-lvl-error.png") 1x, url("assets/ico-lvl-error@1.25x.png") 1.25x, url("assets/ico-lvl-error@1.5x.png") 1.5x, url("assets/ico-lvl-error@2x.png") 2x); }
+  .ico-follow { background-image: image-set(url("assets/ico-follow.png") 1x, url("assets/ico-follow@1.25x.png") 1.25x, url("assets/ico-follow@1.5x.png") 1.5x, url("assets/ico-follow@2x.png") 2x); }
+  .ico-fav { background-image: image-set(url("assets/ico-fav.png") 1x, url("assets/ico-fav@1.25x.png") 1.25x, url("assets/ico-fav@1.5x.png") 1.5x, url("assets/ico-fav@2x.png") 2x); }
+  .ico-stop { background-image: image-set(url("assets/ico-stop.png") 1x, url("assets/ico-stop@1.25x.png") 1.25x, url("assets/ico-stop@1.5x.png") 1.5x, url("assets/ico-stop@2x.png") 2x); }
+  #btn-stop.pending .ico-stop { background-image: image-set(url("assets/ico-stop-on.png") 1x, url("assets/ico-stop-on@1.25x.png") 1.25x, url("assets/ico-stop-on@1.5x.png") 1.5x, url("assets/ico-stop-on@2x.png") 2x); }
+  .ico-save { background-image: image-set(url("assets/ico-save.png") 1x, url("assets/ico-save@1.25x.png") 1.25x, url("assets/ico-save@1.5x.png") 1.5x, url("assets/ico-save@2x.png") 2x); }
+  .ico-load { background-image: image-set(url("assets/ico-load.png") 1x, url("assets/ico-load@1.25x.png") 1.25x, url("assets/ico-load@1.5x.png") 1.5x, url("assets/ico-load@2x.png") 2x); }
+  .ico-gear { background-image: image-set(url("assets/ico-gear.png") 1x, url("assets/ico-gear@1.25x.png") 1.25x, url("assets/ico-gear@1.5x.png") 1.5x, url("assets/ico-gear@2x.png") 2x); }
+
   /* -- tab bar (one tab per Unity instance) -- */
   #tabbar { flex: none; height: 34px; display: flex; align-items: stretch; gap: 8px; padding: 0 6px; background: var(--face-lo); box-shadow: inset 0 -1px 0 var(--hi-outer); user-select: none; }
-  .brand { display: flex; align-items: center; gap: 7px; padding-right: 2px; color: var(--text-bright); font-size: 12px; font-weight: 700; letter-spacing: .12em; }
+  .brand { flex: none; display: flex; align-items: center; gap: 7px; padding-right: 2px; color: var(--text-bright); font-size: 12px; font-weight: 700; letter-spacing: .12em; }
   .brand img { box-sizing: content-box; padding: 3px; background: var(--face); box-shadow: var(--bevel-out); image-rendering: pixelated; }
-  #tabs { display: flex; align-items: flex-end; gap: 2px; min-width: 0; overflow: hidden; }
-  .tab { position: relative; height: 26px; margin-bottom: 2px; display: flex; align-items: center; gap: 7px; max-width: 280px; padding: 0 6px 0 10px; background: var(--face-lo); box-shadow: var(--bevel-out); color: var(--text-muted); white-space: nowrap; cursor: var(--cursor-pointer); }
+  #tabs { flex: 0 1 auto; display: flex; align-items: flex-end; gap: 2px; min-width: 0; overflow: hidden; }
+  /* -> more tabs than room: the strip fades out at its right edge */
+  #tabs.overflow { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+  .tab { flex: 0 1 auto; min-width: 0; position: relative; height: 26px; margin-bottom: 2px; display: flex; align-items: center; gap: 7px; max-width: 280px; padding: 0 6px 0 10px; background: var(--face-lo); box-shadow: var(--bevel-out); color: var(--text-muted); white-space: nowrap; cursor: var(--cursor-pointer); }
   .tab:hover { color: var(--text); background: var(--face); }
   /* The front tab grows, joins the toolbar page and carries the red rule */
   .tab.active { z-index: 1; height: 30px; margin-bottom: 0; padding-bottom: 2px; color: var(--text-bright); background: var(--face); box-shadow: var(--bevel-tab); }
   .tab.active::before { content: ""; position: absolute; left: 3px; right: 3px; top: 2px; height: 2px; background: var(--accent); }
   .tab .dot { flex: none; width: 8px; height: 8px; background: var(--off); box-shadow: 0 0 0 1px var(--sh-outer); }
   .tab .dot.on { background: var(--ok); }
-  .tab .dot.saved { background: var(--accent); }
-  .tab .title { overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
-  .tab .sub { color: var(--text-muted); font-size: 11px; }
-  .tab .badge { font: 700 10px/14px var(--font-mono); padding: 0 4px; color: var(--on-accent); background: var(--accent-dk); box-shadow: inset 0 0 0 1px var(--accent); }
-  .tab .x { width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; background: var(--face); box-shadow: var(--bevel-out); color: var(--text); font-size: 11px; line-height: 1; }
-  .tab .x:hover { color: var(--on-accent); background: var(--red); }
-  .tab .x:active { box-shadow: var(--bevel-in); padding: 1px 0 0 1px; }
-  #server-pill { align-self: center; height: 22px; display: flex; align-items: center; gap: 7px; padding: 0 8px; background: var(--field); box-shadow: var(--bevel-field); color: var(--text-dim); font: 11px var(--font-mono); }
+  /* A saved session is a document, not a live process: its marker is the floppy, never an alarm-red dot */
+  .tab .dot.saved { width: 12px; height: 12px; background: no-repeat center / 100% 100%; background-image: image-set(url("assets/ico-save.png") 1x, url("assets/ico-save@1.25x.png") 1.25x, url("assets/ico-save@1.5x.png") 1.5x, url("assets/ico-save@2x.png") 2x); box-shadow: none; image-rendering: pixelated; }
+  .tab .title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+  .tab .sub { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); font-size: 11px; }
+  .tab .badge, .tab .off-tag { flex: none; }
+  /* -> E / P stand in for the sub-label once it folds away, so an Editor and a Player of one project stay apart */
+  .tab .kind { display: none; flex: none; padding: 0 3px; box-shadow: inset 0 0 0 1px var(--hi-inner); color: var(--text-dim); font: 700 10px/14px var(--font-ui); }
+  .tab .badge { flex: none; display: flex; align-items: center; gap: 4px; color: var(--err-fg); font: 700 11px/14px var(--font-mono); }
+  .tab .badge::before { content: ""; width: 12px; height: 12px; background: no-repeat center / 100% 100%; background-image: image-set(url("assets/ico-lvl-error.png") 1x, url("assets/ico-lvl-error@1.25x.png") 1.25x, url("assets/ico-lvl-error@1.5x.png") 1.5x, url("assets/ico-lvl-error@2x.png") 2x); image-rendering: pixelated; }
+  .tab .x { flex: none; width: 16px; height: 16px; margin-left: 1px; background: var(--face) no-repeat center / 8px 8px; background-image: image-set(url("assets/ico-x.png") 1x, url("assets/ico-x@1.25x.png") 1.25x, url("assets/ico-x@1.5x.png") 1.5x, url("assets/ico-x@2x.png") 2x); box-shadow: var(--bevel-out); image-rendering: pixelated; }
+  .tab .x:hover { background-color: var(--face-hi); }
+  .tab .x:active { box-shadow: var(--bevel-in); background-position: calc(50% + 1px) calc(50% + 1px); }
+  #server-pill { flex: none; align-self: center; height: 22px; display: flex; align-items: center; gap: 7px; padding: 0 8px; background: var(--field); box-shadow: var(--bevel-field); color: var(--text-dim); font: 11px var(--font-mono); }
   #server-pill .dot { width: 8px; height: 8px; background: var(--off); box-shadow: 0 0 0 1px var(--sh-outer); }
   #server-pill.on .dot { background: var(--ok); }
+  #server-pill.on.idle .dot { background: var(--field); box-shadow: 0 0 0 1px var(--sh-outer), inset 0 0 0 2px var(--ok); }
   #server-pill.bad { color: var(--err-fg); }
   #server-pill.bad .dot { background: var(--err-fg); }
 
   /* -- toolbar -- */
   #toolbar { flex: none; height: 36px; display: flex; align-items: center; gap: 4px; padding: 0 6px; background: var(--face); box-shadow: inset 0 -1px 0 var(--sh-outer), inset 0 -2px 0 var(--sh-inner); user-select: none; }
-  #toolbar button { height: 24px; display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; border: 0; border-radius: 0; background: var(--face); box-shadow: var(--bevel-out); color: var(--text); font-size: 11px; cursor: var(--cursor-pointer); white-space: nowrap; }
+  #toolbar button { flex: none; height: 24px; display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; border: 0; border-radius: 0; background: var(--face); box-shadow: var(--bevel-out); color: var(--text); font-size: 11px; cursor: var(--cursor-pointer); white-space: nowrap; }
   #toolbar button:hover { background: var(--face-hi); }
   #toolbar button:active { box-shadow: var(--bevel-in); padding: 1px 8px 0 10px; }
-  #toolbar button.icon { width: 26px; padding: 0; justify-content: center; font-size: 14px; }
+  #toolbar button.icon { flex: none; width: 26px; padding: 0; justify-content: center; }
   #toolbar button.icon:active { padding: 1px 0 0 1px; }
-  #toolbar .sep { width: 0; height: 22px; margin: 0 3px; border-left: 1px solid var(--sh-inner); border-right: 1px solid var(--hi-inner); }
-  .filter-wrap { position: relative; display: flex; align-items: center; }
-  #filter { width: 280px; height: 24px; padding: 0 26px 0 8px; border: 0; border-radius: 0; outline: none; background: var(--field); box-shadow: var(--bevel-field); color: var(--text-bright); font: 12px var(--font-mono); }
+  #toolbar button > .ico { margin-top: -1px; }
+  #toolbar .sep { flex: none; width: 0; height: 22px; margin: 0 3px; border-left: 1px solid var(--sh-inner); border-right: 1px solid var(--hi-inner); }
+  /* The filter is the one elastic control: it gives width back before any label has to go */
+  .filter-wrap { position: relative; flex: 0 1 300px; min-width: 132px; display: flex; align-items: center; }
+  .filter-wrap .ico-search { position: absolute; left: 8px; top: 6px; pointer-events: none; }
+  #filter { width: 100%; height: 24px; padding: 0 26px 0 26px; border: 0; border-radius: 0; outline: none; background: var(--field); box-shadow: var(--bevel-field); color: var(--text-bright); font: 12px var(--font-mono); }
   #filter:focus { outline: 1px dotted var(--text-dim); outline-offset: -4px; }
   #filter::placeholder { color: var(--text-muted); }
-  #toolbar #filter-clear { position: absolute; right: 3px; width: 18px; height: 18px; padding: 0; justify-content: center; font-size: 12px; }
+  #toolbar #filter-clear { position: absolute; right: 3px; width: 18px; height: 18px; padding: 0; justify-content: center; }
   #toolbar #filter-clear:active { padding: 1px 0 0 1px; }
   #filter-clear[hidden] { display: none; }
   body.no-tab #toolbar .needs-tab { opacity: var(--readonly-opacity); pointer-events: none; }
-  #toolbar button.lvl { color: var(--text-muted); }
-  #toolbar button.lvl .lvl-dot { opacity: .5; }
+  .levels { flex: none; display: flex; gap: 2px; margin-left: 2px; }
+  #toolbar button.lvl { gap: 6px; color: var(--text-muted); }
+  /* A hidden level reads as switched off: raised, grey icon, grey count */
+  #toolbar button.lvl:not(.on) .ico { filter: grayscale(1); opacity: .55; }
   /* A shown level is a latched (pressed-in) button, the way Win95 toggles read */
   #toolbar button.lvl.on, #toolbar button.toggle.on { padding: 1px 8px 0 10px; background: var(--face-lo); box-shadow: var(--bevel-in); color: var(--text-bright); }
-  #toolbar button.lvl.on .lvl-dot { opacity: 1; }
-  #toolbar button.lvl b { font: 700 11px var(--font-mono); color: var(--text-dim); }
-  #toolbar button.lvl.on b { color: var(--accent); }
-  .lvl-dot { width: 8px; height: 8px; background: var(--text-dim); box-shadow: 0 0 0 1px var(--sh-outer); }
-  .lvl-dot.warn { background: var(--warn-fg); }
-  .lvl-dot.error { background: var(--err-fg); }
-  #toolbar button.toggle.on { color: var(--accent); font-weight: 700; }
-  #toolbar label.check { display: inline-flex; align-items: center; gap: 5px; padding: 0 4px; color: var(--text); font-size: 11px; white-space: nowrap; cursor: var(--cursor-pointer); }
-  #toolbar label.check input { margin: 0; accent-color: var(--accent); cursor: var(--cursor-pointer); }
+  #toolbar button.lvl b { min-width: 7px; font: 700 11px var(--font-mono); color: var(--text-muted); }
+  /* -> each count in its own level colour: a red "Logs 49" read as 49 errors */
+  #toolbar button.lvl.on[data-level="log"] b { color: var(--text-bright); }
+  #toolbar button.lvl.on[data-level="warn"] b { color: var(--warn-fg); }
+  #toolbar button.lvl.on[data-level="error"] b { color: var(--err-fg); }
+  #toolbar button.lvl.on[data-level] b.zero { color: var(--text-muted); }
+  /* Follow is a latched toggle with an LED: green while it follows, dark when paused */
+  #toolbar #btn-follow .led { width: 6px; height: 6px; margin-left: 1px; background: var(--off); box-shadow: 0 0 0 1px var(--sh-outer); }
+  #toolbar #btn-follow.on .led { background: var(--ok); }
+  #toolbar #btn-fav b { min-width: 7px; font: 700 11px var(--font-mono); color: var(--text-muted); }
+  #toolbar #btn-fav:not(.on) .ico { filter: grayscale(1); opacity: .55; }
+  /* A sunken retro check box with a generated pixel tick, not Chromium's rounded one */
+  #toolbar label.check { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 5px 0 4px; color: var(--text); font-size: 11px; white-space: nowrap; cursor: var(--cursor-pointer); }
+  #toolbar label.check:hover { color: var(--text-bright); }
+  #toolbar label.check input { flex: none; appearance: none; width: 13px; height: 13px; margin: 0; background: var(--field) no-repeat center / 9px 9px; box-shadow: var(--bevel-field); image-rendering: pixelated; cursor: var(--cursor-pointer); }
+  #toolbar label.check input:checked { background-image: image-set(url("assets/ico-check.png") 1x, url("assets/ico-check@1.25x.png") 1.25x, url("assets/ico-check@1.5x.png") 1.5x, url("assets/ico-check@2x.png") 2x); }
+  #toolbar label.check input:focus-visible { outline: 1px dotted var(--text-dim); outline-offset: 2px; }
+  #toolbar .lbl-short { display: none; }
+  #toolbar button.open { background: var(--face-lo); box-shadow: var(--bevel-in); }
+  #toolbar button.open > * { position: relative; top: 1px; left: 1px; }
+  /* -- narrow windows: labels fold away in this order, the right-hand cluster never clips -- */
+  /* -- narrow windows: fitChrome() (renderer.js) adds f1..f8 one at a time, only while the row
+     does not fit or the filter drops under its comfortable width. Order = least used text first;
+     the level labels go last, and the mirror box always keeps a word next to it. -- */
+  #toolbar.f1 #mirror-wrap .lbl { display: none; }
+  #toolbar.f1 #mirror-wrap .lbl-short { display: inline; }
+  #toolbar.f2 #btn-stop .lbl { display: none; }
+  #toolbar.f3 #btn-save .lbl, #toolbar.f3 #btn-load .lbl { display: none; }
+  #toolbar.f3 #btn-save, #toolbar.f3 #btn-load { width: 26px; padding: 0; justify-content: center; }
+  #toolbar.f3 #btn-save:active, #toolbar.f3 #btn-load:active { padding: 1px 0 0 1px; }
+  #toolbar.f4 #btn-follow .lbl { display: none; }
+  #toolbar.f5 { gap: 3px; }
+  #toolbar.f5 .sep { display: none; }
+  #toolbar.f6 .lvl .lbl { display: none; }
+  #toolbar.f7 .filter-wrap { min-width: 96px; }
+  #toolbar.f8 button { padding: 0 6px; }
+  #toolbar.f8 button.lvl.on, #toolbar.f8 button.toggle.on { padding: 1px 5px 0 7px; }
+  #toolbar.f8 button.icon, #toolbar.f8 #btn-save, #toolbar.f8 #btn-load { padding: 0; }
 
   /* -- virtualized log, in a sunken black well -- */
-  #viewport { position: relative; flex: 1 1 auto; margin: 4px 5px 2px; overflow: auto; outline: none; background: var(--stage); border: 1px solid; border-color: var(--sh-outer) var(--hi-inner) var(--hi-inner) var(--sh-outer); box-shadow: -1px -1px 0 var(--sh-inner), 1px 1px 0 var(--hi-outer); font: var(--font-size)/var(--row-h) var(--font-mono); }
+  #viewport { position: relative; flex: 1 1 auto; margin: 4px 5px 2px; overflow: auto; outline: none; background: var(--stage); border: 1px solid; border-color: var(--sh-outer) var(--hi-inner) var(--hi-inner) var(--sh-outer); box-shadow: -1px -1px 0 var(--sh-inner), 1px 1px 0 var(--hi-outer); font: var(--font-size)/var(--row-h) var(--font-mono); scrollbar-gutter: stable; }
+  /* -> the well's top lip: a short shade, so the row cut by the scroll position reads as "under the
+     edge" instead of a strip of half glyphs (the scroll offset is rarely a multiple of the row height) */
+  #viewport::before { content: ""; position: sticky; top: 0; z-index: 2; display: block; height: 7px; margin-bottom: -7px; background: linear-gradient(var(--stage), transparent); pointer-events: none; }
   #spacer { width: 1px; }
   #rows { position: absolute; top: 0; left: 0; right: 0; }
   .row { position: absolute; top: 0; left: 0; right: 0; height: var(--row-h); display: flex; align-items: center; padding-right: 12px; white-space: pre; cursor: var(--cursor-default); }
   .row:hover { background: var(--row-hover); }
   .row.entry { border-top: 1px solid var(--hairline); }
+  /* An open entry's members sit on a lifted band, so one subtree reads as one block */
+  .row.kid { background: var(--row-child); }
+  .row.kid:hover { background: var(--row-hover); }
   .row.lv-warn { background: var(--warn-bg); }
   .row.lv-warn:hover { background: var(--warn-hover); }
   .row.lv-warn.entry { border-top-color: var(--warn-line); }
   .row.lv-error { background: var(--err-bg); }
   .row.lv-error:hover { background: var(--err-hover); }
   .row.lv-error.entry { border-top-color: var(--err-line); }
+  /* Selection is a neutral, clearly lighter band plus the accent bar -- a red-tinted band read as an error row */
   .row.sel, .row.sel:hover { background: var(--row-sel); box-shadow: inset 3px 0 var(--accent); }
+  .row.lv-warn.sel, .row.lv-warn.sel:hover { background: var(--warn-sel); }
+  .row.lv-error.sel, .row.lv-error.sel:hover { background: var(--err-sel); }
   body.kbd .row:not(.sel):not(.lv-warn):not(.lv-error):hover { background: transparent; }
+  body.kbd .row.kid:not(.sel):not(.lv-warn):not(.lv-error):hover { background: var(--row-child); }
   body.kbd .row.lv-warn:not(.sel):hover { background: var(--warn-bg); }
   body.kbd .row.lv-error:not(.sel):hover { background: var(--err-bg); }
-  body.kbd .meta .src:hover { text-decoration: none; }
+  body.kbd .meta .src:hover { text-decoration: none; color: var(--tok-link); }
+  body.kbd .v-getter:hover { background: var(--face); color: var(--text); }
   body.kbd .row:hover .meta .ping { display: none; }
   body.saved-tab #toolbar .live-only { opacity: var(--readonly-opacity); pointer-events: none; }
   .row.stale { box-shadow: inset 3px 0 var(--stale-bar); }
+  .row.stale.sel { box-shadow: inset 3px 0 var(--accent); }
   .row.stale > span:not(.extra) { opacity: .62; }
-  .gut { flex: none; width: 24px; text-align: center; font-size: 11px; }
-  .lv-warn .gut { color: var(--warn-fg); }
-  .lv-error .gut { color: var(--err-fg); }
-  .ind { flex: none; }
-  .dis { flex: none; width: 14px; text-align: center; font-size: 10px; color: var(--text-muted); cursor: var(--cursor-pointer); }
-  .dis:hover { color: var(--accent); }
+  /* The gutter carries the level icon (the same pixel art as the toolbar toggles); plain logs stay quiet */
+  .gut { flex: none; align-self: stretch; width: 24px; background: no-repeat center / 12px 12px; image-rendering: pixelated; }
+  .lv-warn.entry .gut { background-image: image-set(url("assets/ico-lvl-warn.png") 1x, url("assets/ico-lvl-warn@1.25x.png") 1.25x, url("assets/ico-lvl-warn@1.5x.png") 1.5x, url("assets/ico-lvl-warn@2x.png") 2x); }
+  .lv-error.entry .gut { background-image: image-set(url("assets/ico-lvl-error.png") 1x, url("assets/ico-lvl-error@1.25x.png") 1.25x, url("assets/ico-lvl-error@1.5x.png") 1.5x, url("assets/ico-lvl-error@2x.png") 2x); }
+  /* Indent guides: one 1px rule per level, under the parent's disclosure triangle, so a
+     deep (or cyclic) tree can be read by column instead of by counting spaces */
+  .ind { flex: none; align-self: stretch; background: linear-gradient(to right, transparent calc(var(--indent) / 2 - 1px), var(--guide) calc(var(--indent) / 2 - 1px) calc(var(--indent) / 2), transparent calc(var(--indent) / 2)) 0 0 / var(--indent) 100% repeat-x; }
+  .dis { flex: none; width: var(--indent); text-align: center; font-size: 10px; color: var(--text-dim); cursor: var(--cursor-pointer); }
+  .dis:hover { color: var(--text-bright); }
   .nm { flex: none; color: var(--tok-name); }
   .nm.getter { color: var(--tok-getter); font-style: italic; }
   .nm.index, .nm.chunk { color: var(--text-muted); }
@@ -178,8 +251,10 @@
   .v-type { color: var(--tok-type); }
   .v-err { color: var(--err-fg); }
   .v-dim { color: var(--text-muted); }
-  .v-getter { color: var(--tok-link); cursor: var(--cursor-pointer); }
-  .v-getter:hover { color: var(--accent); text-decoration: underline; }
+  /* A getter is a button: "(...)" is a small raised chip that presses in, not a link-coloured word */
+  .val.v-getter { flex: none; height: 15px; padding: 0 5px; line-height: 14px; background: var(--face); box-shadow: inset -1px -1px 0 var(--sh-outer), inset 1px 1px 0 var(--hi-outer); color: var(--text); font-size: 11px; cursor: var(--cursor-pointer); }
+  .val.v-getter:hover { background: var(--face-hi); color: var(--text-bright); }
+  .val.v-getter:active { box-shadow: inset 1px 1px 0 var(--sh-outer), inset -1px -1px 0 var(--hi-outer); padding: 1px 4px 0 6px; }
   .val .t-type { color: var(--tok-type); }
   .val .t-key { color: var(--text-muted); }
   .val .t-str { color: var(--tok-string); }
@@ -187,21 +262,22 @@
   .val .t-kw { color: var(--tok-bool); }
   .lv-warn.entry .val .t-key, .lv-error.entry .val .t-key { color: inherit; opacity: .75; }
   .val.loc { color: var(--tok-link); }
-  mark { background: var(--mark-bg); color: inherit; box-shadow: 0 0 0 1px var(--mark-line); }
+  mark { background: var(--mark-bg); color: var(--text-bright); }
   body.menu-open .row:not(.sel):not(.lv-warn):not(.lv-error):hover { background: transparent; }
+  body.menu-open .row.kid:not(.sel):not(.lv-warn):not(.lv-error):hover { background: var(--row-child); }
   .extra { flex: none; display: flex; gap: 10px; margin-left: 10px; color: var(--text-muted); }
   .extra .ty { color: var(--text-muted); }
   .extra .ty.prim { visibility: hidden; }
   .row:hover .extra .ty.prim { visibility: visible; }
   .extra .same { color: var(--text-dim); font-style: italic; text-decoration: underline dotted; cursor: var(--cursor-pointer); }
-  .extra .same:hover { color: var(--accent); }
+  .extra .same:hover { color: var(--text-bright); }
   .extra .tag { font: 700 10px/14px var(--font-ui); padding: 0 5px; background: var(--face-lo); box-shadow: inset 0 0 0 1px var(--hi-inner); color: var(--text-dim); }
-  .meta { flex: none; display: flex; align-items: center; gap: 12px; margin-left: auto; padding-left: 14px; color: var(--text-muted); }
+  .meta { flex: none; display: flex; align-items: baseline; gap: 12px; margin-left: auto; padding-left: 14px; color: var(--text-muted); }
   .meta .src { color: var(--tok-link); cursor: var(--cursor-pointer); }
-  .meta .src:hover { color: var(--accent); text-decoration: underline; }
+  .meta .src:hover { color: var(--text-bright); text-decoration: underline; }
   .meta .ping { display: none; padding: 0 7px; line-height: 16px; background: var(--face); box-shadow: var(--bevel-out); color: var(--text); font-family: var(--font-ui); font-size: 10px; cursor: var(--cursor-pointer); }
   .row:hover .meta .ping { display: inline-block; }
-  .meta .ping:hover { color: var(--accent); background: var(--face-hi); }
+  .meta .ping:hover { color: var(--text-bright); background: var(--face-hi); }
   .meta .ping:active { box-shadow: var(--bevel-in); }
   .row.stack, .row.line { background: var(--row-sub); box-shadow: inset 3px 0 var(--hi-inner); }
   .row.line .val { padding-left: 52px; color: inherit; }
@@ -216,11 +292,17 @@
   .fowner { color: var(--text-muted); }
   .row.stack.pkg .nm, .row.stack.pkg .val { opacity: .72; }
   .val.fgroup { color: var(--text-muted); font-style: italic; cursor: var(--cursor-pointer); }
-  .val.fgroup:hover { color: var(--accent); }
+  .val.fgroup:hover { color: var(--text-bright); }
   .extra .tag.origin { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-  .row.sep { justify-content: center; background: var(--face-lo); border-top: 1px solid var(--sh-outer); box-shadow: inset 0 1px 0 var(--hi-inner); color: var(--text-dim); font: 11px var(--font-ui); }
-  .row.sep .val { flex: none; color: var(--text-dim); }
-  .meta .origin { font-family: var(--font-ui); font-size: 11px; color: var(--text-muted); }
+  /* Session divider: a grooved rule with the label centred in it, across the whole well */
+  .row.sep { gap: 10px; padding: 0 12px; background: var(--face-lo); border-top: 1px solid var(--sh-outer); box-shadow: inset 0 1px 0 var(--hi-inner); color: var(--text-dim); font: 11px var(--font-ui); }
+  .row.sep > .fav, .row.sep > .gut, .row.sep > .ind, .row.sep > .dis, .row.sep > .meta { display: none; }
+  .row.sep > .nm, .row.sep > .extra { flex: 1 1 0; height: 2px; margin: 0; border-top: 1px solid var(--sh-inner); border-bottom: 1px solid var(--hi-inner); }
+  .row.sep .val { flex: 0 1 auto; color: var(--text-dim); }
+  .row.sep .val b { color: var(--text-bright); font-weight: 700; }
+  /* mirrored Debug.Log lines: a fixed-width chip naming the call (log / warn / err / exc), tooltip in full */
+  .meta .origin { min-width: 6ch; padding: 0 3px; background: var(--face-lo); color: var(--text-muted); font: 10px/14px var(--font-ui); text-align: center; }
+  .meta .ms { margin-left: -12px; }
   .row.note .val { flex: 1 1 auto; color: var(--text-muted); font-style: italic; }
   .row.note.err .val { color: var(--err-fg); }
 
@@ -231,13 +313,16 @@
   #empty h1 { margin: 18px 0 2px; color: var(--text-bright); font-size: 18px; font-weight: 700; text-shadow: 2px 2px 0 var(--sh-outer); }
   #empty .lead { margin: 0 0 16px; }
   #empty code { padding: 0 5px; background: var(--field); box-shadow: inset 0 0 0 1px var(--hi-inner); color: var(--tok-string); font-size: 12px; }
-  #empty ol { max-width: 600px; margin: 0; padding: 16px 20px 16px 40px; background: var(--face); box-shadow: var(--bevel-out); color: var(--text); line-height: 1.55; }
+  #empty ol { max-width: 660px; margin: 0; padding: 16px 20px 16px 40px; background: var(--face); box-shadow: var(--bevel-out); color: var(--text); line-height: 1.55; }
   #empty li::marker { color: var(--accent); font-weight: 700; }
   #empty li + li { margin-top: 9px; }
+  #empty li .sub { display: block; color: var(--text-muted); font-size: 11px; }
   #empty .hint { margin-top: 14px; color: var(--text-muted); font-size: 11px; }
+  #empty .hint b { color: var(--text-dim); font-weight: 700; }
 
   /* -- prompt: a sunken one-line field -- */
   #prompt { flex: none; display: flex; align-items: center; gap: 8px; height: 26px; margin: 2px 5px 4px; padding: 0 8px; background: var(--field); box-shadow: var(--bevel-field); font: 12px var(--font-mono); }
+  #prompt:focus-within { outline: 1px dotted var(--text-dim); outline-offset: -4px; }
   #prompt .caret { color: var(--accent); font-weight: 700; }
   #prompt-input { flex: 1 1 auto; min-width: 120px; height: 22px; padding: 0; background: transparent; border: 0; outline: none; color: var(--text-bright); font: inherit; }
   #prompt-input::placeholder { color: var(--text-muted); }
@@ -246,7 +331,8 @@
   #copy-progress { position: fixed; right: 14px; bottom: 64px; z-index: 30; display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center; width: 380px; padding: 10px 12px; background: var(--face); box-shadow: var(--bevel-out), 4px 4px 0 var(--shadow-drop); font: 12px var(--font-mono); }
   #copy-progress[hidden] { display: none; }
   /* Sticky, not a log row: warnings are usually filtered out */
-  #disabled-note { flex: none; padding: 5px 10px; background: var(--warn-bg); color: var(--warn-fg); box-shadow: inset 0 -1px 0 var(--warn-line); font: 700 12px var(--font-ui); user-select: text; }
+  #disabled-note { flex: none; display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: var(--warn-bg); color: var(--warn-fg); box-shadow: inset 0 -1px 0 var(--warn-line); font: 700 12px var(--font-ui); user-select: text; }
+  #disabled-note::before { content: ""; flex: none; width: 12px; height: 12px; background: no-repeat center / 100% 100%; background-image: image-set(url("assets/ico-lvl-warn.png") 1x, url("assets/ico-lvl-warn@1.25x.png") 1.25x, url("assets/ico-lvl-warn@1.5x.png") 1.5x, url("assets/ico-lvl-warn@2x.png") 2x); image-rendering: pixelated; }
   #disabled-note[hidden] { display: none; }
   .tab .off-tag { font: 700 10px/14px var(--font-ui); padding: 0 4px; color: var(--warn-fg); box-shadow: inset 0 0 0 1px var(--warn-line); }
   #copy-progress .cp-label { grid-column: 1 / span 2; color: var(--text-bright); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -256,12 +342,24 @@
   #copy-progress.scanning .cp-fill { width: 30%; animation: cp-slide 1.1s ease-in-out infinite alternate; }
   @keyframes cp-slide { from { margin-left: 0; } to { margin-left: 70%; } }
 
+  /* -- narrow windows: secondary text folds away (never a control) -- */
+  @media (max-width: 1000px) { .meta .ms { display: none; } #statusbar .seg.sess { display: none; } }
+  /* -> a long file name keeps its end ("...ObjectTest.cs:68"): rtl box, ltr text, ellipsis on the left */
+  @media (max-width: 860px) { .meta .origin { display: none; } #statusbar .seg.ver { display: none; } #server-text .host { display: none; } .meta .src { max-width: 24vw; overflow: hidden; text-overflow: ellipsis; direction: rtl; } }
+  @media (max-width: 760px) { .brand span { display: none; } }
+  @media (max-width: 700px) { .tab .sub { display: none; } .tab .kind { display: inline; } }
+
   /* -- status bar: grooved panels -- */
   #statusbar { flex: none; height: 24px; display: flex; align-items: center; gap: 3px; padding: 0 3px; background: var(--face); box-shadow: inset 0 1px 0 var(--hi-inner); color: var(--text-dim); font: 11px var(--font-mono); white-space: nowrap; overflow: hidden; }
   #statusbar .seg { height: 18px; padding: 0 7px; line-height: 18px; box-shadow: var(--bevel-groove); }
   #statusbar > span { display: flex; align-items: center; gap: 3px; min-width: 0; }
+  #statusbar > #status-left { flex: 0 1 auto; overflow: hidden; }
+  #statusbar > .spring { flex: 0 0 0; }
+  #statusbar > #status-right { flex: none; }
+  #statusbar .seg { flex: none; }
+  #statusbar .seg.inst, #statusbar .seg.path { flex: 0 1 auto; min-width: 48px; overflow: hidden; text-overflow: ellipsis; }
   #statusbar .path { overflow: hidden; text-overflow: ellipsis; color: var(--text-bright); max-width: 520px; }
-  #statusbar .busy { color: var(--accent); }
+  #statusbar .busy { color: var(--warn-fg); }
   #statusbar .on { color: var(--ok); }
   #statusbar .bad { color: var(--err-fg); }
 
@@ -269,7 +367,7 @@
   .floating { position: fixed; z-index: 10; min-width: 220px; padding: 3px; background: var(--face); box-shadow: var(--bevel-out), 4px 4px 0 var(--shadow-drop); }
   .floating[hidden] { display: none; }
   .floating h2 { margin: 0 0 4px; padding: 3px 8px; background: var(--accent-dk); color: var(--on-accent); font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-  .mi { display: flex; justify-content: space-between; gap: 24px; padding: 4px 10px; color: var(--text); cursor: var(--cursor-pointer); white-space: nowrap; }
+  .mi { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; padding: 4px 10px; color: var(--text); cursor: var(--cursor-pointer); white-space: nowrap; }
   /* Classic menu highlight: solid fill edge to edge (as markdown-viewer) */
   .mi:hover { background: var(--accent); color: var(--on-accent); }
   .mi.off { color: var(--text-muted); pointer-events: none; }
@@ -279,25 +377,30 @@
   .form-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px; }
   .form-row input { width: 110px; height: 24px; padding: 0 8px; border: 0; border-radius: 0; outline: none; background: var(--field); box-shadow: var(--bevel-field); color: var(--text-bright); font-family: var(--font-mono); }
   .form-row input:focus { outline: 1px dotted var(--text-dim); outline-offset: -4px; }
+  .form-row input::-webkit-inner-spin-button, .form-row input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .form-row .form-label { min-width: 34px; color: var(--text); }
   /* The default button carries the extra dark outline Windows gave it */
-  .btn { height: 24px; padding: 0 12px; border: 0; border-radius: 0; background: var(--face); box-shadow: var(--bevel-out); outline: 1px solid var(--sh-outer); color: var(--accent); font-size: 11px; font-weight: 700; cursor: var(--cursor-pointer); }
+  .btn { height: 24px; padding: 0 12px; border: 0; border-radius: 0; background: var(--face); box-shadow: var(--bevel-out); outline: 1px solid var(--sh-outer); color: var(--text-bright); font-size: 11px; font-weight: 700; cursor: var(--cursor-pointer); }
   .btn:hover { background: var(--face-hi); }
   .btn:active { box-shadow: var(--bevel-in); padding: 1px 11px 0 13px; }
-  .floating .note { padding: 4px 8px 6px; color: var(--text-muted); font-size: 11px; line-height: 1.5; max-width: 320px; }
+  .floating .note { padding: 4px 8px 6px; color: var(--text-help); font-size: 11px; line-height: 1.5; max-width: 320px; }
   .floating .note.bad { color: var(--err-fg); }
-  .session-item { display: grid; grid-template-columns: 1fr auto; gap: 3px 18px; min-width: 320px; padding: 6px 10px; color: var(--text); cursor: var(--cursor-pointer); }
+  .session-item { display: grid; grid-template-columns: 1fr auto; gap: 3px 18px; min-width: 340px; padding: 6px 10px 6px 12px; color: var(--text); cursor: var(--cursor-pointer); }
+  .session-item + .session-item { border-top: 1px solid var(--sh-inner); }
   .session-item .title { font-weight: 700; }
   .session-item .title, .session-item .when { grid-column: 1; }
-  .session-item .del { grid-column: 2; grid-row: 1 / span 2; align-self: center; padding: 2px 8px; background: var(--face); box-shadow: var(--bevel-out); color: var(--text); font-size: 11px; visibility: hidden; }
-  .session-item:hover .del { visibility: visible; }
+  .session-item .del { grid-column: 2; grid-row: 1 / span 2; align-self: center; padding: 2px 8px; background: var(--face); box-shadow: var(--bevel-out); color: var(--text); font-size: 11px; color: var(--text-muted); }
+  .session-item:hover .del { color: var(--text); }
   .session-item .del:hover { background: var(--face-hi); }
   .session-item .del.armed { color: var(--accent); background: var(--field); box-shadow: inset 0 0 0 1px var(--accent), var(--bevel-in); font-weight: 700; visibility: visible; }
-  .session-item:hover { background: var(--accent); color: var(--on-accent); }
+  .session-item:hover { background: var(--face-hi); box-shadow: inset 3px 0 var(--accent); color: var(--text-bright); }
   .session-item .when { color: var(--text-muted); font: 11px var(--font-mono); }
-  .session-item:hover .when { color: var(--title-dim); }
-  #toasts { padding: 0 7px; color: var(--accent); opacity: 0; transition: opacity .2s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #toasts.show { opacity: 1; }
-  #toasts.bad { color: var(--err-fg); }
+  .session-item:hover .when { color: var(--text-dim); }
+  #statusbar > #toasts { display: block; flex: 1 1 0; min-width: 0; padding: 0 7px; text-align: right; color: var(--text-bright); opacity: 0; transition: opacity .2s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #toasts::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; background: var(--ok); box-shadow: 0 0 0 1px var(--sh-outer); }
+  #statusbar > #toasts.show { opacity: 1; }
+  #statusbar > #toasts.bad { color: var(--err-fg); }
+  #toasts.bad::before { background: var(--err-fg); }
 </style>
 </head>
 <body>
@@ -309,22 +412,24 @@
     <div id="server-pill"><span class="dot"></span><span id="server-text">starting</span></div>
   </header>
   <div id="toolbar">
-    <button id="btn-clear" class="icon needs-tab live-only" title="Clear this tab (Ctrl+L)">&#8856;</button>
+    <button id="btn-clear" class="icon needs-tab live-only" title="Clear this tab (Ctrl+L)"><span class="ico ico-clear"></span></button>
     <div class="sep"></div>
-    <div class="filter-wrap needs-tab"><input id="filter" type="text" placeholder="Filter label, value or type  (Ctrl+F)" spellcheck="false" autocomplete="off"><button id="filter-clear" class="icon" title="Clear filter (Esc)" hidden>&#215;</button></div>
-    <button class="lvl on needs-tab" data-level="log" title="Show logs"><span class="lvl-dot"></span>Logs <b id="count-log">0</b></button>
-    <button class="lvl needs-tab" data-level="warn" title="Show warnings"><span class="lvl-dot warn"></span>Warnings <b id="count-warn">0</b></button>
-    <button class="lvl on needs-tab" data-level="error" title="Show errors"><span class="lvl-dot error"></span>Errors <b id="count-error">0</b></button>
+    <div class="filter-wrap needs-tab"><span class="ico ico-search"></span><input id="filter" type="text" placeholder="Filter label, value, type  (Ctrl+F)" spellcheck="false" autocomplete="off"><button id="filter-clear" class="icon" title="Clear filter (Esc)" hidden><span class="ico ico-x"></span></button></div>
+    <div class="levels">
+      <button class="lvl on needs-tab" data-level="log" title="Show logs"><span class="ico ico-lvl-log"></span><span class="lbl">Logs</span><b id="count-log">0</b></button>
+      <button class="lvl needs-tab" data-level="warn" title="Show warnings"><span class="ico ico-lvl-warn"></span><span class="lbl">Warnings</span><b id="count-warn">0</b></button>
+      <button class="lvl on needs-tab" data-level="error" title="Show errors"><span class="ico ico-lvl-error"></span><span class="lbl">Errors</span><b id="count-error">0</b></button>
+    </div>
     <div class="sep"></div>
-    <button id="btn-follow" class="toggle on needs-tab live-only" title="Keep the newest entry in view (End)">&#8615; Follow</button>
+    <button id="btn-follow" class="toggle on needs-tab live-only" title="Follow: keep the newest entry in view (End). Scrolling up pauses it."><span class="ico ico-follow"></span><span class="lbl">Follow</span><span class="led"></span></button>
     <div class="sep"></div>
-    <button id="btn-fav" class="needs-tab" title="Jump to the next favourite (F2; Shift: previous). Add / remove one: the star left of a row, Shift+F on the selected row, or right-click. Favourites are temporary: Clear removes them.">&#9733; <b id="fav-count">0</b></button>
-    <button id="btn-stop" class="needs-tab live-only" title="Stop loops: every loop that checks CCON.ShouldStop() ends -- works even while the loop freezes Unity. Loops without that check cannot be stopped from outside.">&#9632; Stop loops</button>
-    <label id="mirror-wrap" class="check" title="Mirror Unity's Debug.Log / LogWarning / LogError lines into CCON (every connected Unity process). Unticked, Unity skips them at the source. CCON.Disable() turns them off regardless."><input id="mirror" type="checkbox" checked>Debug.Log mirror</label>
+    <button id="btn-fav" class="needs-tab" title="Jump to the next favourite (F2; Shift: previous). Add / remove one: the star left of a row, Shift+F on the selected row, or right-click. Favourites are temporary: Clear removes them."><span class="ico ico-fav"></span><b id="fav-count">0</b></button>
+    <button id="btn-stop" class="needs-tab live-only" title="Stop loops: every loop that checks CCON.ShouldStop() ends -- works even while the loop freezes Unity. Loops without that check cannot be stopped from outside."><span class="ico ico-stop"></span><span class="lbl">Stop loops</span></button>
+    <label id="mirror-wrap" class="check" title="Mirror Unity's Debug.Log / LogWarning / LogError lines into CCON (every connected Unity process). Unticked, Unity skips them at the source. CCON.Disable() turns them off regardless."><input id="mirror" type="checkbox" checked><span class="lbl">Debug.Log mirror</span><span class="lbl-short">Mirror</span></label>
     <div class="spring"></div>
-    <button id="btn-save" class="needs-tab" title="Save this tab, including expanded rows">Save</button>
-    <button id="btn-load" title="Open a saved session">Load</button>
-    <button id="btn-settings" class="icon" title="Settings">&#9881;</button>
+    <button id="btn-save" class="needs-tab" title="Save this tab, including expanded rows"><span class="ico ico-save"></span><span class="lbl" id="btn-save-label">Save</span></button>
+    <button id="btn-load" title="Open a saved session"><span class="ico ico-load"></span><span class="lbl">Load</span></button>
+    <button id="btn-settings" class="icon" title="Settings"><span class="ico ico-gear"></span></button>
   </div>
   <div id="disabled-note" role="status" hidden></div>
   <main id="viewport" tabindex="0">
@@ -335,11 +440,11 @@
       <h1>Waiting for Unity</h1>
       <p class="lead">Listening on <code id="empty-endpoint">127.0.0.1</code></p>
       <ol>
-        <li>Add <code>com.space_upm.custom_console</code> to the project (Package Manager &#8594; Install package from disk).</li>
-        <li>Call <code>CCON.Log(anyObject, "label")</code> from any script, on any thread.</li>
-        <li>Click a row to expand one level; click <code>(...)</code> to run a getter.</li>
+        <li>Add <code>com.space_upm.custom_console</code> to the project.<span class="sub">Package Manager &#8594; + &#8594; Install package from disk &#8594; its package.json</span></li>
+        <li>Call <code>CCON.Log(anyObject, "label")</code> from any script, on any thread.<span class="sub">Every Debug.Log line is mirrored here too.</span></li>
+        <li>Click a row to expand one level; click <code>(...)</code> to run a getter.<span class="sub">Getters never run on their own. Each Unity instance gets its own tab.</span></li>
       </ol>
-      <div class="hint">Every Unity console line is mirrored here too. Each Unity instance gets its own tab.</div>
+      <div class="hint"><b>Ctrl+F</b> filter &#183; <b>Ctrl+L</b> clear &#183; <b>End</b> follow &#183; <b>Arrows</b> walk the tree &#183; <b>F2</b> next favourite</div>
     </div>
   </main>
   <div id="prompt" title="Run ClassName.CCONIns.Method(args) in Unity, Play mode (Enter). Up/Down: history, Tab: complete."><span class="caret">&gt;</span><input id="prompt-input" type="text" spellcheck="false" autocomplete="off" placeholder="ClassName.CCONIns.Method();"><span id="prompt-hint"></span></div>

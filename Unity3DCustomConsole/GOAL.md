@@ -145,6 +145,13 @@ make its instance methods callable from the prompt in Play mode.
   the run key is now the frame.
 - Scripted anchor edits once matched twice (listener pasted into `setFilter`) -> anchor on a
   unique line and check each inserted block occurs once.
+- Harness / shoot need a VISIBLE window: with the displays asleep or the window covered, Windows
+  occlusion tracking marks it hidden (`document.visibilityState === "hidden"`), rAF stops, rows go
+  stale and A14 dies on `scrollToRow` returning null (2026-12-14, looked like a UI regression). Same
+  code passed 68/68 when launched with `--disable-features=CalculateNativeWinOcclusion
+  --disable-backgrounding-occluded-windows --disable-renderer-backgrounding`.
+- UI critique rounds (2026-12-14): pixel icons, red = problem only, measured toolbar folding
+  (`fitChrome`), indent guides -- rules in README "The UI".
 
 ## 9. Open items
 
